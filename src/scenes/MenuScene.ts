@@ -14,7 +14,7 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import { ensureHeroAnimations } from '../entities/Player';
+import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W } from '../entities/Player';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
@@ -56,8 +56,8 @@ export class MenuScene extends BaseScene {
       ensureHeroAnimations(this, active.textureKey);
       this.heroSprite.stop();
       this.heroSprite.setTexture(active.textureKey, 0);
-      this.heroSprite.setDisplaySize(138 * (80 / 74), 138);
-      this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 68);
+      this.heroSprite.setDisplaySize(HERO_DISPLAY_W, HERO_DISPLAY_H);
+      this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 70);
       this.heroSprite.setVisible(true);
       this.heroSprite.play(`${active.textureKey}-idle`, true);
     }
@@ -110,7 +110,7 @@ export class MenuScene extends BaseScene {
 
     const active = saveManager.getActiveCharacter();
     g.fillStyle(active.accentHex, 0.18);
-    g.fillCircle(148, DISPLAY.HEIGHT - 134, 44 + Math.sin(this.elapsedSec * 2.5) * 4);
+    g.fillCircle(148, DISPLAY.HEIGHT - 104, 34 + Math.sin(this.elapsedSec * 2.5) * 3);
   }
 
   private buildHeader(): void {

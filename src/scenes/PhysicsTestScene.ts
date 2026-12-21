@@ -23,7 +23,7 @@ import {
   rectsOverlap,
   stepMechanisms,
 } from '../entities/Mechanisms';
-import { ensureHeroAnimations, Player } from '../entities/Player';
+import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W, Player } from '../entities/Player';
 import { LevelDefinition } from '../levels/LevelTypes';
 import { getLevel, getWorldById, WorldDefinition } from '../levels/WorldCatalog';
 import { PlayerPhysicsInput } from '../physics/CollisionTypes';
@@ -1080,7 +1080,7 @@ export class PhysicsTestScene extends BaseScene {
       } else {
         sp.setTexture(pb.recording.textureKey, 0);
       }
-      sp.setDisplaySize(62 * (80 / 74), 62);
+      sp.setDisplaySize(HERO_DISPLAY_W, HERO_DISPLAY_H);
       sp.setPosition(frame.x + frame.width * 0.5, frame.y + frame.height + 1);
       sp.setFlipX(frame.facing < 0);
       sp.setTint(pb.recording.accentHex);

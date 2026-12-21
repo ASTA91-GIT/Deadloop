@@ -8,8 +8,9 @@ import { PlayerPhysics } from '../physics/PlayerPhysics';
 
 export const HERO_SHEET_CELL_W = 80;
 export const HERO_SHEET_CELL_H = 74;
-const HERO_DISPLAY_H = 62;
-const HERO_DISPLAY_W = HERO_DISPLAY_H * (HERO_SHEET_CELL_W / HERO_SHEET_CELL_H);
+/** Single source of truth for rendered character size (exact 1:1 pixel scale) across Menu, Gameplay & Echoes. */
+export const HERO_DISPLAY_H = 74;
+export const HERO_DISPLAY_W = HERO_DISPLAY_H * (HERO_SHEET_CELL_W / HERO_SHEET_CELL_H);
 
 /** Drop distance from apex (px) required to trigger the 0.5s flat pancake splat. */
 export const FLAT_FALL_DISTANCE_PX = 175;
