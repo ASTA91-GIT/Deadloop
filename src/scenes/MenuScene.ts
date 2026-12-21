@@ -216,26 +216,26 @@ export class MenuScene extends BaseScene {
         action: () => this.openHub('settings'),
       },
       {
-        x: 168,
+        x: 171,
         y: 614,
-        width: 132,
-        height: 30,
+        width: 140,
+        height: 28,
         label: 'ACHIEVEMENTS',
         action: () => this.openHub('achievements'),
       },
       {
-        x: 302,
+        x: 320,
         y: 614,
-        width: 108,
-        height: 30,
+        width: 104,
+        height: 28,
         label: 'STATISTICS',
         action: () => this.openHub('statistics'),
       },
       {
-        x: 416,
+        x: 440,
         y: 614,
-        width: 88,
-        height: 30,
+        width: 80,
+        height: 28,
         label: 'CREDITS',
         action: () => this.openHub('credits'),
       },
@@ -274,8 +274,10 @@ export class MenuScene extends BaseScene {
           h.fillStyle(0xffd166, 1);
           h.fillRect(box.x - box.width * 0.5 - 3, box.y - box.height * 0.5, 4, box.height);
         } else {
-          h.lineStyle(2, 0xffd166, 0.85);
-          h.strokeRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
+          h.fillStyle(0xffd166, 0.1);
+          h.fillRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
+          h.fillStyle(0xffd166, 0.95);
+          h.fillRect(box.x - box.width * 0.5, box.y + box.height * 0.5 - 2, box.width, 2);
         }
       });
 
