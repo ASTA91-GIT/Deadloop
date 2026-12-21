@@ -53,13 +53,16 @@ function sanitizeLegacy(raw: unknown): SaveDataV1 {
     }
   }
 
+  const displayName =
+    typeof p.profile?.displayName === 'string' && p.profile.displayName.trim()
+      ? p.profile.displayName.trim().slice(0, 18)
+      : base.profile.displayName;
+
   return {
     version: 1,
     profile: {
-      displayName:
-        typeof p.profile?.displayName === 'string' && p.profile.displayName.trim()
-          ? p.profile.displayName.trim().slice(0, 18)
-          : base.profile.displayName,
+      displayName,
+      displayNameCustomized: Boolean(p.profile?.displayNameCustomized),
       selectedCharacter: p.profile?.selectedCharacter === 'female' ? 'female' : 'male',
       activeSkinId:
         typeof p.profile?.activeSkinId === 'string' && p.profile.activeSkinId
@@ -200,6 +203,41 @@ function mergeBestTimes(a: Record<string, number>, b: Record<string, number>): R
   return merged;
 }
 
+export function snapshotHasProgress(snap: UnifiedSaveSnapshot): boolean {
+  const c = snap.campaign;
+  if (Object.values(c.levelRecords).some((r) => r.completed)) return true;
+  if (c.collectedShards.length > 0) return true;
+  if (c.totalDeaths > 0 || c.totalAttempts > 0) return true;
+  if (c.watchedStories.length > 0 || c.defeatedBosses.length > 0 || c.unlockedEndings.length > 0) return true;
+  if (c.achievements.length > 0 || snap.legacy.achievements.length > 0) return true;
+  if (snap.legacy.stats.totalCompletions > 0 || snap.legacy.stats.totalJumps > 0) return true;
+  return false;
+}
+
+function resolveRunnerIdentity(
+  local: UnifiedSaveSnapshot,
+  cloud: UnifiedSaveSnapshot,
+  preferLocal: boolean,
+): { displayName: string; customized: boolean } {
+  const localCustom = Boolean(local.campaign.displayNameCustomized || local.legacy.profile.displayNameCustomized);
+  const cloudCustom = Boolean(cloud.campaign.displayNameCustomized || cloud.legacy.profile.displayNameCustomized);
+  const localName = (local.campaign.displayName || local.legacy.profile.displayName || 'RUNNER_01').trim().slice(0, 18);
+  const cloudName = (cloud.campaign.displayName || cloud.legacy.profile.displayName || 'RUNNER_01').trim().slice(0, 18);
+
+  if (localCustom && !cloudCustom) return { displayName: localName, customized: true };
+  if (cloudCustom && !localCustom) return { displayName: cloudName, customized: true };
+  if (localCustom && cloudCustom) {
+    return { displayName: preferLocal ? localName : cloudName, customized: true };
+  }
+
+  // Neither is customized: prefer a non-default name (e.g. initial Google displayName) over RUNNER_01.
+  const localIsDefault = localName === 'RUNNER_01';
+  const cloudIsDefault = cloudName === 'RUNNER_01';
+  if (!cloudIsDefault && localIsDefault) return { displayName: cloudName, customized: false };
+  if (!localIsDefault && cloudIsDefault) return { displayName: localName, customized: false };
+  return { displayName: preferLocal ? localName : cloudName, customized: false };
+}
+
 /**
  * Conflict-safe deterministic merge between local guest/device snapshot and cloud snapshot:
  *  - If one side performed an explicit Reset Progress (`resetAtMs`) MORE RECENTLY than the
@@ -233,12 +271,15 @@ export function mergeSaveSnapshots(
 
   const preferLocal = local.updatedAtMs >= cloud.updatedAtMs;
   const newer = preferLocal ? local : cloud;
+  const identity = resolveRunnerIdentity(local, cloud, preferLocal);
 
   const mergedCampaign: SaveDataV3 = {
     ...createEmptySaveData(),
     ...newer.campaign,
     version: 3,
     playerId: targetUid,
+    displayName: identity.displayName,
+    displayNameCustomized: identity.customized,
     unlockedWorlds: unionStrings(['world-01'], unionStrings(local.campaign.unlockedWorlds, cloud.campaign.unlockedWorlds)),
     levelRecords: mergeLevelRecords(local.campaign.levelRecords, cloud.campaign.levelRecords),
     achievements: unionStrings(local.campaign.achievements, cloud.campaign.achievements),
@@ -262,7 +303,11 @@ export function mergeSaveSnapshots(
 
   const mergedLegacy: SaveDataV1 = {
     version: 1,
-    profile: { ...newer.legacy.profile },
+    profile: {
+      ...newer.legacy.profile,
+      displayName: identity.displayName,
+      displayNameCustomized: identity.customized,
+    },
     unlockedWorlds: unionStrings(['world-01'], unionStrings(local.legacy.unlockedWorlds, cloud.legacy.unlockedWorlds)),
     achievements: unionStrings(local.legacy.achievements, cloud.legacy.achievements),
     stats: {
@@ -281,7 +326,7 @@ export function mergeSaveSnapshots(
   return {
     schemaVersion: 1,
     uid: targetUid,
-    displayName: newer.displayName || mergedCampaign.displayName || mergedLegacy.profile.displayName,
+    displayName: identity.displayName,
     email: newer.email ?? cloud.email ?? local.email,
     photoUrl: newer.photoUrl ?? cloud.photoUrl ?? local.photoUrl,
     updatedAtMs: Math.max(local.updatedAtMs, cloud.updatedAtMs),

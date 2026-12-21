@@ -124,6 +124,10 @@ export class MenuScene extends BaseScene {
       const space = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       enter.once('down', startGame);
       space.once('down', startGame);
+      this.trackCleanup(() => {
+        enter.off('down', startGame);
+        space.off('down', startGame);
+      });
     }
 
     this.cameras.main.fadeIn(220, 31, 20, 37);
@@ -379,7 +383,9 @@ export class MenuScene extends BaseScene {
                 : 0xffbe0b;
       this.accountDot.setFillStyle(dotCol, 1);
       this.accountPillText.setText(
-        prof.isAuthenticated ? prof.username.slice(0, 14).toUpperCase() : cloudSync.statusLabel(),
+        prof.isAuthenticated
+          ? (saveManager.current.profile.displayName || prof.username).slice(0, 14).toUpperCase()
+          : cloudSync.statusLabel(),
       );
     };
     refresh();

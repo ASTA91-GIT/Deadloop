@@ -49,11 +49,13 @@ const DEFAULT_DEPS: AuthServiceDeps = {
 };
 
 function mapUserToProfile(user: User): PlayerProfile {
+  const rawDisplayName = typeof user.displayName === 'string' ? user.displayName.trim() : '';
   return {
     id: user.uid,
-    username: (user.displayName || user.email?.split('@')[0] || 'RUNNER').slice(0, 24),
+    username: (rawDisplayName || user.email?.split('@')[0] || 'RUNNER_01').slice(0, 24),
     isAuthenticated: true,
     source: 'firebase',
+    googleDisplayName: rawDisplayName ? rawDisplayName.slice(0, 18) : undefined,
     email: user.email ?? undefined,
     photoUrl: user.photoURL ?? undefined,
   };

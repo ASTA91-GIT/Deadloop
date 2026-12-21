@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { gameState } from '../core/GameState';
+import { playerDataManager } from '../core/PlayerDataManager';
 import { PauseSceneInitData, SceneKey, SceneKeys } from '../core/SceneKeys';
 import { IndustrialButton } from '../ui/IndustrialButton';
 
@@ -109,7 +111,14 @@ export class PauseScene extends BaseScene {
   private restartParent(): void {
     this.scene.stop();
     this.scene.stop(SceneKeys.UI);
-    this.scene.start(this.parentSceneKey);
+    if (this.parentSceneKey === SceneKeys.PHYSICS_TEST) {
+      this.scene.start(this.parentSceneKey, {
+        worldId: gameState.activeWorldId,
+        levelIndex: playerDataManager.current.lastLevelIndex,
+      });
+    } else {
+      this.scene.start(this.parentSceneKey);
+    }
   }
 
   private returnToMenu(): void {

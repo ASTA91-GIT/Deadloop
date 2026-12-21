@@ -3,6 +3,7 @@ export interface PlayerProfile {
   readonly username: string;
   readonly isAuthenticated: boolean;
   readonly source: 'guest' | 'crazygames' | 'firebase';
+  readonly googleDisplayName?: string;
   readonly email?: string;
   readonly photoUrl?: string;
 }

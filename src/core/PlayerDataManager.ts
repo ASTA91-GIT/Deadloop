@@ -267,10 +267,25 @@ export class PlayerDataManager {
     return isNew;
   }
 
+  setCustomDisplayName(name: string): string {
+    const clean = name.trim().slice(0, 18).toUpperCase();
+    if (!clean) return this.data.displayName;
+    this.data.displayName = clean;
+    this.data.displayNameCustomized = true;
+    this.save(true);
+    return clean;
+  }
+
   resetAll(): void {
     const keepPlayerId = this.data.playerId;
+    const keepDisplayName = this.data.displayName;
+    const keepCustomized = Boolean(this.data.displayNameCustomized);
     this.data = createEmptySaveData();
     this.data.playerId = keepPlayerId;
+    if (keepCustomized) {
+      this.data.displayName = keepDisplayName;
+      this.data.displayNameCustomized = true;
+    }
     this.data.resetAtMs = Date.now();
     this.dirty = false;
     this.save(true);

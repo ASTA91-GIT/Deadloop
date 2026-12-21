@@ -834,7 +834,12 @@ export class PhysicsTestScene extends BaseScene {
       const goNext = (): void => {
         if (!this.levelCleared) return;
         soundFX.click();
-        this.scene.restart({ worldId: this.clearNextWorldId, levelIndex: this.clearNextLevelIndex });
+        if (isGameFinale) {
+          this.scene.stop(SceneKeys.UI);
+          this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+        } else {
+          this.scene.restart({ worldId: this.clearNextWorldId, levelIndex: this.clearNextLevelIndex });
+        }
       };
       const kEnter = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       const kSpace = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);

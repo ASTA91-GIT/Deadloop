@@ -51,6 +51,7 @@ export interface SaveDataV1 {
   version: 1;
   profile: {
     displayName: string;
+    displayNameCustomized?: boolean;
     selectedCharacter: CharacterId;
     activeSkinId: string;
     lastWorldId: string;
@@ -67,6 +68,7 @@ export function createDefaultSave(): SaveDataV1 {
     version: 1,
     profile: {
       displayName: 'RUNNER_01',
+      displayNameCustomized: false,
       selectedCharacter: 'male',
       activeSkinId: DEFAULT_CHARACTER_ID,
       lastWorldId: 'world-01',
@@ -122,6 +124,7 @@ function mergeSave(parsed: unknown): SaveDataV1 {
         typeof p.profile?.displayName === 'string' && p.profile.displayName.trim()
           ? p.profile.displayName.trim().slice(0, 18)
           : def.profile.displayName,
+      displayNameCustomized: Boolean(p.profile?.displayNameCustomized),
       selectedCharacter: p.profile?.selectedCharacter === 'female' ? 'female' : 'male',
       activeSkinId,
       lastWorldId:
@@ -323,10 +326,25 @@ class SaveManagerImpl {
     return unlocked;
   }
 
+  setCustomDisplayName(name: string): string {
+    const clean = name.trim().slice(0, 18).toUpperCase();
+    if (!clean) return this.data.profile.displayName;
+    this.data.profile.displayName = clean;
+    this.data.profile.displayNameCustomized = true;
+    this.save(true);
+    return clean;
+  }
+
   resetAllProgress(): void {
     const keepSettings = this.data.settings;
+    const keepDisplayName = this.data.profile.displayName;
+    const keepCustomized = Boolean(this.data.profile.displayNameCustomized);
     this.data = createDefaultSave();
     this.data.settings = keepSettings;
+    if (keepCustomized) {
+      this.data.profile.displayName = keepDisplayName;
+      this.data.profile.displayNameCustomized = true;
+    }
     this.save(true);
   }
 }

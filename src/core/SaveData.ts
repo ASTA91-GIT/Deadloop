@@ -11,6 +11,7 @@ export interface SaveDataV3 {
   version: 3;
   playerId: string;
   displayName: string;
+  displayNameCustomized?: boolean;
   selectedCharacter: 'male' | 'female';
   activeCharacterId: string;
   unlockedWorlds: string[];
@@ -42,6 +43,7 @@ export function createEmptySaveData(): SaveDataV3 {
     version: CURRENT_SAVE_VERSION,
     playerId: 'guest',
     displayName: 'RUNNER_01',
+    displayNameCustomized: false,
     selectedCharacter: 'male',
     activeCharacterId: 'builtin-kai',
     unlockedWorlds: ['world-01'],
@@ -83,6 +85,7 @@ export function sanitizeSaveData(raw: unknown): SaveDataV3 {
       typeof obj.displayName === 'string' && obj.displayName.trim()
         ? obj.displayName.trim().slice(0, 18)
         : base.displayName,
+    displayNameCustomized: Boolean(obj.displayNameCustomized),
     selectedCharacter: obj.selectedCharacter === 'female' ? 'female' : 'male',
     activeCharacterId:
       typeof obj.activeCharacterId === 'string' && obj.activeCharacterId
