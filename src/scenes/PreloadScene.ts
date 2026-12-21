@@ -42,6 +42,8 @@ export class PreloadScene extends BaseScene {
       this.drawProgress(1);
     });
 
+    this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
+
     for (const char of ALL_CHARACTERS) {
       this.load.image(char.previewTextureKey, char.path);
       this.load.spritesheet(char.textureKey, char.sheetPath, {

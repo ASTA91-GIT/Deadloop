@@ -1,34 +1,45 @@
 import Phaser from 'phaser';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
-import { BaseScene } from './BaseScene';
-import {
-  DISPLAY,
-  FONT_FAMILY,
-  GAME_BUILD_LABEL,
-  GAME_TAGLINE,
-  GAME_TITLE,
-  GAME_VERSION,
-  PALETTE,
-} from '../core/GameConfig';
-import { resetTransientGameState } from '../core/GameState';
 import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
+import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { resetTransientGameState } from '../core/GameState';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W } from '../entities/Player';
-import { IndustrialButton } from '../ui/IndustrialButton';
-import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { ALL_LEVELS } from '../levels/WorldCatalog';
+import { BaseScene } from './BaseScene';
 
-interface MenuOptionItem {
+interface MenuHitbox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
   label: string;
-  accentHex: number;
   action: () => void;
+  isMainRow?: boolean;
 }
 
+interface SpotlightMote {
+  x: number;
+  y: number;
+  r: number;
+  vy: number;
+  alpha: number;
+}
+
+/**
+ * Main title screen built directly around the canonical DEADLOOP: THE LAST RESET artwork,
+ * replacing the baked character on the sunlit ledge with the player's LIVE animated
+ * equipped character (exact 1:1 gameplay scale) and wiring interactive hitboxes, hover
+ * brackets, dynamic campaign completion %, and fullscreen toggle.
+ */
 export class MenuScene extends BaseScene {
   private heroGraphics?: Phaser.GameObjects.Graphics;
   private heroSprite?: Phaser.GameObjects.Sprite;
+  private hoverHighlight?: Phaser.GameObjects.Graphics;
+  private motes: SpotlightMote[] = [];
   private elapsedSec = 0;
 
   constructor() {
@@ -42,17 +53,28 @@ export class MenuScene extends BaseScene {
     resetTransientGameState();
 
     this.elapsedSec = 0;
-    this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    this.cameras.main.setBackgroundColor(0x1f1425);
 
-    drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 360, sunRadius: 150 });
-    this.drawForegroundArt();
-    this.buildHeader();
-    this.buildActions();
-    this.buildFooter();
+    // 1. Exact title screen plate (cleanly edited with no baked character or watermark).
+    if (this.textures.exists('menu-bg')) {
+      const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, 'menu-bg');
+      bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
+    }
 
-    soundFX.silenceLoops();
-    musicEngine.play('menu');
+    // 2. Dynamic ambient layer (spotlight aura, shadow & floating dust motes).
+    this.heroGraphics = this.add.graphics().setDepth(3);
+    this.motes = [];
+    for (let i = 0; i < 18; i += 1) {
+      this.motes.push({
+        x: 915 + Math.random() * 165,
+        y: 120 + Math.random() * 380,
+        r: 1.2 + Math.random() * 1.8,
+        vy: -8 - Math.random() * 14,
+        alpha: 0.25 + Math.random() * 0.45,
+      });
+    }
 
+    // 3. Equip safe unlocked character & place LIVE animated sprite on the sunlit ledge!
     const rawActive = saveManager.getActiveCharacter();
     const active = playerDataManager.isCharacterUnlocked(rawActive.id)
       ? rawActive
@@ -60,16 +82,33 @@ export class MenuScene extends BaseScene {
     if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
       saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
     }
-    if (this.heroSprite && this.textures.exists(active.textureKey)) {
+
+    this.heroSprite = this.add
+      .sprite(994, 514, '__DEFAULT')
+      .setOrigin(0.5, 0.96)
+      .setDepth(5)
+      .setVisible(false);
+
+    if (this.textures.exists(active.textureKey)) {
       ensureHeroAnimations(this, active.textureKey);
       this.heroSprite.stop();
       this.heroSprite.setTexture(active.textureKey, 0);
       this.heroSprite.setDisplaySize(HERO_DISPLAY_W, HERO_DISPLAY_H);
-      this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 70);
+      this.heroSprite.setPosition(994, 514);
       this.heroSprite.setVisible(true);
       this.heroSprite.play(`${active.textureKey}-idle`, true);
     }
 
+    // 4. Hover highlight graphics overlaid cleanly on the baked left menu.
+    this.hoverHighlight = this.add.graphics().setDepth(6);
+    this.bindMenuHitboxes();
+    this.drawLiveProgressOverlay();
+
+    // 5. Audio.
+    soundFX.silenceLoops();
+    musicEngine.play('menu');
+
+    // 6. Keyboard quick-start.
     const kb = this.input.keyboard;
     if (kb) {
       const startGame = (): void => this.enterGame(saveManager.current.profile.lastWorldId);
@@ -79,114 +118,217 @@ export class MenuScene extends BaseScene {
       space.once('down', startGame);
     }
 
-    this.cameras.main.fadeIn(220, 33, 24, 59);
+    this.cameras.main.fadeIn(220, 31, 20, 37);
   }
 
   override update(_time: number, delta: number): void {
-    this.elapsedSec += Math.min(delta, 50) / 1000;
-    this.drawMenuHeroAura();
+    const dt = Math.min(delta, 50) / 1000;
+    this.elapsedSec += dt;
+    this.drawSpotlightEffects(dt);
   }
 
-  private drawForegroundArt(): void {
-    const g = this.add.graphics();
-    g.fillStyle(PALETTE.deepSteelHex, 1);
-    g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 74 + BACKDROP_PAD_Y);
-    g.fillStyle(PALETTE.concreteTopHex, 1);
-    g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 5);
-
-    g.fillStyle(PALETTE.amberHex, 0.95);
-    for (let x = -BACKDROP_PAD_X; x < DISPLAY.WIDTH + BACKDROP_PAD_X; x += 48) {
-      g.fillRect(x, DISPLAY.HEIGHT - 69, 24, 6);
-    }
-
-    g.fillStyle(PALETTE.wallGripHex, 1);
-    g.fillRect(28, 28, 56, 6);
-    g.fillRect(28, 28, 6, 56);
-
-    g.fillStyle(PALETTE.thinDeckHex, 1);
-    g.fillRect(DISPLAY.WIDTH - 84, 28, 56, 6);
-    g.fillRect(DISPLAY.WIDTH - 34, 28, 6, 56);
-
-    this.heroGraphics = this.add.graphics();
-    this.heroSprite = this.add.sprite(148, DISPLAY.HEIGHT - 74, '__DEFAULT').setOrigin(0.5, 0.96).setVisible(false);
-  }
-
-  private drawMenuHeroAura(): void {
+  private drawSpotlightEffects(dt: number): void {
     const g = this.heroGraphics;
     if (!g) return;
     g.clear();
 
-    const rawActive = saveManager.getActiveCharacter();
-    const active = playerDataManager.isCharacterUnlocked(rawActive.id)
-      ? rawActive
-      : getCharacterById(DEFAULT_CHARACTER_ID);
-    if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
-      saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    const active = saveManager.getActiveCharacter();
+
+    // Grounded contact shadow directly beneath the equipped runner's boots.
+    g.fillStyle(0x160f20, 0.55);
+    g.fillEllipse(994, 512, 46, 10);
+
+    // Subtle breathing aura blending the live pixel-art sprite into the spotlight cone.
+    g.fillStyle(active.accentHex, 0.14 + Math.sin(this.elapsedSec * 2.4) * 0.04);
+    g.fillCircle(994, 480, 38 + Math.sin(this.elapsedSec * 2.4) * 3);
+
+    // Drifting golden dust motes inside the spotlight beam.
+    for (let i = 0; i < this.motes.length; i += 1) {
+      const m = this.motes[i];
+      m.y += m.vy * dt;
+      if (m.y < 80) {
+        m.y = 496;
+        m.x = 915 + Math.random() * 165;
+      }
+      g.fillStyle(0xffe4b8, m.alpha);
+      g.fillCircle(m.x + Math.sin(this.elapsedSec * 1.4 + i) * 3, m.y, m.r);
     }
-    g.fillStyle(active.accentHex, 0.18);
-    g.fillCircle(148, DISPLAY.HEIGHT - 104, 34 + Math.sin(this.elapsedSec * 2.5) * 3);
   }
 
-  private buildHeader(): void {
-    const cx = DISPLAY.WIDTH / 2;
+  private bindMenuHitboxes(): void {
+    const boxes: MenuHitbox[] = [
+      {
+        x: 191,
+        y: 338,
+        width: 248,
+        height: 36,
+        label: 'CONTINUE',
+        isMainRow: true,
+        action: () => this.enterGame(saveManager.current.profile.lastWorldId),
+      },
+      {
+        x: 191,
+        y: 381,
+        width: 248,
+        height: 36,
+        label: 'NEW GAME',
+        isMainRow: true,
+        action: () => this.enterGame('world-01', 1),
+      },
+      {
+        x: 191,
+        y: 424,
+        width: 248,
+        height: 36,
+        label: 'SELECT WORLD',
+        isMainRow: true,
+        action: () => this.openHub('worlds'),
+      },
+      {
+        x: 191,
+        y: 468,
+        width: 248,
+        height: 36,
+        label: 'CHARACTERS',
+        isMainRow: true,
+        action: () => this.openHub('characters'),
+      },
+      {
+        x: 191,
+        y: 510,
+        width: 248,
+        height: 36,
+        label: 'PROFILE',
+        isMainRow: true,
+        action: () => this.openHub('profile'),
+      },
+      {
+        x: 191,
+        y: 553,
+        width: 248,
+        height: 36,
+        label: 'SETTINGS',
+        isMainRow: true,
+        action: () => this.openHub('settings'),
+      },
+      {
+        x: 168,
+        y: 614,
+        width: 132,
+        height: 30,
+        label: 'ACHIEVEMENTS',
+        action: () => this.openHub('achievements'),
+      },
+      {
+        x: 302,
+        y: 614,
+        width: 108,
+        height: 30,
+        label: 'STATISTICS',
+        action: () => this.openHub('statistics'),
+      },
+      {
+        x: 416,
+        y: 614,
+        width: 88,
+        height: 30,
+        label: 'CREDITS',
+        action: () => this.openHub('credits'),
+      },
+      {
+        x: 1252,
+        y: 700,
+        width: 44,
+        height: 36,
+        label: 'FULLSCREEN',
+        action: () => {
+          soundFX.click();
+          if (this.scale.isFullscreen) {
+            this.scale.stopFullscreen();
+          } else {
+            this.scale.startFullscreen();
+          }
+        },
+      },
+    ];
+
+    for (const box of boxes) {
+      const zone = this.add
+        .zone(box.x, box.y, box.width, box.height)
+        .setInteractive({ useHandCursor: true })
+        .setDepth(8);
+
+      zone.on('pointerover', () => {
+        const h = this.hoverHighlight;
+        if (!h) return;
+        h.clear();
+        if (box.isMainRow) {
+          h.fillStyle(0xffd166, 0.14);
+          h.fillRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
+          h.lineStyle(2, 0xffd166, 0.9);
+          h.strokeRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
+          h.fillStyle(0xffd166, 1);
+          h.fillRect(box.x - box.width * 0.5 - 3, box.y - box.height * 0.5, 4, box.height);
+        } else {
+          h.lineStyle(2, 0xffd166, 0.85);
+          h.strokeRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
+        }
+      });
+
+      zone.on('pointerout', () => {
+        this.hoverHighlight?.clear();
+      });
+
+      zone.on('pointerup', box.action);
+    }
+  }
+
+  /** Covers the baked 42% progress widget cleanly with real live campaign completion %. */
+  private drawLiveProgressOverlay(): void {
+    const records = playerDataManager.current.levelRecords;
+    let cleared = 0;
+    for (const key in records) {
+      if (records[key]?.completed) cleared += 1;
+    }
+    const pct = Math.min(100, Math.round((cleared / ALL_LEVELS.length) * 100));
+
+    const barX = 446;
+    const barY = 692;
+    const barW = 148;
+    const barH = 14;
+
+    const g = this.add.graphics().setDepth(7);
+    // Cleanly patch over the baked static bar + "42%" label with exact bottom-bar plum tone.
+    g.fillStyle(0x26192d, 1);
+    g.fillRect(436, 686, 224, 26);
+
+    // Bar trough.
+    g.fillStyle(0x160f20, 1);
+    g.fillRect(barX, barY, barW, barH);
+    g.lineStyle(1.5, 0x8d7b8c, 0.85);
+    g.strokeRect(barX, barY, barW, barH);
+
+    // Live fill gradient.
+    const fillW = Math.round((barW - 4) * (pct / 100));
+    if (fillW > 0) {
+      const amberW = Math.min(fillW, Math.round((barW - 4) * 0.5));
+      g.fillStyle(0xffbe0b, 1);
+      g.fillRect(barX + 2, barY + 2, amberW, barH - 4);
+      if (fillW > amberW) {
+        g.fillStyle(0x38d9a9, 1);
+        g.fillRect(barX + 2 + amberW, barY + 2, fillW - amberW, barH - 4);
+      }
+    }
 
     this.add
-      .text(cx, 114, `SUNBURST SECTOR  //  ${GAME_BUILD_LABEL}`, {
+      .text(barX + barW + 12, barY + barH * 0.5, `${pct}%`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '12px',
+        fontSize: '13px',
         fontStyle: 'bold',
-        color: '#ffd166',
-        letterSpacing: 4,
+        color: pct > 0 ? '#38d9a9' : PALETTE.textMuted,
       })
-      .setOrigin(0.5);
-
-    this.add
-      .text(cx + 6, 196, GAME_TITLE, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '86px',
-        fontStyle: 'bold',
-        color: '#160f24',
-        letterSpacing: 14,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(cx + 3, 193, GAME_TITLE, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '86px',
-        fontStyle: 'bold',
-        color: '#ff6b4a',
-        letterSpacing: 14,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(cx, 190, GAME_TITLE, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '86px',
-        fontStyle: 'bold',
-        color: PALETTE.textPrimary,
-        letterSpacing: 14,
-      })
-      .setOrigin(0.5);
-
-    const rule = this.add.graphics();
-    rule.fillStyle(PALETTE.cyanHex, 1);
-    rule.fillRect(cx - 210, 246, 140, 5);
-    rule.fillStyle(PALETTE.amberHex, 1);
-    rule.fillRect(cx - 70, 246, 140, 5);
-    rule.fillStyle(PALETTE.magentaHex, 1);
-    rule.fillRect(cx + 70, 246, 140, 5);
-
-    this.add
-      .text(cx, 280, GAME_TAGLINE, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '16px',
-        fontStyle: 'bold',
-        color: PALETTE.textPrimary,
-        letterSpacing: 1.5,
-      })
-      .setOrigin(0.5);
+      .setOrigin(0, 0.5)
+      .setDepth(8);
   }
 
   private openHub(tab: HubTabId): void {
@@ -194,125 +336,10 @@ export class MenuScene extends BaseScene {
     this.scene.start(SceneKeys.OPTIONS_HUB, { tab });
   }
 
-  private buildActions(): void {
-    const cx = DISPLAY.WIDTH / 2;
-
-    const playBtn = new IndustrialButton(this, {
-      x: cx,
-      y: 362,
-      width: 280,
-      height: 58,
-      label: 'PLAY',
-      accentHex: PALETTE.amberHex,
-      onClick: () => this.enterGame('world-01'),
-    });
-    this.add.existing(playBtn);
-
-    const items: MenuOptionItem[] = [
-      { label: 'CONTINUE', accentHex: PALETTE.thinDeckHex, action: () => this.enterGame(saveManager.current.profile.lastWorldId) },
-      { label: 'SELECT WORLD', accentHex: PALETTE.amberHex, action: () => this.openHub('worlds') },
-      { label: 'CHARACTERS', accentHex: PALETTE.cyanHex, action: () => this.openHub('characters') },
-      { label: 'PROFILE', accentHex: PALETTE.coralHex, action: () => this.openHub('profile') },
-      { label: 'ACHIEVEMENTS', accentHex: PALETTE.magentaHex, action: () => this.openHub('achievements') },
-      { label: 'STATISTICS', accentHex: PALETTE.thinDeckHex, action: () => this.openHub('statistics') },
-      { label: 'SETTINGS', accentHex: PALETTE.amberHex, action: () => this.openHub('settings') },
-      { label: 'CREDITS', accentHex: PALETTE.edgeHex, action: () => this.openHub('credits') },
-    ];
-
-    const gridStartY = 466;
-    const cols = 4;
-    const cellW = 216;
-    const cellH = 56;
-    const startX = cx - ((cols - 1) * cellW) / 2;
-
-    items.forEach((item, index) => {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
-      const btn = new IndustrialButton(this, {
-        x: startX + col * cellW,
-        y: gridStartY + row * cellH,
-        width: 198,
-        height: 42,
-        label: item.label,
-        fontSize: '13px',
-        letterSpacing: 2,
-        accentHex: item.accentHex,
-        onClick: item.action,
-      });
-      this.add.existing(btn);
-    });
-
-    this.add
-      .text(cx, 578, `RUNNER: ${saveManager.current.profile.displayName}  ·  SKIN: ${saveManager.getActiveSkinDisplayName()}`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#ffe4b8',
-        letterSpacing: 2,
-      })
-      .setOrigin(0.5);
-  }
-
-  private buildFooter(): void {
-    this.add
-      .text(44, DISPLAY.HEIGHT - 34, `BUILD v${GAME_VERSION}`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: PALETTE.textSecondary,
-        letterSpacing: 2,
-      })
-      .setOrigin(0, 0.5);
-
-    this.add
-      .text(DISPLAY.WIDTH - 44, DISPLAY.HEIGHT - 34, 'ENTER OR CLICK PLAY', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-        letterSpacing: 2,
-      })
-      .setOrigin(1, 0.5);
-
-    const fsBtn = this.add
-      .text(DISPLAY.WIDTH - 52, 54, this.scale.isFullscreen ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: PALETTE.textPrimary,
-        letterSpacing: 2,
-        backgroundColor: '#2d233d',
-        padding: { x: 10, y: 6 },
-      })
-      .setOrigin(1, 0.5)
-      .setInteractive({ useHandCursor: true });
-
-    fsBtn.on('pointerover', () => fsBtn.setColor('#ffd166'));
-    fsBtn.on('pointerout', () => fsBtn.setColor(PALETTE.textPrimary));
-    fsBtn.on('pointerup', () => {
-      soundFX.click();
-      if (this.scale.isFullscreen) {
-        this.scale.stopFullscreen();
-      } else {
-        this.scale.startFullscreen();
-      }
-    });
-
-    const onFsChange = (): void => {
-      fsBtn.setText(this.scale.isFullscreen ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]');
-    };
-    this.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, onFsChange);
-    this.scale.on(Phaser.Scale.Events.LEAVE_FULLSCREEN, onFsChange);
-    this.trackCleanup(() => {
-      this.scale.off(Phaser.Scale.Events.ENTER_FULLSCREEN, onFsChange);
-      this.scale.off(Phaser.Scale.Events.LEAVE_FULLSCREEN, onFsChange);
-    });
-  }
-
-  private enterGame(worldId: string): void {
+  private enterGame(worldId: string, forcedLevelIndex?: number): void {
     soundFX.click();
     const safeWorld = playerDataManager.isWorldUnlocked(worldId) ? worldId : 'world-01';
-    const nextLevel = playerDataManager.getHighestUnlockedLevel(safeWorld);
+    const nextLevel = forcedLevelIndex ?? playerDataManager.getHighestUnlockedLevel(safeWorld);
     saveManager.current.profile.lastWorldId = safeWorld;
     saveManager.save();
     this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: safeWorld, levelIndex: nextLevel });
@@ -321,5 +348,7 @@ export class MenuScene extends BaseScene {
   protected override onBeforeCleanup(): void {
     this.heroGraphics = undefined;
     this.heroSprite = undefined;
+    this.hoverHighlight = undefined;
+    this.motes = [];
   }
 }
