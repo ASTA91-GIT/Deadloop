@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ROSTER_SKINS } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import {
   DISPLAY,
@@ -45,6 +46,10 @@ export class PreloadScene extends BaseScene {
       frameWidth: 80,
       frameHeight: 92,
     });
+
+    for (const skin of ROSTER_SKINS) {
+      this.load.image(skin.textureKey, skin.path);
+    }
   }
 
   create(): void {

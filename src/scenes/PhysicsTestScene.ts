@@ -119,6 +119,10 @@ export class PhysicsTestScene extends BaseScene {
         },
       },
     );
+    const activeRoster = saveManager.getActiveRosterSkin();
+    if (activeRoster) {
+      this.player.applySkin(activeSkin, activeRoster.id);
+    }
     this.player.physics.refreshContacts(this.solids);
 
     this.buildHUDLabels();

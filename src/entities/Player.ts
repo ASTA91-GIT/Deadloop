@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getRosterSkinById, RosterSkinEntry } from '../characters/RosterCatalog';
 import {
   BUILTIN_SKINS,
   hexStringToInt,
@@ -18,6 +19,7 @@ export const HERO_SHEET_CELL_W = 80;
 export const HERO_SHEET_CELL_H = 92;
 const HERO_DISPLAY_H = 60;
 const HERO_DISPLAY_W = HERO_DISPLAY_H * (HERO_SHEET_CELL_W / HERO_SHEET_CELL_H);
+const ROSTER_DISPLAY_H = 48;
 
 export type HeroAnimState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'wall-slide' | 'hurt';
 
@@ -96,10 +98,6 @@ export function getBuiltinHeroTextureKey(skinId: string): string | null {
   return null;
 }
 
-/**
- * Registers all 7 animation clips (`idle`, `walk`, `run`, `jump`, `fall`, `wall-slide`, `hurt`)
- * for a built-in cyber armor spritesheet if not already registered.
- */
 export function ensureHeroAnimations(scene: Phaser.Scene, sheetKey: string): void {
   if (!scene.textures.exists(sheetKey)) return;
   const defs: Array<{ suffix: HeroAnimState; start: number; end: number; frameRate: number; repeat: number }> = [
@@ -151,10 +149,10 @@ export function ensureSpriteSheetTexture(
 
 /**
  * Player entity rendering:
- *  - Built-in KAI / NOVA: real 24-frame spritesheets with `idle`, `walk`, `run`,
- *    `jump`, `fall`, `wall-slide`, and `hurt` Phaser animation clips + energy trails.
- *  - Custom JSON palette skins: articulated scarf hero recolored to user hexes.
- *  - Custom PNG spritesheets: 6-frame 32x32 pixel-art animation.
+ *  - 20 Roster pixel-art skins (breathing, bob, tilt, stretch/squash, hurt flash, afterimages)
+ *  - 2 Built-in 24-frame animated cyber armor suits (`idle/walk/run/jump/fall/wall-slide/hurt`)
+ *  - Custom JSON palette skins (articulated scarf hero)
+ *  - Custom PNG spritesheets (6-frame 32x32 pixel-art animation)
  */
 export class Player {
   readonly physics: PlayerPhysics;
@@ -162,6 +160,7 @@ export class Player {
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly debugGraphics: Phaser.GameObjects.Graphics;
   private readonly heroSprite: Phaser.GameObjects.Sprite;
+  private readonly rosterSprite: Phaser.GameObjects.Image;
   private readonly customSprite: Phaser.GameObjects.Image;
   private readonly ghosts: GhostFrame[] = [];
   private ghostCursor = 0;
@@ -172,6 +171,7 @@ export class Player {
   private readonly hooks: PlayerEventHooks;
 
   private activeSkin: SkinDefinition = BUILTIN_SKINS.male;
+  private activeRoster: RosterSkinEntry | null = null;
   private colors: ResolvedColors = resolvePalette(BUILTIN_SKINS.male);
   private builtinTextureKey: string | null = null;
   private customTextureKey: string | null = null;
@@ -185,6 +185,7 @@ export class Player {
   private stridePhase = 0;
   private scaleX = 1;
   private scaleY = 1;
+  private tiltRad = 0;
   private wasGrounded = false;
   private slideDustTimer = 0;
   private runDustTimer = 0;
@@ -226,6 +227,11 @@ export class Player {
     this.heroSprite.setDepth(13);
     this.heroSprite.setVisible(false);
 
+    this.rosterSprite = scene.add.image(spawnX, spawnY, '__DEFAULT');
+    this.rosterSprite.setOrigin(0.5, 1);
+    this.rosterSprite.setDepth(13);
+    this.rosterSprite.setVisible(false);
+
     this.customSprite = scene.add.image(spawnX, spawnY, '__DEFAULT');
     this.customSprite.setOrigin(0.5, 1);
     this.customSprite.setDepth(13);
@@ -258,6 +264,7 @@ export class Player {
   }
 
   private getAccentColor(): number {
+    if (this.activeRoster) return this.activeRoster.accentHex;
     if (this.activeSkin.id === BUILTIN_SKINS.female.id) return 0xff4d6d;
     if (this.activeSkin.id === BUILTIN_SKINS.male.id) return 0x22e8ff;
     return this.colors.particle;
@@ -267,7 +274,6 @@ export class Player {
     this.hurtTimer = 0.38;
     this.currentAnim = 'hurt';
     const s = this.physics.state;
-    // Slight crisp knockback hop on hurt.
     if (s.grounded) {
       s.vy = -170;
       s.grounded = false;
@@ -283,16 +289,30 @@ export class Player {
     }
   }
 
-  applySkin(skin: SkinDefinition): void {
+  applySkin(skin: SkinDefinition, rosterId?: string): void {
     this.activeSkin = skin;
+    this.activeRoster = rosterId ? (getRosterSkinById(rosterId) ?? null) : null;
     this.customTextureKey = null;
     this.builtinTextureKey = null;
     this.customSprite.setVisible(false);
     this.heroSprite.setVisible(false);
+    this.rosterSprite.setVisible(false);
+    this.rosterSprite.clearTint();
 
     for (const gh of this.ghosts) {
       gh.active = false;
       gh.sprite.setVisible(false);
+    }
+
+    if (this.activeRoster && this.scene.textures.exists(this.activeRoster.textureKey)) {
+      this.rosterSprite.setTexture(this.activeRoster.textureKey);
+      this.rosterSprite.setDisplaySize(
+        ROSTER_DISPLAY_H * (this.activeRoster.width / this.activeRoster.height),
+        ROSTER_DISPLAY_H,
+      );
+      this.rosterSprite.setVisible(true);
+      this.rebuildScarf(0, this.physics.state.x, this.physics.state.y);
+      return;
     }
 
     const builtinKey = getBuiltinHeroTextureKey(skin.id);
@@ -339,10 +359,12 @@ export class Player {
     this.currentAnim = 'idle';
     this.scaleX = 1;
     this.scaleY = 1;
+    this.tiltRad = 0;
     this.wasGrounded = this.physics.state.grounded;
     this.slideDustTimer = 0;
     this.runDustTimer = 0;
     this.ghostSpawnTimer = 0;
+    this.rosterSprite.clearTint();
 
     for (const gh of this.ghosts) {
       gh.active = false;
@@ -392,7 +414,6 @@ export class Player {
       if (particlesOn) {
         this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, accent, 0.75 + impact * 0.6);
       }
-      // Very hard high-speed landing triggers brief hurt stagger!
       if (prevVy > 680 && this.hurtTimer <= 0) {
         this.hurtTimer = 0.34;
         this.hooks.onHurt?.();
@@ -450,7 +471,16 @@ export class Player {
       this.stridePhase = 0;
     }
 
-    // Derive crisp 7-state animation clip name.
+    let targetTilt = 0;
+    if (s.wallSliding) {
+      targetTilt = s.wallContactSide * -0.14;
+    } else if (!s.grounded) {
+      targetTilt = (s.vx / 280) * 0.16;
+    } else if (Math.abs(s.vx) > 15) {
+      targetTilt = (s.vx / 280) * 0.12;
+    }
+    this.tiltRad += (targetTilt - this.tiltRad) * Math.min(1, dtSec * 14);
+
     const nextAnim: HeroAnimState =
       this.hurtTimer > 0
         ? 'hurt'
@@ -473,8 +503,7 @@ export class Player {
       }
     }
 
-    // Energy afterimage trails during sprints, jumps, wall-jumps, and hurt recoil.
-    if (this.builtinTextureKey && particlesOn) {
+    if ((this.builtinTextureKey || this.activeRoster) && particlesOn) {
       const fast = Math.hypot(s.vx, s.vy) > 250 || s.movementState === 'wall-jump' || this.hurtTimer > 0;
       if (fast) {
         this.ghostSpawnTimer += dtSec;
@@ -498,10 +527,26 @@ export class Player {
   }
 
   private spawnGhost(tint: number): void {
-    if (!this.builtinTextureKey) return;
+    const s = this.physics.state;
     const gh = this.ghosts[this.ghostCursor];
     this.ghostCursor = (this.ghostCursor + 1) % MAX_GHOSTS;
-    const s = this.physics.state;
+
+    if (this.activeRoster) {
+      const rW = ROSTER_DISPLAY_H * (this.activeRoster.width / this.activeRoster.height);
+      gh.active = true;
+      gh.life = gh.maxLife;
+      gh.sprite.setTexture(this.activeRoster.textureKey);
+      gh.sprite.setTint(tint);
+      gh.sprite.setDisplaySize(rW * this.scaleX, ROSTER_DISPLAY_H * this.scaleY);
+      gh.sprite.setPosition(s.x + s.width * 0.5, s.y + s.height + 1);
+      gh.sprite.setFlipX(s.facing < 0);
+      gh.sprite.setRotation(this.tiltRad);
+      gh.sprite.setAlpha(0.36);
+      gh.sprite.setVisible(true);
+      return;
+    }
+
+    if (!this.builtinTextureKey) return;
     const frameName = this.heroSprite.frame?.name ?? 0;
     gh.active = true;
     gh.life = gh.maxLife;
@@ -510,6 +555,7 @@ export class Player {
     gh.sprite.setDisplaySize(HERO_DISPLAY_W * this.scaleX, HERO_DISPLAY_H * this.scaleY);
     gh.sprite.setPosition(s.x + s.width * 0.5, s.y + s.height + 1);
     gh.sprite.setFlipX(s.facing < 0);
+    gh.sprite.setRotation(0);
     gh.sprite.setAlpha(0.36);
     gh.sprite.setVisible(true);
   }
@@ -631,16 +677,38 @@ export class Player {
       g.fillEllipse(rx + s.width * 0.5, ry + s.height + 1, 22, 5);
     }
 
-    if (this.builtinTextureKey) {
+    if (this.activeRoster) {
+      this.heroSprite.setVisible(false);
+      this.customSprite.setVisible(false);
+      this.rosterSprite.setVisible(true);
+
+      const isMoving = s.grounded && Math.abs(s.vx) > 12;
+      const breath = !isMoving && s.grounded ? 1 + Math.sin(this.animTime * 4) * 0.03 : 1;
+      const strideBob = isMoving ? Math.abs(Math.sin(this.stridePhase)) * -4.2 : 0;
+      const rW = ROSTER_DISPLAY_H * (this.activeRoster.width / this.activeRoster.height);
+
+      this.rosterSprite.setDisplaySize(rW * this.scaleX, ROSTER_DISPLAY_H * this.scaleY * breath);
+      this.rosterSprite.setPosition(rx + s.width * 0.5, ry + s.height + 1 + strideBob);
+      this.rosterSprite.setFlipX(s.wallSliding ? s.touchingWallLeft : s.facing < 0);
+      this.rosterSprite.setRotation(this.hurtTimer > 0 ? -s.facing * 0.25 : this.tiltRad);
+      if (this.hurtTimer > 0) {
+        this.rosterSprite.setTint(this.hurtTimer > 0.24 ? 0xffffff : 0xff4d6d);
+      } else {
+        this.rosterSprite.clearTint();
+      }
+      g.fillStyle(this.hurtTimer > 0 ? 0xff4d6d : this.activeRoster.accentHex, 0.16);
+      g.fillCircle(rx + s.width * 0.5, ry + s.height - 26 + strideBob, 18);
+    } else if (this.builtinTextureKey) {
+      this.rosterSprite.setVisible(false);
       this.customSprite.setVisible(false);
       this.heroSprite.setVisible(true);
       this.heroSprite.setDisplaySize(HERO_DISPLAY_W * this.scaleX, HERO_DISPLAY_H * this.scaleY);
       this.heroSprite.setPosition(rx + s.width * 0.5, ry + s.height + 1);
-      // Mirror properly when sliding on left wall or facing left.
       this.heroSprite.setFlipX(s.wallSliding ? s.touchingWallLeft : s.facing < 0);
       g.fillStyle(this.hurtTimer > 0 ? 0xff4d6d : this.getAccentColor(), this.hurtTimer > 0 ? 0.25 : 0.12);
       g.fillCircle(rx + s.width * 0.5, ry + s.height - 28, 16);
     } else if (this.activeSkin.type === 'spritesheet' && this.customTextureKey) {
+      this.rosterSprite.setVisible(false);
       this.heroSprite.setVisible(false);
       let frameIdx = 0;
       if (s.wallSliding) {
@@ -657,6 +725,7 @@ export class Player {
       this.customSprite.setFlipX(s.facing < 0);
       this.customSprite.setScale(this.scaleX, this.scaleY);
     } else {
+      this.rosterSprite.setVisible(false);
       this.heroSprite.setVisible(false);
       this.customSprite.setVisible(false);
       this.renderPaletteHero(g, rx, ry);
@@ -801,6 +870,7 @@ export class Player {
     this.graphics.destroy();
     this.debugGraphics.destroy();
     this.heroSprite.destroy();
+    this.rosterSprite.destroy();
     this.customSprite.destroy();
     for (const gh of this.ghosts) {
       gh.sprite.destroy();

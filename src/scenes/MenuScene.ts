@@ -55,9 +55,16 @@ export class MenuScene extends BaseScene {
     this.buildActions();
     this.buildFooter();
 
+    const activeRoster = saveManager.getActiveRosterSkin();
     const activeSkin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
-    if (builtinKey && this.textures.exists(builtinKey)) {
+    if (activeRoster && this.textures.exists(activeRoster.textureKey)) {
+      this.heroSpriteKey = activeRoster.textureKey;
+      this.heroSprite?.setTexture(activeRoster.textureKey);
+      this.heroSprite?.setDisplaySize(124 * (activeRoster.width / activeRoster.height), 124);
+      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 74);
+      this.heroSprite?.setVisible(true);
+    } else if (builtinKey && this.textures.exists(builtinKey)) {
       ensureHeroAnimations(this, builtinKey);
       this.heroSpriteKey = builtinKey;
       this.heroSprite?.setTexture(builtinKey, 0);
@@ -121,6 +128,15 @@ export class MenuScene extends BaseScene {
     const g = this.heroGraphics;
     if (!g) return;
     g.clear();
+
+    const activeRoster = saveManager.getActiveRosterSkin();
+    if (activeRoster && this.heroSpriteKey && this.heroSprite) {
+      const breath = 1 + Math.sin(this.elapsedSec * 3.1) * 0.025;
+      this.heroSprite.setDisplaySize(124 * (activeRoster.width / activeRoster.height), 124 * breath);
+      g.fillStyle(activeRoster.accentHex, 0.2);
+      g.fillCircle(148, DISPLAY.HEIGHT - 134, 46 + Math.sin(this.elapsedSec * 2.5) * 4);
+      return;
+    }
 
     const activeSkin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
@@ -255,9 +271,8 @@ export class MenuScene extends BaseScene {
       this.add.existing(btn);
     });
 
-    const activeSkin = saveManager.getActiveSkin();
     this.add
-      .text(cx, 578, `RUNNER: ${saveManager.current.profile.displayName}  ·  SKIN: ${activeSkin.name}`, {
+      .text(cx, 578, `RUNNER: ${saveManager.current.profile.displayName}  ·  SKIN: ${saveManager.getActiveSkinDisplayName()}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
         fontStyle: 'bold',

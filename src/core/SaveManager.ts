@@ -1,3 +1,4 @@
+import { getRosterSkinById, RosterSkinEntry } from '../characters/RosterCatalog';
 import { BUILTIN_SKINS, SkinDefinition, SKIN_MAX_CUSTOM_COUNT } from '../characters/SkinFormat';
 import { CharacterId } from './GameState';
 
@@ -199,6 +200,24 @@ class SaveManagerImpl {
     } catch {
       return { ok: false, error: 'Browser storage full. Delete an older PNG skin and try again.' };
     }
+  }
+
+  getActiveRosterSkin(): RosterSkinEntry | undefined {
+    return getRosterSkinById(this.data.profile.activeSkinId);
+  }
+
+  getActiveSkinDisplayName(): string {
+    const roster = this.getActiveRosterSkin();
+    if (roster) return `${roster.name} — ${roster.tag}`;
+    return this.getActiveSkin().name;
+  }
+
+  selectRosterSkin(rosterId: string): void {
+    const entry = getRosterSkinById(rosterId);
+    if (!entry) return;
+    this.data.profile.selectedCharacter = entry.group;
+    this.data.profile.activeSkinId = entry.id;
+    this.save();
   }
 
   getActiveSkin(): SkinDefinition {
