@@ -43,6 +43,7 @@ export class PreloadScene extends BaseScene {
     });
 
     this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
+    this.load.image('hub-bg', './assets/ui/hub-bg.jpg');
 
     for (const char of ALL_CHARACTERS) {
       this.load.image(char.previewTextureKey, char.path);

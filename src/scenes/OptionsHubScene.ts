@@ -25,7 +25,7 @@ import {
 } from '../narrative/StoryLore';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 
 const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
   { id: 'worlds', label: 'WORLDS', accent: PALETTE.amberHex },
@@ -67,10 +67,25 @@ export class OptionsHubScene extends BaseScene {
     this.bindResponsiveCamera();
     this.notifySceneActive();
 
-    this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    this.cameras.main.setBackgroundColor(0x1f1425);
     musicEngine.play('menu');
     soundFX.silenceLoops();
-    drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 380, sunRadius: 140 });
+
+    // Match the exact main menu sunset megacity artwork (text-free plate).
+    if (this.textures.exists('hub-bg')) {
+      const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, 'hub-bg');
+      bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
+      this.add
+        .rectangle(
+          DISPLAY.WIDTH / 2,
+          DISPLAY.HEIGHT / 2,
+          DISPLAY.WIDTH + BACKDROP_PAD_X * 2,
+          DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2,
+          0x180f20,
+          0.36,
+        )
+        .setDepth(0);
+    }
 
     // Bottom ground band matching the title screen dark plum footer strip.
     const floor = this.add.graphics();
@@ -133,7 +148,7 @@ export class OptionsHubScene extends BaseScene {
 
     // Main command panel frame matching the title screen dark plum + amber/coral corner brackets.
     this.add
-      .rectangle(DISPLAY.WIDTH / 2, 368, 1188, 520, 0x1a1020, 0.92)
+      .rectangle(DISPLAY.WIDTH / 2, 368, 1188, 520, 0x1a1020, 0.8)
       .setStrokeStyle(1.5, 0x6f5e78, 0.85)
       .setDepth(1);
     const chrome = this.add.graphics().setDepth(2);
