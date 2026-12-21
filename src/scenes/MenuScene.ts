@@ -12,6 +12,8 @@ import {
   PALETTE,
 } from '../core/GameConfig';
 import { resetTransientGameState } from '../core/GameState';
+import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
+import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W } from '../entities/Player';
@@ -51,7 +53,13 @@ export class MenuScene extends BaseScene {
     soundFX.silenceLoops();
     musicEngine.play('menu');
 
-    const active = saveManager.getActiveCharacter();
+    const rawActive = saveManager.getActiveCharacter();
+    const active = playerDataManager.isCharacterUnlocked(rawActive.id)
+      ? rawActive
+      : getCharacterById(DEFAULT_CHARACTER_ID);
+    if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
+      saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    }
     if (this.heroSprite && this.textures.exists(active.textureKey)) {
       ensureHeroAnimations(this, active.textureKey);
       this.heroSprite.stop();
@@ -108,7 +116,13 @@ export class MenuScene extends BaseScene {
     if (!g) return;
     g.clear();
 
-    const active = saveManager.getActiveCharacter();
+    const rawActive = saveManager.getActiveCharacter();
+    const active = playerDataManager.isCharacterUnlocked(rawActive.id)
+      ? rawActive
+      : getCharacterById(DEFAULT_CHARACTER_ID);
+    if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
+      saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    }
     g.fillStyle(active.accentHex, 0.18);
     g.fillCircle(148, DISPLAY.HEIGHT - 104, 34 + Math.sin(this.elapsedSec * 2.5) * 3);
   }
@@ -297,9 +311,11 @@ export class MenuScene extends BaseScene {
 
   private enterGame(worldId: string): void {
     soundFX.click();
-    saveManager.current.profile.lastWorldId = worldId;
+    const safeWorld = playerDataManager.isWorldUnlocked(worldId) ? worldId : 'world-01';
+    const nextLevel = playerDataManager.getHighestUnlockedLevel(safeWorld);
+    saveManager.current.profile.lastWorldId = safeWorld;
     saveManager.save();
-    this.scene.start(SceneKeys.PHYSICS_TEST, { worldId });
+    this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: safeWorld, levelIndex: nextLevel });
   }
 
   protected override onBeforeCleanup(): void {

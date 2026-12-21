@@ -43,7 +43,7 @@ export function createEmptySaveData(): SaveDataV3 {
     displayName: 'RUNNER_01',
     selectedCharacter: 'male',
     activeCharacterId: 'builtin-kai',
-    unlockedWorlds: ['world-01', 'world-02'],
+    unlockedWorlds: ['world-01'],
     lastWorldId: 'world-01',
     lastLevelIndex: 1,
     levelRecords: {},
@@ -87,7 +87,7 @@ export function sanitizeSaveData(raw: unknown): SaveDataV3 {
         ? obj.activeCharacterId
         : base.activeCharacterId,
     unlockedWorlds: Array.isArray(obj.unlockedWorlds)
-      ? Array.from(new Set(['world-01', 'world-02', ...obj.unlockedWorlds.filter((w) => typeof w === 'string')]))
+      ? Array.from(new Set(['world-01', ...obj.unlockedWorlds.filter((w) => typeof w === 'string')]))
       : base.unlockedWorlds,
     lastWorldId: typeof obj.lastWorldId === 'string' ? obj.lastWorldId : base.lastWorldId,
     lastLevelIndex:

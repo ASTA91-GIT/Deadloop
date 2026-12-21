@@ -5,7 +5,7 @@ import {
   CharacterAbilities,
   createAbilityState,
 } from '../characters/CharacterAbilities';
-import { ALL_CHARACTERS, CharacterEntry } from '../characters/RosterCatalog';
+import { ALL_CHARACTERS, CharacterEntry, DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import { gameEvents } from '../core/EventBus';
 import { FixedTimestep } from '../core/FixedTimestep';
@@ -112,9 +112,13 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   init(data?: GameSceneInitData): void {
-    const worldId = data?.worldId ?? saveManager.current.profile.lastWorldId;
-    this.world = getWorldById(worldId);
-    this.levelIndex = data?.levelIndex ?? playerDataManager.current.lastLevelIndex ?? 1;
+    const requestedWorld = data?.worldId ?? saveManager.current.profile.lastWorldId;
+    const safeWorldId = playerDataManager.isWorldUnlocked(requestedWorld) ? requestedWorld : 'world-01';
+    this.world = getWorldById(safeWorldId);
+    const highest = playerDataManager.getHighestUnlockedLevel(this.world.id, this.world.levels.length);
+    const requestedIdx = data?.levelIndex ?? playerDataManager.current.lastLevelIndex ?? 1;
+    // Strict no-skip rule: cannot enter any level higher than the highest unlocked level.
+    this.levelIndex = Math.max(1, Math.min(highest, Math.round(requestedIdx)));
     this.level = getLevel(this.world.id, this.levelIndex);
   }
 
@@ -135,7 +139,13 @@ export class PhysicsTestScene extends BaseScene {
     this.playtimeSaveAccum = 0;
     this.levelShards = getShardsForLevel(this.world.id, this.level.index);
 
-    this.activeCharacter = saveManager.getActiveCharacter();
+    const rawActive = saveManager.getActiveCharacter();
+    this.activeCharacter = playerDataManager.isCharacterUnlocked(rawActive.id)
+      ? rawActive
+      : getCharacterById(DEFAULT_CHARACTER_ID);
+    if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
+      saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    }
     this.abilities.reset(this.abilityState, this.activeCharacter.group);
     this.echoManager.setMaxEchoes(this.level.maxEchoes);
     this.echoManager.clearAll();
@@ -359,17 +369,32 @@ export class PhysicsTestScene extends BaseScene {
 
   private switchProtagonist(): void {
     const targetGroup = this.activeCharacter.group === 'male' ? 'female' : 'male';
-    const next = ALL_CHARACTERS.find((c) => c.group === targetGroup) ?? ALL_CHARACTERS[0];
-    this.activeCharacter = next;
-    gameState.selectedCharacter = next.group;
-    saveManager.selectCharacter(next.id);
-    this.player?.applyCharacter(next);
-    this.abilities.reset(this.abilityState, next.group);
+    const next = ALL_CHARACTERS.find(
+      (c) => c.group === targetGroup && playerDataManager.isCharacterUnlocked(c.id),
+    );
+    if (next) {
+      this.activeCharacter = next;
+      gameState.selectedCharacter = next.group;
+      saveManager.selectCharacter(next.id);
+      this.player?.applyCharacter(next);
+      this.abilities.reset(this.abilityState, next.group);
+      soundFX.click();
+      this.showToast(
+        next.group === 'male'
+          ? `${next.name} — DASH MODE (SHIFT/X)`
+          : `${next.name} — PHASE MODE (SHIFT/X)`,
+      );
+      return;
+    }
+
+    // No unlocked runner of the opposite type yet: swap ability module so Phase barriers stay clearable!
+    const nextKind = this.abilityState.kind === 'dash' ? 'phase' : 'dash';
+    this.abilities.reset(this.abilityState, nextKind === 'dash' ? 'male' : 'female');
     soundFX.click();
     this.showToast(
-      next.group === 'male'
-        ? `${next.name} — DASH MODE (SHIFT/X)`
-        : `${next.name} — PHASE MODE (SHIFT/X)`,
+      nextKind === 'dash'
+        ? `${this.activeCharacter.name} — DASH MODULE (SHIFT/X)`
+        : `${this.activeCharacter.name} — PHASE MODULE (SHIFT/X)`,
     );
   }
 
@@ -618,6 +643,8 @@ export class PhysicsTestScene extends BaseScene {
       this.cameras.main.shake(160, 0.008);
     }
 
+    const wasCompleted = playerDataManager.getLevelRecord(this.level.id).completed;
+    const prevUnlockedCount = playerDataManager.getUnlockedCharacterCount();
     const res = playerDataManager.recordLevelComplete(
       this.level.id,
       this.world.id,
@@ -626,11 +653,19 @@ export class PhysicsTestScene extends BaseScene {
       this.deathsThisRun,
       this.world.nextWorldId,
     );
-    saveManager.recordWorldCompletion(this.world.id, this.runTimeSec, this.world.nextWorldId);
+    const isBossRoom = this.level.index === this.world.levels.length;
+    if (isBossRoom) {
+      saveManager.recordWorldCompletion(this.world.id, this.runTimeSec, this.world.nextWorldId);
+    }
+    const newUnlockedCount = playerDataManager.getUnlockedCharacterCount();
+    if (newUnlockedCount > prevUnlockedCount) {
+      this.showToast(`★ NEW CHARACTER UNLOCKED! (${playerDataManager.getTotalShards()} SHARDS)`);
+    } else if (!wasCompleted) {
+      this.showToast(`+1 SHARD EARNED (${playerDataManager.getTotalShards()}/420)`);
+    }
     const rec = playerDataManager.getLevelRecord(this.level.id);
 
     const narrative = getWorldNarrative(this.world.id);
-    const isBossRoom = this.level.index === 100;
     const isGameFinale = this.world.id === 'world-04' && isBossRoom;
     if (isBossRoom) {
       playerDataManager.recordBossDefeat(narrative.boss.id);
@@ -920,7 +955,7 @@ export class PhysicsTestScene extends BaseScene {
 
   private updateStatusStrip(): void {
     if (!this.statusText) return;
-    const abilityLabel = this.activeCharacter.group === 'male' ? 'DASH' : 'PHASE';
+    const abilityLabel = this.abilityState.kind === 'dash' ? 'DASH' : 'PHASE';
     const echoLabel = this.echoManager.isRecording
       ? '● REC ECHO'
       : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;

@@ -72,7 +72,7 @@ export function createDefaultSave(): SaveDataV1 {
       lastWorldId: 'world-01',
       createdAt: new Date().toISOString(),
     },
-    unlockedWorlds: ['world-01', 'world-02'],
+    unlockedWorlds: ['world-01'],
     achievements: [],
     stats: {
       totalJumps: 0,
@@ -132,7 +132,7 @@ function mergeSave(parsed: unknown): SaveDataV1 {
         typeof p.profile?.createdAt === 'string' ? p.profile.createdAt : def.profile.createdAt,
     },
     unlockedWorlds: Array.isArray(p.unlockedWorlds)
-      ? Array.from(new Set(['world-01', 'world-02', ...p.unlockedWorlds.filter((w) => typeof w === 'string')]))
+      ? Array.from(new Set(['world-01', ...p.unlockedWorlds.filter((w) => typeof w === 'string')]))
       : def.unlockedWorlds,
     achievements: Array.isArray(p.achievements)
       ? Array.from(new Set(p.achievements.filter((a) => typeof a === 'string' && a !== 'custom-stylist')))

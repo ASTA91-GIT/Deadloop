@@ -5,6 +5,8 @@ import {
   ALL_CHARACTERS,
   ANIMATED_SUITS,
   CharacterEntry,
+  DEFAULT_CHARACTER_ID,
+  getCharacterById,
   ROSTER_SKINS,
 } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
@@ -46,6 +48,8 @@ export class OptionsHubScene extends BaseScene {
   private previewSprite?: Phaser.GameObjects.Sprite;
   private previewAnim: HeroAnimState = 'run';
   private rosterFilter: RosterFilter = 'all';
+  private previewCharacterId?: string;
+  private lockNoticeText?: Phaser.GameObjects.Text;
   private archiveView: ArchiveView = 'shards';
   private levelPage = 0; // 0..9 -> L1..L10 through L91..L100
   private previewTimer = 0;
@@ -253,9 +257,7 @@ export class OptionsHubScene extends BaseScene {
       const cx = 356 + col * 568;
       const cy = 296 + row * 196;
 
-      const unlocked =
-        save.unlockedWorlds.includes(world.id) ||
-        playerDataManager.current.unlockedWorlds.includes(world.id);
+      const unlocked = playerDataManager.isWorldUnlocked(world.id);
       const pct = playerDataManager.getWorldCompletionPercent(world.id, world.levels.length);
       const accentInt = Number.parseInt(world.accent.slice(1), 16);
 
@@ -293,7 +295,8 @@ export class OptionsHubScene extends BaseScene {
         }),
       );
 
-      // 10 visible level pills for the selected page (L1..L100).
+      // 10 visible level pills for the selected page (L1..L100). Strict sequential lock!
+      const highestUnlocked = playerDataManager.getHighestUnlockedLevel(world.id, world.levels.length);
       for (let lvl = startIdx; lvl <= Math.min(endIdx, world.levels.length); lvl += 1) {
         const slot = lvl - startIdx;
         const lCol = slot % 5;
@@ -302,13 +305,14 @@ export class OptionsHubScene extends BaseScene {
         const ly = cy + 16 + lRow * 36;
         const levelDef = world.levels[lvl - 1];
         const rec = playerDataManager.getLevelRecord(levelDef.id);
-        const fill = rec.completed ? 0x38d9a9 : unlocked ? 0x3d3152 : 0x221a30;
-        const stroke = rec.completed ? 0x9bf6ff : accentInt;
+        const lvlUnlocked = playerDataManager.isLevelUnlocked(world.id, lvl);
+        const fill = rec.completed ? 0x38d9a9 : lvlUnlocked ? 0x3d3152 : 0x1d1629;
+        const stroke = rec.completed ? 0x9bf6ff : lvlUnlocked ? accentInt : 0x3f355c;
 
         const btnBg = this.add
-          .rectangle(lx, ly, 58, 28, fill, 0.96)
-          .setStrokeStyle(1.5, stroke, unlocked ? 0.9 : 0.35);
-        if (unlocked) {
+          .rectangle(lx, ly, 58, 28, fill, lvlUnlocked ? 0.96 : 0.72)
+          .setStrokeStyle(1.5, stroke, lvlUnlocked ? 0.9 : 0.45);
+        if (lvlUnlocked) {
           btnBg.setInteractive({ useHandCursor: true });
           btnBg.on('pointerup', () => {
             soundFX.click();
@@ -323,11 +327,11 @@ export class OptionsHubScene extends BaseScene {
         c.add(btnBg);
         c.add(
           this.add
-            .text(lx, ly, `L${lvl}${rec.completed ? '✓' : ''}`, {
+            .text(lx, ly, rec.completed ? `L${lvl}✓` : lvlUnlocked ? `L${lvl}` : `🔒${lvl}`, {
               fontFamily: FONT_FAMILY,
               fontSize: lvl >= 100 ? '9px' : '10px',
               fontStyle: 'bold',
-              color: rec.completed ? '#160f24' : unlocked ? PALETTE.textPrimary : PALETTE.textMuted,
+              color: rec.completed ? '#160f24' : lvlUnlocked ? PALETTE.textPrimary : PALETTE.textMuted,
             })
             .setOrigin(0.5),
         );
@@ -340,15 +344,15 @@ export class OptionsHubScene extends BaseScene {
             y: cy + 34,
             width: 112,
             height: 60,
-            label: 'PLAY',
-            fontSize: '13px',
-            letterSpacing: 2,
+            label: `PLAY L${highestUnlocked}`,
+            fontSize: '12px',
+            letterSpacing: 1.5,
             accentHex: accentInt,
             onClick: () => {
               soundFX.click();
               save.profile.lastWorldId = world.id;
               saveManager.save();
-              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: startIdx });
+              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: highestUnlocked });
             },
           }),
         );
@@ -356,12 +360,26 @@ export class OptionsHubScene extends BaseScene {
     });
   }
 
-  // ---- CHARACTERS (clean 2-column arcade roster screen) ----
+  // ---- CHARACTERS (clean 2-column arcade roster screen with 20-shard unlock progression) ----
   private buildCharactersTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('CHARACTER SELECT', `${ALL_CHARACTERS.length} playable runners unlocked — 20 roster skins & 2 animated cyber-armor suits.`);
+    const totalShards = playerDataManager.getTotalShards();
+    const unlockedCount = playerDataManager.getUnlockedCharacterCount();
+    this.addHeading(
+      'CHARACTER SELECT',
+      `SHARDS: ${totalShards} / 420   ·   UNLOCKED: ${unlockedCount} / ${ALL_CHARACTERS.length}   ·   +1 runner every 20 shards`,
+    );
 
-    const active = saveManager.getActiveCharacter();
+    const savedChar = saveManager.getActiveCharacter();
+    const equipped = playerDataManager.isCharacterUnlocked(savedChar.id)
+      ? savedChar
+      : getCharacterById(DEFAULT_CHARACTER_ID);
+    if (!playerDataManager.isCharacterUnlocked(savedChar.id)) {
+      saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    }
+    const active = this.previewCharacterId ? getCharacterById(this.previewCharacterId) : equipped;
+    const activeUnlocked = playerDataManager.isCharacterUnlocked(active.id);
+    const activeCost = playerDataManager.getCharacterUnlockCost(active.id);
 
     // Filter pills (crisp Rectangle + centered Text — zero font/padding clipping!).
     const filters: Array<{ id: RosterFilter; label: string; w: number }> = [
@@ -417,16 +435,25 @@ export class OptionsHubScene extends BaseScene {
       const px = startX + col * cellW + 52;
       const py = startY + row * cellH + 41;
       const isSelected = active.id === entry.id;
+      const isUnlocked = playerDataManager.isCharacterUnlocked(entry.id);
+      const cost = playerDataManager.getCharacterUnlockCost(entry.id);
 
       const card = this.add
-        .rectangle(px, py, 104, 82, PALETTE.deepSteelHex, 0.96)
-        .setStrokeStyle(isSelected ? 2.5 : 1.5, isSelected ? 0xffd166 : entry.accentHex, isSelected ? 1 : 0.6)
+        .rectangle(px, py, 104, 82, isUnlocked ? PALETTE.deepSteelHex : 0x1a1326, isUnlocked ? 0.96 : 0.78)
+        .setStrokeStyle(
+          isSelected ? 2.5 : 1.5,
+          isSelected ? 0xffd166 : isUnlocked ? entry.accentHex : 0x4b4066,
+          isSelected ? 1 : isUnlocked ? 0.6 : 0.5,
+        )
         .setInteractive({ useHandCursor: true });
 
       card.on('pointerup', () => {
         soundFX.click();
-        const unlocked = saveManager.selectCharacter(entry.id);
-        if (unlocked) soundFX.achievement();
+        this.previewCharacterId = entry.id;
+        if (isUnlocked) {
+          const ach = saveManager.selectCharacter(entry.id);
+          if (ach) soundFX.achievement();
+        }
         this.renderActiveTab();
       });
       c.add(card);
@@ -437,10 +464,20 @@ export class OptionsHubScene extends BaseScene {
         const aspect = entry.width / entry.height;
         const thumb = this.add.image(px, py + 24, texKey).setOrigin(0.5, 1);
         thumb.setDisplaySize(Math.min(64, thumbH * aspect), thumbH);
+        if (!isUnlocked) thumb.setAlpha(0.28).setTint(0x6b5f85);
         c.add(thumb);
       }
 
-      if (entry.kind === 'animated') {
+      if (!isUnlocked) {
+        c.add(
+          this.add.text(px, py - 8, `🔒 ${cost}`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: '#ffd166',
+          }).setOrigin(0.5),
+        );
+      } else if (entry.kind === 'animated') {
         c.add(
           this.add.text(px + 44, py - 32, '★', {
             fontFamily: FONT_FAMILY,
@@ -455,7 +492,7 @@ export class OptionsHubScene extends BaseScene {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
           fontStyle: 'bold',
-          color: isSelected ? '#ffd166' : PALETTE.textPrimary,
+          color: isSelected ? '#ffd166' : isUnlocked ? PALETTE.textPrimary : PALETTE.textMuted,
         }).setOrigin(0.5),
       );
     });
@@ -555,24 +592,41 @@ export class OptionsHubScene extends BaseScene {
       });
     }
 
-    c.add(
-      new IndustrialButton(this, {
-        x: stageX - 72,
-        y: 579,
-        width: 148,
-        height: 38,
-        label: `PLAY ${active.name}`,
-        fontSize: '12px',
-        letterSpacing: 1.4,
-        accentHex: active.accentHex,
-        onClick: () => {
-          soundFX.click();
-          this.scene.start(SceneKeys.PHYSICS_TEST, {
-            worldId: saveManager.current.profile.lastWorldId,
-          });
-        },
-      }),
-    );
+    if (activeUnlocked) {
+      c.add(
+        new IndustrialButton(this, {
+          x: stageX - 72,
+          y: 579,
+          width: 148,
+          height: 38,
+          label: `PLAY ${active.name}`,
+          fontSize: '12px',
+          letterSpacing: 1.4,
+          accentHex: active.accentHex,
+          onClick: () => {
+            soundFX.click();
+            this.scene.start(SceneKeys.PHYSICS_TEST, {
+              worldId: saveManager.current.profile.lastWorldId,
+            });
+          },
+        }),
+      );
+    } else {
+      const need = Math.max(0, activeCost - totalShards);
+      this.lockNoticeText = this.add
+        .text(stageX - 72, 579, `🔒 NEED ${need} SHARDS`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#ffd166',
+        })
+        .setOrigin(0.5);
+      c.add(
+        this.add.rectangle(stageX - 72, 579, 148, 38, 0x261d38, 0.9)
+          .setStrokeStyle(1.5, 0x6b5f85, 0.8),
+      );
+      c.add(this.lockNoticeText);
+    }
 
     c.add(
       new IndustrialButton(this, {
@@ -1306,5 +1360,6 @@ export class OptionsHubScene extends BaseScene {
     this.contentContainer = undefined;
     this.previewGraphics = undefined;
     this.previewSprite = undefined;
+    this.lockNoticeText = undefined;
   }
 }

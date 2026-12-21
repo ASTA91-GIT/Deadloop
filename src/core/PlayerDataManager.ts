@@ -1,8 +1,16 @@
+import { ALL_CHARACTERS, DEFAULT_CHARACTER_ID } from '../characters/RosterCatalog';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { createEmptySaveData, LevelRecord, sanitizeSaveData, SaveDataV3 } from './SaveData';
 
 const SAVE_V3_KEY = 'deadloop_save_v3';
 const LEGACY_SAVE_V2_KEY = 'deadloop_save_v2';
+
+/** Shards required per character unlock step (21 locked characters x 20 = 420 shards total). */
+export const SHARDS_PER_CHARACTER = 20;
+
+const LOCKED_CHARACTER_ORDER: ReadonlyArray<string> = ALL_CHARACTERS
+  .filter((c) => c.id !== DEFAULT_CHARACTER_ID)
+  .map((c) => c.id);
 
 /**
  * High-level campaign & narrative data manager backed by CrazyGames Data Module
@@ -62,6 +70,63 @@ export class PlayerDataManager {
       if (this.data.levelRecords[key]?.completed) cleared += 1;
     }
     return Math.round((cleared / totalLevels) * 100);
+  }
+
+  /** Total shards earned across lore Memory Shards (20) + first-time level clears (up to 400) = 420 max. */
+  getTotalShards(): number {
+    let clearedCount = 0;
+    const records = this.data.levelRecords;
+    for (const key in records) {
+      if (records[key]?.completed) clearedCount += 1;
+    }
+    return this.data.collectedShards.length + clearedCount;
+  }
+
+  /** Shard threshold to unlock a character (starter KAI costs 0; each other runner +20 shards). */
+  getCharacterUnlockCost(characterId: string): number {
+    if (characterId === DEFAULT_CHARACTER_ID) return 0;
+    const idx = LOCKED_CHARACTER_ORDER.indexOf(characterId);
+    if (idx < 0) return SHARDS_PER_CHARACTER;
+    return (idx + 1) * SHARDS_PER_CHARACTER;
+  }
+
+  isCharacterUnlocked(characterId: string): boolean {
+    return this.getTotalShards() >= this.getCharacterUnlockCost(characterId);
+  }
+
+  getUnlockedCharacterCount(): number {
+    let count = 0;
+    for (let i = 0; i < ALL_CHARACTERS.length; i += 1) {
+      if (this.isCharacterUnlocked(ALL_CHARACTERS[i].id)) count += 1;
+    }
+    return count;
+  }
+
+  isWorldUnlocked(worldId: string): boolean {
+    if (worldId === 'world-01') return true;
+    return this.data.unlockedWorlds.includes(worldId);
+  }
+
+  /** Strict sequential progression: Level N unlocks ONLY after Level N - 1 is cleared. */
+  isLevelUnlocked(worldId: string, levelIndex: number): boolean {
+    if (!this.isWorldUnlocked(worldId)) return false;
+    const idx = Math.max(1, Math.round(levelIndex));
+    if (idx === 1) return true;
+    const prevKey = `${worldId}-l${String(idx - 1).padStart(2, '0')}`;
+    return Boolean(this.data.levelRecords[prevKey]?.completed);
+  }
+
+  getHighestUnlockedLevel(worldId: string, totalLevels = 100): number {
+    if (!this.isWorldUnlocked(worldId)) return 1;
+    let highest = 1;
+    for (let i = 2; i <= totalLevels; i += 1) {
+      if (this.isLevelUnlocked(worldId, i)) {
+        highest = i;
+      } else {
+        break;
+      }
+    }
+    return highest;
   }
 
   recordAttempt(levelId: string): void {
