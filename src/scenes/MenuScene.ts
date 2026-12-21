@@ -14,7 +14,11 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import { ensureSpriteSheetTexture, getBuiltinHeroTextureKey } from '../entities/Player';
+import {
+  ensureHeroAnimations,
+  ensureSpriteSheetTexture,
+  getBuiltinHeroTextureKey,
+} from '../entities/Player';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
@@ -27,7 +31,7 @@ interface MenuOptionItem {
 
 export class MenuScene extends BaseScene {
   private heroGraphics?: Phaser.GameObjects.Graphics;
-  private heroSprite?: Phaser.GameObjects.Image;
+  private heroSprite?: Phaser.GameObjects.Sprite;
   private heroSpriteKey: string | null = null;
   private elapsedSec = 0;
 
@@ -54,11 +58,13 @@ export class MenuScene extends BaseScene {
     const activeSkin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
     if (builtinKey && this.textures.exists(builtinKey)) {
+      ensureHeroAnimations(this, builtinKey);
       this.heroSpriteKey = builtinKey;
-      this.heroSprite?.setTexture(builtinKey);
-      this.heroSprite?.setDisplaySize(112 * (93 / 234), 112);
-      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 74);
+      this.heroSprite?.setTexture(builtinKey, 0);
+      this.heroSprite?.setDisplaySize(128 * (80 / 92), 128);
+      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 70);
       this.heroSprite?.setVisible(true);
+      this.heroSprite?.play(`${builtinKey}-idle`, true);
     } else if (activeSkin.type === 'spritesheet') {
       ensureSpriteSheetTexture(this, activeSkin, (key) => {
         if (!this.heroSprite) return;
@@ -108,7 +114,7 @@ export class MenuScene extends BaseScene {
     g.fillRect(DISPLAY.WIDTH - 34, 28, 6, 56);
 
     this.heroGraphics = this.add.graphics();
-    this.heroSprite = this.add.image(148, DISPLAY.HEIGHT - 74, '__DEFAULT').setOrigin(0.5, 1).setVisible(false);
+    this.heroSprite = this.add.sprite(148, DISPLAY.HEIGHT - 70, '__DEFAULT').setOrigin(0.5, 0.96).setVisible(false);
   }
 
   private drawMenuHero(): void {
@@ -119,10 +125,8 @@ export class MenuScene extends BaseScene {
     const activeSkin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
     if (builtinKey && this.heroSpriteKey && this.heroSprite) {
-      const breath = 1 + Math.sin(this.elapsedSec * 3.2) * 0.025;
-      this.heroSprite.setDisplaySize(112 * (93 / 234), 112 * breath);
       g.fillStyle(activeSkin.id === BUILTIN_SKINS.female.id ? 0xff4d6d : 0x22e8ff, 0.16);
-      g.fillCircle(148, DISPLAY.HEIGHT - 132, 42 + Math.sin(this.elapsedSec * 2.5) * 4);
+      g.fillCircle(148, DISPLAY.HEIGHT - 130, 42 + Math.sin(this.elapsedSec * 2.5) * 4);
       return;
     }
 

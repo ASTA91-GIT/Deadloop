@@ -65,6 +65,10 @@ class SoundFXImpl {
     this.tone(260, 110, 0.14, 'sawtooth', 0.08);
   }
 
+  hurt(): void {
+    this.tone(190, 62, 0.16, 'sawtooth', 0.18);
+  }
+
   click(): void {
     this.tone(520, 640, 0.05, 'triangle', 0.12);
   }

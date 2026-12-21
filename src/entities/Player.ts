@@ -12,10 +12,14 @@ import { PlayerPhysicsInput, PlayerPhysicsState, SolidRect } from '../physics/Co
 import { DEFAULT_PHYSICS_CONFIG, PhysicsConfig } from '../physics/PhysicsConfig';
 import { PlayerPhysics } from '../physics/PlayerPhysics';
 
-export const HERO_CYBER_TEXTURE = 'hero-cyber';
-export const HERO_NOVA_TEXTURE = 'hero-cyber-nova';
-const HERO_SPRITE_HEIGHT = 50;
-const HERO_SPRITE_ASPECT = 93 / 234;
+export const HERO_CYBER_SHEET = 'hero-cyber-sheet';
+export const HERO_NOVA_SHEET = 'hero-cyber-nova-sheet';
+export const HERO_SHEET_CELL_W = 80;
+export const HERO_SHEET_CELL_H = 92;
+const HERO_DISPLAY_H = 60;
+const HERO_DISPLAY_W = HERO_DISPLAY_H * (HERO_SHEET_CELL_W / HERO_SHEET_CELL_H);
+
+export type HeroAnimState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'wall-slide' | 'hurt';
 
 interface ScarfNode {
   x: number;
@@ -36,15 +40,9 @@ interface DustParticle {
 
 interface GhostFrame {
   active: boolean;
-  x: number;
-  y: number;
-  flipX: boolean;
-  rotation: number;
-  scaleX: number;
-  scaleY: number;
   life: number;
   maxLife: number;
-  sprite: Phaser.GameObjects.Image;
+  sprite: Phaser.GameObjects.Sprite;
 }
 
 interface ResolvedColors {
@@ -67,6 +65,7 @@ export interface PlayerEventHooks {
   onJump?: () => void;
   onWallJump?: () => void;
   onLand?: (impact: number) => void;
+  onHurt?: () => void;
 }
 
 const MAX_PARTICLES = 28;
@@ -92,9 +91,37 @@ function resolvePalette(def: PaletteSkinDefinition): ResolvedColors {
 }
 
 export function getBuiltinHeroTextureKey(skinId: string): string | null {
-  if (skinId === BUILTIN_SKINS.male.id) return HERO_CYBER_TEXTURE;
-  if (skinId === BUILTIN_SKINS.female.id) return HERO_NOVA_TEXTURE;
+  if (skinId === BUILTIN_SKINS.male.id) return HERO_CYBER_SHEET;
+  if (skinId === BUILTIN_SKINS.female.id) return HERO_NOVA_SHEET;
   return null;
+}
+
+/**
+ * Registers all 7 animation clips (`idle`, `walk`, `run`, `jump`, `fall`, `wall-slide`, `hurt`)
+ * for a built-in cyber armor spritesheet if not already registered.
+ */
+export function ensureHeroAnimations(scene: Phaser.Scene, sheetKey: string): void {
+  if (!scene.textures.exists(sheetKey)) return;
+  const defs: Array<{ suffix: HeroAnimState; start: number; end: number; frameRate: number; repeat: number }> = [
+    { suffix: 'idle', start: 0, end: 3, frameRate: 6, repeat: -1 },
+    { suffix: 'walk', start: 4, end: 9, frameRate: 10, repeat: -1 },
+    { suffix: 'run', start: 10, end: 15, frameRate: 14, repeat: -1 },
+    { suffix: 'jump', start: 16, end: 17, frameRate: 8, repeat: 0 },
+    { suffix: 'fall', start: 18, end: 19, frameRate: 8, repeat: -1 },
+    { suffix: 'wall-slide', start: 20, end: 20, frameRate: 4, repeat: -1 },
+    { suffix: 'hurt', start: 21, end: 23, frameRate: 11, repeat: 0 },
+  ];
+
+  for (const d of defs) {
+    const key = `${sheetKey}-${d.suffix}`;
+    if (scene.anims.exists(key)) continue;
+    scene.anims.create({
+      key,
+      frames: scene.anims.generateFrameNumbers(sheetKey, { start: d.start, end: d.end }),
+      frameRate: d.frameRate,
+      repeat: d.repeat,
+    });
+  }
 }
 
 export function ensureSpriteSheetTexture(
@@ -124,8 +151,8 @@ export function ensureSpriteSheetTexture(
 
 /**
  * Player entity rendering:
- *  - Built-in KAI / NOVA: crisp pixel-art cyber armor sprites with lean, bob,
- *    squash/stretch, glowing energy afterimages, and matching dust sparks.
+ *  - Built-in KAI / NOVA: real 24-frame spritesheets with `idle`, `walk`, `run`,
+ *    `jump`, `fall`, `wall-slide`, and `hurt` Phaser animation clips + energy trails.
  *  - Custom JSON palette skins: articulated scarf hero recolored to user hexes.
  *  - Custom PNG spritesheets: 6-frame 32x32 pixel-art animation.
  */
@@ -134,7 +161,7 @@ export class Player {
   private readonly scene: Phaser.Scene;
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly debugGraphics: Phaser.GameObjects.Graphics;
-  private readonly heroSprite: Phaser.GameObjects.Image;
+  private readonly heroSprite: Phaser.GameObjects.Sprite;
   private readonly customSprite: Phaser.GameObjects.Image;
   private readonly ghosts: GhostFrame[] = [];
   private ghostCursor = 0;
@@ -148,6 +175,8 @@ export class Player {
   private colors: ResolvedColors = resolvePalette(BUILTIN_SKINS.male);
   private builtinTextureKey: string | null = null;
   private customTextureKey: string | null = null;
+  private currentAnim: HeroAnimState = 'idle';
+  private hurtTimer = 0;
   private scarf: ScarfNode[] = [];
   private readonly particles: DustParticle[] = [];
   private particleCursor = 0;
@@ -156,7 +185,6 @@ export class Player {
   private stridePhase = 0;
   private scaleX = 1;
   private scaleY = 1;
-  private tiltRad = 0;
   private wasGrounded = false;
   private slideDustTimer = 0;
   private runDustTimer = 0;
@@ -180,28 +208,21 @@ export class Player {
     this.debugGraphics = scene.add.graphics();
     this.debugGraphics.setDepth(24);
 
-    // Pooled translucent energy afterimages behind hero sprite.
     for (let i = 0; i < MAX_GHOSTS; i += 1) {
-      const sp = scene.add.image(spawnX, spawnY, HERO_CYBER_TEXTURE);
-      sp.setOrigin(0.5, 1);
+      const sp = scene.add.sprite(spawnX, spawnY, HERO_CYBER_SHEET, 0);
+      sp.setOrigin(0.5, 0.96);
       sp.setDepth(11);
       sp.setVisible(false);
       this.ghosts.push({
         active: false,
-        x: spawnX,
-        y: spawnY,
-        flipX: false,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
         life: 0,
         maxLife: 0.18,
         sprite: sp,
       });
     }
 
-    this.heroSprite = scene.add.image(spawnX, spawnY, HERO_CYBER_TEXTURE);
-    this.heroSprite.setOrigin(0.5, 1);
+    this.heroSprite = scene.add.sprite(spawnX, spawnY, HERO_CYBER_SHEET, 0);
+    this.heroSprite.setOrigin(0.5, 0.96);
     this.heroSprite.setDepth(13);
     this.heroSprite.setVisible(false);
 
@@ -232,10 +253,34 @@ export class Player {
     return this.physics.state;
   }
 
+  get animationState(): HeroAnimState {
+    return this.currentAnim;
+  }
+
   private getAccentColor(): number {
     if (this.activeSkin.id === BUILTIN_SKINS.female.id) return 0xff4d6d;
     if (this.activeSkin.id === BUILTIN_SKINS.male.id) return 0x22e8ff;
     return this.colors.particle;
+  }
+
+  triggerHurt(): void {
+    this.hurtTimer = 0.38;
+    this.currentAnim = 'hurt';
+    const s = this.physics.state;
+    // Slight crisp knockback hop on hurt.
+    if (s.grounded) {
+      s.vy = -170;
+      s.grounded = false;
+    }
+    this.scaleX = 1.18;
+    this.scaleY = 0.86;
+    if (saveManager.current.settings.particlesEnabled) {
+      this.emitBurst(s.x + s.width * 0.5, s.y + s.height * 0.5, 9, 0xff4d6d, 1.35);
+    }
+    this.hooks.onHurt?.();
+    if (this.builtinTextureKey) {
+      this.heroSprite.play(`${this.builtinTextureKey}-hurt`, true);
+    }
   }
 
   applySkin(skin: SkinDefinition): void {
@@ -252,10 +297,12 @@ export class Player {
 
     const builtinKey = getBuiltinHeroTextureKey(skin.id);
     if (builtinKey && this.scene.textures.exists(builtinKey)) {
+      ensureHeroAnimations(this.scene, builtinKey);
       this.builtinTextureKey = builtinKey;
-      this.heroSprite.setTexture(builtinKey);
-      this.heroSprite.setDisplaySize(HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT, HERO_SPRITE_HEIGHT);
+      this.heroSprite.setTexture(builtinKey, 0);
+      this.heroSprite.setDisplaySize(HERO_DISPLAY_W, HERO_DISPLAY_H);
       this.heroSprite.setVisible(true);
+      this.heroSprite.play(`${builtinKey}-idle`, true);
       this.colors = resolvePalette(skin as PaletteSkinDefinition);
       this.rebuildScarf(0, this.physics.state.x, this.physics.state.y);
       return;
@@ -288,9 +335,10 @@ export class Player {
     this.physics.refreshContacts(solids);
     this.animTime = 0;
     this.stridePhase = 0;
+    this.hurtTimer = 0;
+    this.currentAnim = 'idle';
     this.scaleX = 1;
     this.scaleY = 1;
-    this.tiltRad = 0;
     this.wasGrounded = this.physics.state.grounded;
     this.slideDustTimer = 0;
     this.runDustTimer = 0;
@@ -299,6 +347,9 @@ export class Player {
     for (const gh of this.ghosts) {
       gh.active = false;
       gh.sprite.setVisible(false);
+    }
+    if (this.builtinTextureKey) {
+      this.heroSprite.play(`${this.builtinTextureKey}-idle`, true);
     }
     for (let i = 0; i < this.scarf.length; i += 1) {
       this.scarf[i].x = x + 11 - i * 4;
@@ -319,28 +370,36 @@ export class Player {
 
     const s = this.physics.state;
     this.animTime += dtSec;
+    if (this.hurtTimer > 0) {
+      this.hurtTimer = Math.max(0, this.hurtTimer - dtSec);
+    }
 
     const particlesOn = saveManager.current.settings.particlesEnabled;
     const accent = this.getAccentColor();
 
     if (prevGrounded && !s.grounded && s.vy < -150) {
-      this.scaleX = 0.8;
-      this.scaleY = 1.2;
+      this.scaleX = 0.86;
+      this.scaleY = 1.15;
       this.hooks.onJump?.();
       if (particlesOn) {
         this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, accent, 1.05);
       }
     } else if (!this.wasGrounded && s.grounded) {
       const impact = Math.min(1, Math.abs(prevVy) / 520);
-      this.scaleX = 1 + 0.24 * impact;
-      this.scaleY = 1 - 0.2 * impact;
+      this.scaleX = 1 + 0.18 * impact;
+      this.scaleY = 1 - 0.15 * impact;
       this.hooks.onLand?.(impact);
       if (particlesOn) {
         this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, accent, 0.75 + impact * 0.6);
       }
+      // Very hard high-speed landing triggers brief hurt stagger!
+      if (prevVy > 680 && this.hurtTimer <= 0) {
+        this.hurtTimer = 0.34;
+        this.hooks.onHurt?.();
+      }
     } else if (prevState !== 'wall-jump' && s.movementState === 'wall-jump') {
-      this.scaleX = 0.78;
-      this.scaleY = 1.2;
+      this.scaleX = 0.84;
+      this.scaleY = 1.16;
       this.hooks.onWallJump?.();
       if (particlesOn) {
         const wallX = s.vx > 0 ? s.x : s.x + s.width;
@@ -391,25 +450,37 @@ export class Player {
       this.stridePhase = 0;
     }
 
-    // Dynamic lean angle for expressive cyber-armor motion.
-    let targetTilt = 0;
-    if (s.wallSliding) {
-      targetTilt = s.wallContactSide * -0.14;
-    } else if (!s.grounded) {
-      targetTilt = (s.vx / 280) * 0.16;
-    } else if (Math.abs(s.vx) > 15) {
-      targetTilt = (s.vx / 280) * 0.12;
-    }
-    this.tiltRad += (targetTilt - this.tiltRad) * Math.min(1, dtSec * 14);
+    // Derive crisp 7-state animation clip name.
+    const nextAnim: HeroAnimState =
+      this.hurtTimer > 0
+        ? 'hurt'
+        : s.wallSliding
+          ? 'wall-slide'
+          : !s.grounded
+            ? s.vy < 0
+              ? 'jump'
+              : 'fall'
+            : Math.abs(s.vx) > 170
+              ? 'run'
+              : Math.abs(s.vx) > 12
+                ? 'walk'
+                : 'idle';
 
-    // Spawn sleek cyan/coral afterimages when airborne or moving swiftly.
+    if (nextAnim !== this.currentAnim) {
+      this.currentAnim = nextAnim;
+      if (this.builtinTextureKey) {
+        this.heroSprite.play(`${this.builtinTextureKey}-${nextAnim}`, true);
+      }
+    }
+
+    // Energy afterimage trails during sprints, jumps, wall-jumps, and hurt recoil.
     if (this.builtinTextureKey && particlesOn) {
-      const fast = Math.hypot(s.vx, s.vy) > 240 || s.movementState === 'wall-jump';
+      const fast = Math.hypot(s.vx, s.vy) > 250 || s.movementState === 'wall-jump' || this.hurtTimer > 0;
       if (fast) {
         this.ghostSpawnTimer += dtSec;
-        if (this.ghostSpawnTimer >= 0.045) {
+        if (this.ghostSpawnTimer >= 0.05) {
           this.ghostSpawnTimer = 0;
-          this.spawnGhost(accent);
+          this.spawnGhost(this.hurtTimer > 0 ? 0xff4d6d : accent);
         }
       } else {
         this.ghostSpawnTimer = 0;
@@ -431,24 +502,15 @@ export class Player {
     const gh = this.ghosts[this.ghostCursor];
     this.ghostCursor = (this.ghostCursor + 1) % MAX_GHOSTS;
     const s = this.physics.state;
+    const frameName = this.heroSprite.frame?.name ?? 0;
     gh.active = true;
-    gh.x = s.x + s.width * 0.5;
-    gh.y = s.y + s.height + 1;
-    gh.flipX = s.facing < 0;
-    gh.rotation = this.tiltRad;
-    gh.scaleX = this.scaleX;
-    gh.scaleY = this.scaleY;
     gh.life = gh.maxLife;
-    gh.sprite.setTexture(this.builtinTextureKey);
+    gh.sprite.setTexture(this.builtinTextureKey, frameName);
     gh.sprite.setTint(tint);
-    gh.sprite.setDisplaySize(
-      HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT * gh.scaleX,
-      HERO_SPRITE_HEIGHT * gh.scaleY,
-    );
-    gh.sprite.setPosition(gh.x, gh.y);
-    gh.sprite.setFlipX(gh.flipX);
-    gh.sprite.setRotation(gh.rotation);
-    gh.sprite.setAlpha(0.38);
+    gh.sprite.setDisplaySize(HERO_DISPLAY_W * this.scaleX, HERO_DISPLAY_H * this.scaleY);
+    gh.sprite.setPosition(s.x + s.width * 0.5, s.y + s.height + 1);
+    gh.sprite.setFlipX(s.facing < 0);
+    gh.sprite.setAlpha(0.36);
     gh.sprite.setVisible(true);
   }
 
@@ -462,7 +524,7 @@ export class Player {
         gh.sprite.setVisible(false);
         continue;
       }
-      gh.sprite.setAlpha((gh.life / gh.maxLife) * 0.34);
+      gh.sprite.setAlpha((gh.life / gh.maxLife) * 0.32);
     }
   }
 
@@ -569,28 +631,15 @@ export class Player {
       g.fillEllipse(rx + s.width * 0.5, ry + s.height + 1, 22, 5);
     }
 
-    // 1. Built-in uploaded cyber-armor pixel sprite (KAI / NOVA).
     if (this.builtinTextureKey) {
       this.customSprite.setVisible(false);
       this.heroSprite.setVisible(true);
-
-      const isRunning = s.grounded && Math.abs(s.vx) > 12;
-      const idleBreath = s.grounded && !isRunning ? 1 + Math.sin(this.animTime * 4) * 0.025 : 1;
-      const strideBob = isRunning ? Math.abs(Math.sin(this.stridePhase)) * -3.5 : 0;
-
-      const baseW = HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT;
-      const baseH = HERO_SPRITE_HEIGHT;
-      this.heroSprite.setDisplaySize(
-        baseW * this.scaleX,
-        baseH * this.scaleY * idleBreath,
-      );
-      this.heroSprite.setPosition(rx + s.width * 0.5, ry + s.height + 1 + strideBob);
-      this.heroSprite.setFlipX(s.facing < 0);
-      this.heroSprite.setRotation(this.tiltRad);
-
-      // Subtle glowing aura halo around torso/visor.
-      g.fillStyle(this.getAccentColor(), 0.14);
-      g.fillCircle(rx + s.width * 0.5, ry + s.height - 32 + strideBob, 16);
+      this.heroSprite.setDisplaySize(HERO_DISPLAY_W * this.scaleX, HERO_DISPLAY_H * this.scaleY);
+      this.heroSprite.setPosition(rx + s.width * 0.5, ry + s.height + 1);
+      // Mirror properly when sliding on left wall or facing left.
+      this.heroSprite.setFlipX(s.wallSliding ? s.touchingWallLeft : s.facing < 0);
+      g.fillStyle(this.hurtTimer > 0 ? 0xff4d6d : this.getAccentColor(), this.hurtTimer > 0 ? 0.25 : 0.12);
+      g.fillCircle(rx + s.width * 0.5, ry + s.height - 28, 16);
     } else if (this.activeSkin.type === 'spritesheet' && this.customTextureKey) {
       this.heroSprite.setVisible(false);
       let frameIdx = 0;

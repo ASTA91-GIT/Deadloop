@@ -20,7 +20,12 @@ import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
 import { ACHIEVEMENTS, saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
-import { ensureSpriteSheetTexture, getBuiltinHeroTextureKey } from '../entities/Player';
+import {
+  ensureHeroAnimations,
+  ensureSpriteSheetTexture,
+  getBuiltinHeroTextureKey,
+  HeroAnimState,
+} from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
@@ -40,8 +45,9 @@ export class OptionsHubScene extends BaseScene {
   private activeTab: HubTabId = 'worlds';
   private contentContainer?: Phaser.GameObjects.Container;
   private previewGraphics?: Phaser.GameObjects.Graphics;
-  private previewSprite?: Phaser.GameObjects.Image;
+  private previewSprite?: Phaser.GameObjects.Sprite;
   private previewSpriteKey: string | null = null;
+  private previewAnim: HeroAnimState = 'run';
   private previewTimer = 0;
   private statusBannerText?: Phaser.GameObjects.Text;
   private statusMessage = '';
@@ -119,7 +125,7 @@ export class OptionsHubScene extends BaseScene {
     this.contentContainer.setDepth(5);
 
     this.previewGraphics = this.add.graphics().setDepth(8);
-    this.previewSprite = this.add.image(640, 392, '__DEFAULT').setOrigin(0.5, 1).setDepth(8).setVisible(false);
+    this.previewSprite = this.add.sprite(594, 416, '__DEFAULT').setOrigin(0.5, 0.96).setDepth(8).setVisible(false);
 
     this.renderActiveTab();
 
@@ -450,11 +456,38 @@ export class OptionsHubScene extends BaseScene {
 
     const builtinPreviewKey = getBuiltinHeroTextureKey(activeSkin.id);
     if (builtinPreviewKey && this.textures.exists(builtinPreviewKey) && this.previewSprite) {
+      ensureHeroAnimations(this, builtinPreviewKey);
       this.previewSpriteKey = builtinPreviewKey;
-      this.previewSprite.setTexture(builtinPreviewKey);
-      this.previewSprite.setPosition(594, 420);
-      this.previewSprite.setDisplaySize(164 * (93 / 234), 164);
+      this.previewSprite.setTexture(builtinPreviewKey, 0);
+      this.previewSprite.setPosition(594, 418);
+      this.previewSprite.setDisplaySize(176 * (80 / 92), 176);
       this.previewSprite.setVisible(true);
+      this.previewSprite.play(`${builtinPreviewKey}-${this.previewAnim}`, true);
+
+      // Clickable animation clip selector directly under preview stage!
+      const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt'];
+      previewClips.forEach((clip, i) => {
+        const bx = 498 + (i % 3) * 96;
+        const by = 532 + Math.floor(i / 3) * 32;
+        const selected = this.previewAnim === clip;
+        const pill = this.add
+          .text(bx, by, clip.toUpperCase(), {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: selected ? '#181126' : PALETTE.textPrimary,
+            backgroundColor: selected ? '#ffd166' : '#2d233d',
+            padding: { x: 10, y: 5 },
+          })
+          .setOrigin(0.5)
+          .setInteractive({ useHandCursor: true });
+        pill.on('pointerup', () => {
+          soundFX.click();
+          this.previewAnim = clip;
+          this.renderActiveTab();
+        });
+        c.add(pill);
+      });
     } else if (activeSkin.type === 'spritesheet') {
       ensureSpriteSheetTexture(this, activeSkin, (key) => {
         if (this.activeTab !== 'characters' || !this.previewSprite) return;
@@ -588,9 +621,14 @@ export class OptionsHubScene extends BaseScene {
     const skin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(skin.id);
     if (builtinKey && this.previewSpriteKey && this.previewSprite) {
-      const breath = 1 + Math.sin(this.previewTimer * 3.1) * 0.028;
-      this.previewSprite.setDisplaySize(164 * (93 / 234), 164 * breath);
-      g.fillStyle(skin.id === BUILTIN_SKINS.female.id ? 0xff4d6d : 0x22e8ff, 0.16);
+      g.fillStyle(
+        this.previewAnim === 'hurt'
+          ? 0xff4d6d
+          : skin.id === BUILTIN_SKINS.female.id
+            ? 0xff4d6d
+            : 0x22e8ff,
+        0.16,
+      );
       g.fillCircle(594, 336, 56 + Math.sin(this.previewTimer * 2.4) * 5);
     } else if (skin.type === 'palette') {
       drawPaletteSkinPreview(g, skin, 594, 418, 2.75, this.previewTimer);

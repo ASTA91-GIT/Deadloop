@@ -111,6 +111,12 @@ export class PhysicsTestScene extends BaseScene {
             this.cameras.main.shake(90, 0.004 * impact);
           }
         },
+        onHurt: () => {
+          soundFX.hurt();
+          if (saveManager.current.settings.screenShake) {
+            this.cameras.main.shake(120, 0.007);
+          }
+        },
       },
     );
     this.player.physics.refreshContacts(this.solids);
@@ -130,6 +136,15 @@ export class PhysicsTestScene extends BaseScene {
       };
       debugKey.on('down', onDebugToggle);
       this.trackCleanup(() => debugKey.off('down', onDebugToggle));
+
+      const hurtKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.H);
+      const onHurtKey = (): void => {
+        if (!gameState.paused && !this.levelCleared) {
+          this.player?.triggerHurt();
+        }
+      };
+      hurtKey.on('down', onHurtKey);
+      this.trackCleanup(() => hurtKey.off('down', onHurtKey));
     }
 
     if (!this.scene.isActive(SceneKeys.UI)) {
@@ -563,7 +578,7 @@ export class PhysicsTestScene extends BaseScene {
       .text(
         DISPLAY.WIDTH / 2,
         674,
-        'A/D OR ARROWS: MOVE   ·   SPACE / W / UP: JUMP   ·   HOLD WALL: SLIDE   ·   R: RESET   ·   F3: DEBUG',
+        'A/D: MOVE   ·   SPACE/W/UP: JUMP   ·   H: HURT ANIM   ·   R: RESET   ·   F3: DEBUG',
         {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
@@ -610,7 +625,7 @@ export class PhysicsTestScene extends BaseScene {
       `VEL      ${s.vx.toFixed(1)}, ${s.vy.toFixed(1)}`,
       `GROUNDED ${s.grounded ? 'TRUE' : 'FALSE'}`,
       `WALL     ${wallLabel}${s.wallSliding ? ' (SLIDE)' : ''}`,
-      `STATE    ${s.movementState.toUpperCase()}`,
+      `STATE    ${s.movementState.toUpperCase()} (${this.player.animationState.toUpperCase()})`,
       `BUFFER   ${(s.jumpBufferTimer * 1000).toFixed(0)} ms`,
       `COYOTE   ${(s.coyoteTimer * 1000).toFixed(0)} ms`,
     ]);

@@ -37,6 +37,14 @@ export class PreloadScene extends BaseScene {
 
     this.load.image('hero-cyber', './assets/characters/hero-cyber.png');
     this.load.image('hero-cyber-nova', './assets/characters/hero-cyber-nova.png');
+    this.load.spritesheet('hero-cyber-sheet', './assets/characters/hero-cyber-sheet.png', {
+      frameWidth: 80,
+      frameHeight: 92,
+    });
+    this.load.spritesheet('hero-cyber-nova-sheet', './assets/characters/hero-cyber-nova-sheet.png', {
+      frameWidth: 80,
+      frameHeight: 92,
+    });
   }
 
   create(): void {
