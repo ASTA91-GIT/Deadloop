@@ -10,6 +10,7 @@ import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations } from '../entities/Player';
 import { ALL_LEVELS } from '../levels/WorldCatalog';
+import { isTouchDevice } from '../ui/TouchControls';
 import { BaseScene } from './BaseScene';
 
 interface MenuHitbox {
@@ -65,9 +66,11 @@ export class MenuScene extends BaseScene {
     }
 
     // 2. Dynamic ambient layer (spotlight aura, shadow & floating dust motes).
+    // Adaptive mobile cap keeps low-end GPU fill-rate light without reducing clarity.
     this.heroGraphics = this.add.graphics().setDepth(3);
     this.motes = [];
-    for (let i = 0; i < 18; i += 1) {
+    const moteCount = isTouchDevice() ? 10 : 18;
+    for (let i = 0; i < moteCount; i += 1) {
       this.motes.push({
         x: 915 + Math.random() * 165,
         y: 120 + Math.random() * 380,
@@ -168,12 +171,17 @@ export class MenuScene extends BaseScene {
   }
 
   private bindMenuHitboxes(): void {
+    const touch = isTouchDevice();
+    const rowH = touch ? 42 : 36;
+    const subH = touch ? 44 : 28;
+    const fsW = touch ? 68 : 44;
+    const fsH = touch ? 56 : 36;
     const boxes: MenuHitbox[] = [
       {
         x: 191,
         y: 338,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'CONTINUE',
         isMainRow: true,
         action: () => this.enterGame(saveManager.current.profile.lastWorldId),
@@ -182,7 +190,7 @@ export class MenuScene extends BaseScene {
         x: 191,
         y: 381,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'NEW GAME',
         isMainRow: true,
         action: () => this.enterGame('world-01', 1),
@@ -191,7 +199,7 @@ export class MenuScene extends BaseScene {
         x: 191,
         y: 424,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'SELECT WORLD',
         isMainRow: true,
         action: () => this.openHub('worlds'),
@@ -200,7 +208,7 @@ export class MenuScene extends BaseScene {
         x: 191,
         y: 468,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'CHARACTERS',
         isMainRow: true,
         action: () => this.openHub('characters'),
@@ -209,7 +217,7 @@ export class MenuScene extends BaseScene {
         x: 191,
         y: 510,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'PROFILE',
         isMainRow: true,
         action: () => this.openHub('profile'),
@@ -218,7 +226,7 @@ export class MenuScene extends BaseScene {
         x: 191,
         y: 553,
         width: 248,
-        height: 36,
+        height: rowH,
         label: 'SETTINGS',
         isMainRow: true,
         action: () => this.openHub('settings'),
@@ -227,7 +235,7 @@ export class MenuScene extends BaseScene {
         x: 171,
         y: 614,
         width: 140,
-        height: 28,
+        height: subH,
         label: 'ACHIEVEMENTS',
         action: () => this.openHub('achievements'),
       },
@@ -235,7 +243,7 @@ export class MenuScene extends BaseScene {
         x: 320,
         y: 614,
         width: 104,
-        height: 28,
+        height: subH,
         label: 'STATISTICS',
         action: () => this.openHub('statistics'),
       },
@@ -243,15 +251,15 @@ export class MenuScene extends BaseScene {
         x: 440,
         y: 614,
         width: 80,
-        height: 28,
+        height: subH,
         label: 'CREDITS',
         action: () => this.openHub('credits'),
       },
       {
         x: 1252,
         y: 700,
-        width: 44,
-        height: 36,
+        width: fsW,
+        height: fsH,
         label: 'FULLSCREEN',
         action: () => {
           soundFX.click();

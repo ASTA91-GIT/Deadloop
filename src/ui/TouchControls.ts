@@ -1,19 +1,81 @@
-import Phaser from 'phaser';
-import { DISPLAY, FONT_FAMILY } from '../core/Constants';
+import type Phaser from 'phaser';
 import { InputManager } from '../core/InputManager';
 
-interface PadRect {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly label: string;
-  readonly accent: number;
-  readonly bg: Phaser.GameObjects.Rectangle;
-  readonly text: Phaser.GameObjects.Text;
+export interface TouchTrackerState {
+  readonly moveX: -1 | 0 | 1;
+  readonly leftActive: boolean;
+  readonly rightActive: boolean;
+  readonly jumpHeld: boolean;
+  readonly actionHeld: boolean;
 }
 
-/** Checks if this browser/device supports touch input. */
+/**
+ * Pure multi-pointer state machine (zero DOM / Phaser dependencies).
+ * Guarantees releasing or cancelling one pointer never clears another active pointer.
+ */
+export class TouchPointerTracker {
+  private readonly movePointers = new Map<number, -1 | 1>();
+  private readonly jumpPointers = new Set<number>();
+  private readonly actionPointers = new Set<number>();
+
+  setMove(pointerId: number, dir: -1 | 1): TouchTrackerState {
+    this.movePointers.set(pointerId, dir);
+    return this.snapshot();
+  }
+
+  hasMovePointer(pointerId: number): boolean {
+    return this.movePointers.has(pointerId);
+  }
+
+  clearMovePointer(pointerId: number): TouchTrackerState {
+    this.movePointers.delete(pointerId);
+    return this.snapshot();
+  }
+
+  pressJump(pointerId: number): TouchTrackerState {
+    this.jumpPointers.add(pointerId);
+    return this.snapshot();
+  }
+
+  pressAction(pointerId: number): TouchTrackerState {
+    this.actionPointers.add(pointerId);
+    return this.snapshot();
+  }
+
+  releasePointer(pointerId: number): TouchTrackerState {
+    this.movePointers.delete(pointerId);
+    this.jumpPointers.delete(pointerId);
+    this.actionPointers.delete(pointerId);
+    return this.snapshot();
+  }
+
+  clearAll(): TouchTrackerState {
+    this.movePointers.clear();
+    this.jumpPointers.clear();
+    this.actionPointers.clear();
+    return this.snapshot();
+  }
+
+  snapshot(): TouchTrackerState {
+    let moveX: -1 | 0 | 1 = 0;
+    let leftActive = false;
+    let rightActive = false;
+    for (const v of this.movePointers.values()) {
+      moveX = v;
+      if (v === -1) leftActive = true;
+      if (v === 1) rightActive = true;
+    }
+    return {
+      moveX,
+      leftActive,
+      rightActive,
+      jumpHeld: this.jumpPointers.size > 0,
+      actionHeld: this.actionPointers.size > 0,
+    };
+  }
+}
+
+/** Checks if this browser/device supports coarse touch input. */
 export function isTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
   return (
@@ -24,300 +86,290 @@ export function isTouchDevice(): boolean {
 }
 
 /**
- * Full multi-touch mobile & tablet controller:
- *  - Independent pointer tracking across up to 5 simultaneous fingers
- *  - Smooth sliding-thumb directional pad (drag seamlessly between ◀ and ▶)
- *  - Tactile visual press feedback matching DEADLOOP's sleek obsidian-gold UI
- *  - Full action coverage: ◀, ▶, JUMP, DASH/PHASE, ECHO, SWAP, RESET, PAUSE
+ * Viewport-native CSS-pixel multi-touch overlay rendered exclusively on touch devices.
+ * Preserves the 1280x720 Phaser canvas, physics, camera, and desktop experience verbatim.
+ * No duplicate Phaser canvas buttons are created.
  */
 export class TouchControls {
-  private readonly scene: Phaser.Scene;
   private readonly input: InputManager;
-  private readonly container?: Phaser.GameObjects.Container;
-  private readonly movePointers = new Map<number, -1 | 1>();
-  private readonly jumpPointers = new Set<number>();
-  private readonly actionPointers = new Set<number>();
-  private readonly pads: Record<string, PadRect> = {};
+  private readonly tracker = new TouchPointerTracker();
+  private readonly cleanups: Array<() => void> = [];
+  private rootEl?: HTMLDivElement;
+  private leftBtn?: HTMLButtonElement;
+  private rightBtn?: HTMLButtonElement;
+  private jumpBtn?: HTMLButtonElement;
+  private actionBtn?: HTMLButtonElement;
+  private echoBtn?: HTMLButtonElement;
+  private destroyed = false;
+  private lastActionIsPhase: boolean | null = null;
+  private lastEchoLabel = '';
+  private lastEchoRecording: boolean | null = null;
 
-  private readonly onMoveBound: (pointer: Phaser.Input.Pointer) => void;
-  private readonly onUpBound: (pointer: Phaser.Input.Pointer) => void;
-
-  constructor(scene: Phaser.Scene, input: InputManager) {
-    this.scene = scene;
+  constructor(_scene: Phaser.Scene, input: InputManager) {
     this.input = input;
 
-    this.onMoveBound = (p) => this.handlePointerMove(p);
-    this.onUpBound = (p) => this.handlePointerUp(p);
+    if (!isTouchDevice() || typeof document === 'undefined') {
+      return;
+    }
 
-    if (!isTouchDevice()) return;
+    const root = document.createElement('div');
+    root.className = 'dl-touch-root';
+    root.setAttribute('aria-label', 'Touch game controls');
 
-    const c = scene.add.container(0, 0).setDepth(55);
+    // Bottom-left sliding directional pad (true CSS pixels, safe-area aware).
+    const dpad = document.createElement('div');
+    dpad.className = 'dl-touch-dpad';
+    const leftBtn = this.createButton('◀', 'dl-touch-btn dl-btn-dir', '#ffe4b8', 'Move left');
+    const rightBtn = this.createButton('▶', 'dl-touch-btn dl-btn-dir', '#ffe4b8', 'Move right');
+    dpad.append(leftBtn, rightBtn);
 
-    const makePad = (
-      id: string,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      label: string,
-      accent: number,
-      fontSize: string,
-      onDown: (pointerId: number) => void,
-      onUp: (pointerId: number) => void,
-    ): PadRect => {
-      const bg = scene.add
-        .rectangle(x, y, w, h, 0x1a1020, 0.68)
-        .setStrokeStyle(2, accent, 0.88)
-        .setInteractive();
-      const text = scene.add
-        .text(x, y, label, {
-          fontFamily: FONT_FAMILY,
-          fontSize,
-          fontStyle: 'bold',
-          color: '#fff6e9',
-        })
-        .setOrigin(0.5);
+    // Bottom-right thumb action cluster.
+    const actions = document.createElement('div');
+    actions.className = 'dl-touch-actions';
 
-      bg.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        onDown(pointer.id);
-        this.refreshVisuals();
-      });
-      bg.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-        onUp(pointer.id);
-        this.refreshVisuals();
-      });
+    const subRow = document.createElement('div');
+    subRow.className = 'dl-touch-row';
+    const swapBtn = this.createButton('SWAP', 'dl-touch-btn dl-btn-sub', '#ff4d6d', 'Switch character');
+    const echoBtn = this.createButton('ECHO', 'dl-touch-btn dl-btn-sub', '#38d9a9', 'Record or play Echo');
+    subRow.append(swapBtn, echoBtn);
 
-      c.add([bg, text]);
-      const pad: PadRect = { x, y, w, h, label, accent, bg, text };
-      this.pads[id] = pad;
-      return pad;
+    const mainRow = document.createElement('div');
+    mainRow.className = 'dl-touch-row';
+    const actionBtn = this.createButton('DASH', 'dl-touch-btn dl-btn-action', '#3a86ff', 'Dash or phase');
+    const jumpBtn = this.createButton('JUMP', 'dl-touch-btn dl-btn-jump', '#ffd166', 'Jump');
+    mainRow.append(actionBtn, jumpBtn);
+
+    actions.append(subRow, mainRow);
+
+    // Top-right utility buttons (clear of left level title and center playfield).
+    const util = document.createElement('div');
+    util.className = 'dl-touch-util';
+    const resetBtn = this.createButton('↻', 'dl-touch-btn dl-btn-util', '#ff924c', 'Restart level');
+    const pauseBtn = this.createButton('⏸', 'dl-touch-btn dl-btn-util', '#ffe4b8', 'Pause game');
+    util.append(resetBtn, pauseBtn);
+
+    root.append(dpad, actions, util);
+    document.body.appendChild(root);
+
+    this.rootEl = root;
+    this.leftBtn = leftBtn;
+    this.rightBtn = rightBtn;
+    this.jumpBtn = jumpBtn;
+    this.actionBtn = actionBtn;
+    this.echoBtn = echoBtn;
+
+    this.bindDirectionalPad(dpad, leftBtn, rightBtn);
+    this.bindHeldButton(
+      jumpBtn,
+      (pid) => this.tracker.pressJump(pid),
+      (pid) => this.tracker.releasePointer(pid),
+    );
+    this.bindHeldButton(
+      actionBtn,
+      (pid) => this.tracker.pressAction(pid),
+      (pid) => this.tracker.releasePointer(pid),
+    );
+    this.bindTapButton(echoBtn, () => this.input.triggerVirtualEcho());
+    this.bindTapButton(swapBtn, () => this.input.triggerVirtualSwitch());
+    this.bindTapButton(resetBtn, () => this.input.triggerVirtualRestart());
+    this.bindTapButton(pauseBtn, () => this.input.triggerVirtualPause());
+
+    // Global safety listeners prevent stuck inputs on gesture cancel, blur, or tab switch.
+    const onWindowCancel = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      if (typeof pe.pointerId === 'number') {
+        this.applyState(this.tracker.releasePointer(pe.pointerId));
+      } else {
+        this.clearInputs();
+      }
+    };
+    const onTouchCancel = (): void => this.clearInputs();
+    const onBlur = (): void => this.clearInputs();
+    const onVisibility = (): void => {
+      if (document.hidden) this.clearInputs();
+    };
+    const onGestureStart = (ev: Event): void => {
+      ev.preventDefault();
     };
 
-    const bottomY = DISPLAY.HEIGHT - 74;
-
-    // Left thumb: big ergonomic directional buttons with sliding-thumb support.
-    makePad(
-      'left',
-      100,
-      bottomY,
-      98,
-      82,
-      '◀',
-      0xffe4b8,
-      '22px',
-      (pid) => {
-        this.movePointers.set(pid, -1);
-        this.syncMove();
-      },
-      (pid) => {
-        this.movePointers.delete(pid);
-        this.syncMove();
-      },
-    );
-    makePad(
-      'right',
-      212,
-      bottomY,
-      98,
-      82,
-      '▶',
-      0xffe4b8,
-      '22px',
-      (pid) => {
-        this.movePointers.set(pid, 1);
-        this.syncMove();
-      },
-      (pid) => {
-        this.movePointers.delete(pid);
-        this.syncMove();
-      },
-    );
-
-    // Right thumb cluster: JUMP (primary), DASH/PHASE, ECHO, SWAP.
-    makePad(
-      'jump',
-      DISPLAY.WIDTH - 102,
-      bottomY - 6,
-      110,
-      90,
-      'JUMP',
-      0xffd166,
-      '16px',
-      (pid) => {
-        this.jumpPointers.add(pid);
-        this.syncJump();
-      },
-      (pid) => {
-        this.jumpPointers.delete(pid);
-        this.syncJump();
-      },
-    );
-    makePad(
-      'action',
-      DISPLAY.WIDTH - 226,
-      bottomY + 2,
-      104,
-      78,
-      'DASH',
-      0x3a86ff,
-      '14px',
-      (pid) => {
-        this.actionPointers.add(pid);
-        this.syncAction();
-      },
-      (pid) => {
-        this.actionPointers.delete(pid);
-        this.syncAction();
-      },
-    );
-    makePad(
-      'echo',
-      DISPLAY.WIDTH - 118,
-      bottomY - 102,
-      86,
-      54,
-      'ECHO',
-      0x38d9a9,
-      '12px',
-      () => this.input.triggerVirtualEcho(),
-      () => undefined,
-    );
-    makePad(
-      'swap',
-      DISPLAY.WIDTH - 220,
-      bottomY - 102,
-      86,
-      54,
-      'SWAP',
-      0xff4d6d,
-      '12px',
-      () => this.input.triggerVirtualSwitch(),
-      () => undefined,
-    );
-
-    // Top-center utility buttons (PAUSE & RESET) tucked cleanly inside the top border.
-    makePad(
-      'reset',
-      DISPLAY.WIDTH / 2 - 48,
-      26,
-      82,
-      34,
-      '↻ RST',
-      0xff924c,
-      '11px',
-      () => this.input.triggerVirtualRestart(),
-      () => undefined,
-    );
-    makePad(
-      'pause',
-      DISPLAY.WIDTH / 2 + 48,
-      26,
-      82,
-      34,
-      '⏸ PAUSE',
-      0xffe4b8,
-      '10px',
-      () => this.input.triggerVirtualPause(),
-      () => undefined,
-    );
-
-    // Global move/up listeners so thumbs dragging off buttons never get stuck!
-    scene.input.on('pointermove', this.onMoveBound);
-    scene.input.on('pointerup', this.onUpBound);
-    scene.input.on('pointerupoutside', this.onUpBound);
-
-    this.container = c;
+    this.addListener(window, 'pointercancel', onWindowCancel);
+    this.addListener(window, 'touchcancel', onTouchCancel, { passive: true });
+    this.addListener(window, 'blur', onBlur);
+    this.addListener(document, 'visibilitychange', onVisibility);
+    this.addListener(document, 'gesturestart', onGestureStart, { passive: false });
   }
 
-  private insidePad(pad: PadRect, wx: number, wy: number): boolean {
-    const padMargin = 14;
-    return (
-      wx >= pad.x - pad.w * 0.5 - padMargin &&
-      wx <= pad.x + pad.w * 0.5 + padMargin &&
-      wy >= pad.y - pad.h * 0.5 - padMargin &&
-      wy <= pad.y + pad.h * 0.5 + padMargin
-    );
+  private createButton(label: string, className: string, accent: string, ariaLabel: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.textContent = label;
+    btn.style.setProperty('--dl-accent', accent);
+    btn.setAttribute('aria-label', ariaLabel);
+    return btn;
   }
 
-  private handlePointerMove(pointer: Phaser.Input.Pointer): void {
-    if (!pointer.isDown) return;
-    if (!this.movePointers.has(pointer.id)) return;
-    const wp = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const left = this.pads.left;
-    const right = this.pads.right;
-    if (left && this.insidePad(left, wp.x, wp.y)) {
-      this.movePointers.set(pointer.id, -1);
-    } else if (right && this.insidePad(right, wp.x, wp.y)) {
-      this.movePointers.set(pointer.id, 1);
-    } else {
-      this.movePointers.delete(pointer.id);
+  private addListener(
+    target: EventTarget,
+    type: string,
+    handler: EventListenerOrEventListenerObject,
+    options?: AddEventListenerOptions,
+  ): void {
+    target.addEventListener(type, handler, options);
+    this.cleanups.push(() => target.removeEventListener(type, handler, options));
+  }
+
+  private bindDirectionalPad(
+    dpad: HTMLDivElement,
+    leftBtn: HTMLButtonElement,
+    rightBtn: HTMLButtonElement,
+  ): void {
+    const hitDir = (clientX: number, clientY: number): -1 | 1 | 0 => {
+      const lr = leftBtn.getBoundingClientRect();
+      const rr = rightBtn.getBoundingClientRect();
+      const pad = 12;
+      if (clientY >= Math.min(lr.top, rr.top) - pad && clientY <= Math.max(lr.bottom, rr.bottom) + pad) {
+        if (clientX >= lr.left - pad && clientX <= lr.right + 5) return -1;
+        if (clientX >= rr.left - 5 && clientX <= rr.right + pad) return 1;
+      }
+      return 0;
+    };
+
+    const onDown = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      pe.preventDefault();
+      try {
+        dpad.setPointerCapture(pe.pointerId);
+      } catch {
+        // Ignore browsers that deny pointer capture on synthetic events.
+      }
+      const dir = hitDir(pe.clientX, pe.clientY);
+      if (dir !== 0) {
+        this.applyState(this.tracker.setMove(pe.pointerId, dir));
+      }
+    };
+
+    const onMove = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      if (!this.tracker.hasMovePointer(pe.pointerId)) return;
+      pe.preventDefault();
+      const dir = hitDir(pe.clientX, pe.clientY);
+      if (dir !== 0) {
+        this.applyState(this.tracker.setMove(pe.pointerId, dir));
+      } else {
+        this.applyState(this.tracker.clearMovePointer(pe.pointerId));
+      }
+    };
+
+    const onEnd = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      this.applyState(this.tracker.releasePointer(pe.pointerId));
+    };
+
+    this.addListener(dpad, 'pointerdown', onDown, { passive: false });
+    this.addListener(dpad, 'pointermove', onMove, { passive: false });
+    this.addListener(dpad, 'pointerup', onEnd);
+    this.addListener(dpad, 'pointercancel', onEnd);
+    this.addListener(dpad, 'lostpointercapture', onEnd);
+  }
+
+  private bindHeldButton(
+    btn: HTMLButtonElement,
+    onPress: (pointerId: number) => TouchTrackerState,
+    onRelease: (pointerId: number) => TouchTrackerState,
+  ): void {
+    const onDown = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      pe.preventDefault();
+      try {
+        btn.setPointerCapture(pe.pointerId);
+      } catch {
+        // Non-fatal capture error.
+      }
+      this.applyState(onPress(pe.pointerId));
+    };
+    const onEnd = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      this.applyState(onRelease(pe.pointerId));
+    };
+    this.addListener(btn, 'pointerdown', onDown, { passive: false });
+    this.addListener(btn, 'pointerup', onEnd);
+    this.addListener(btn, 'pointercancel', onEnd);
+    this.addListener(btn, 'lostpointercapture', onEnd);
+  }
+
+  private bindTapButton(btn: HTMLButtonElement, onTap: () => void): void {
+    const onDown = (ev: Event): void => {
+      const pe = ev as PointerEvent;
+      pe.preventDefault();
+      btn.classList.add('is-active');
+      onTap();
+    };
+    const onEnd = (): void => {
+      btn.classList.remove('is-active');
+    };
+    this.addListener(btn, 'pointerdown', onDown, { passive: false });
+    this.addListener(btn, 'pointerup', onEnd);
+    this.addListener(btn, 'pointercancel', onEnd);
+    this.addListener(btn, 'pointerleave', onEnd);
+    this.addListener(btn, 'lostpointercapture', onEnd);
+  }
+
+  private applyState(state: TouchTrackerState): void {
+    this.input.setVirtualMove(state.moveX);
+    this.input.setVirtualJump(state.jumpHeld);
+    this.input.setVirtualAction(state.actionHeld);
+    this.leftBtn?.classList.toggle('is-active', state.leftActive);
+    this.rightBtn?.classList.toggle('is-active', state.rightActive);
+    this.jumpBtn?.classList.toggle('is-active', state.jumpHeld);
+    this.actionBtn?.classList.toggle('is-active', state.actionHeld);
+  }
+
+  clearInputs(): void {
+    this.applyState(this.tracker.clearAll());
+  }
+
+  setVisible(visible: boolean): void {
+    if (!this.rootEl) return;
+    if (!visible) {
+      this.clearInputs();
     }
-    this.syncMove();
-    this.refreshVisuals();
-  }
-
-  private handlePointerUp(pointer: Phaser.Input.Pointer): void {
-    let changed = false;
-    if (this.movePointers.delete(pointer.id)) {
-      this.syncMove();
-      changed = true;
-    }
-    if (this.jumpPointers.delete(pointer.id)) {
-      this.syncJump();
-      changed = true;
-    }
-    if (this.actionPointers.delete(pointer.id)) {
-      this.syncAction();
-      changed = true;
-    }
-    if (changed) this.refreshVisuals();
-  }
-
-  private syncMove(): void {
-    let dir: -1 | 0 | 1 = 0;
-    for (const v of this.movePointers.values()) {
-      dir = v;
-    }
-    this.input.setVirtualMove(dir);
-  }
-
-  private syncJump(): void {
-    this.input.setVirtualJump(this.jumpPointers.size > 0);
-  }
-
-  private syncAction(): void {
-    this.input.setVirtualAction(this.actionPointers.size > 0);
-  }
-
-  private refreshVisuals(): void {
-    const leftHeld = Array.from(this.movePointers.values()).includes(-1);
-    const rightHeld = Array.from(this.movePointers.values()).includes(1);
-    this.paintPad(this.pads.left, leftHeld);
-    this.paintPad(this.pads.right, rightHeld);
-    this.paintPad(this.pads.jump, this.jumpPointers.size > 0);
-    this.paintPad(this.pads.action, this.actionPointers.size > 0);
-  }
-
-  private paintPad(pad: PadRect | undefined, active: boolean): void {
-    if (!pad) return;
-    pad.bg.setFillStyle(active ? pad.accent : 0x1a1020, active ? 0.42 : 0.68);
-    pad.bg.setStrokeStyle(active ? 2.5 : 2, active ? 0xffffff : pad.accent, active ? 1 : 0.88);
-    pad.text.setColor(active ? '#160f24' : '#fff6e9');
+    this.rootEl.classList.toggle('is-hidden', !visible);
   }
 
   updateActionLabel(isPhase: boolean): void {
-    const pad = this.pads.action;
-    if (!pad) return;
-    pad.text.setText(isPhase ? 'PHASE' : 'DASH');
+    if (!this.actionBtn || this.lastActionIsPhase === isPhase) return;
+    this.lastActionIsPhase = isPhase;
+    this.actionBtn.textContent = isPhase ? 'PHASE' : 'DASH';
+  }
+
+  updateEchoStatus(recording: boolean, count: number, maxEchoes: number): void {
+    if (!this.echoBtn) return;
+    const label = recording ? '● REC' : maxEchoes > 0 ? `ECHO ${count}/${maxEchoes}` : 'ECHO';
+    if (label !== this.lastEchoLabel) {
+      this.lastEchoLabel = label;
+      this.echoBtn.textContent = label;
+    }
+    if (recording !== this.lastEchoRecording) {
+      this.lastEchoRecording = recording;
+      this.echoBtn.classList.toggle('is-recording', recording);
+    }
   }
 
   destroy(): void {
-    this.scene.input.off('pointermove', this.onMoveBound);
-    this.scene.input.off('pointerup', this.onUpBound);
-    this.scene.input.off('pointerupoutside', this.onUpBound);
-    this.movePointers.clear();
-    this.jumpPointers.clear();
-    this.actionPointers.clear();
-    this.container?.destroy();
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.clearInputs();
+    while (this.cleanups.length > 0) {
+      const fn = this.cleanups.pop();
+      if (fn) fn();
+    }
+    this.rootEl?.remove();
+    this.rootEl = undefined;
+    this.leftBtn = undefined;
+    this.rightBtn = undefined;
+    this.jumpBtn = undefined;
+    this.actionBtn = undefined;
+    this.echoBtn = undefined;
   }
 }

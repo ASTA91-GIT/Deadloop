@@ -11,6 +11,7 @@ import {
 } from '../core/GameConfig';
 import { gameState } from '../core/GameState';
 import { SceneKeys } from '../core/SceneKeys';
+import { isTouchDevice } from '../ui/TouchControls';
 
 /**
  * Parallel HUD overlay scene.
@@ -28,33 +29,37 @@ export class UIScene extends BaseScene {
     this.bindLifecycleCleanup();
     this.bindResponsiveCamera();
 
-    this.add
-      .text(28, 22, `${GAME_TITLE}  //  ${GAME_BUILD_LABEL}`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '12px',
-        color: PALETTE.textSecondary,
-        letterSpacing: 3,
-      })
-      .setOrigin(0, 0.5);
+    const touch = isTouchDevice();
 
-    this.add
-      .text(DISPLAY.WIDTH - 28, 22, 'ESC / P: PAUSE   ·   R: RESET   ·   F3: TELEMETRY', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        color: PALETTE.textMuted,
-        letterSpacing: 1,
-      })
-      .setOrigin(1, 0.5);
+    if (!touch) {
+      this.add
+        .text(28, 22, `${GAME_TITLE}  //  ${GAME_BUILD_LABEL}`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '12px',
+          color: PALETTE.textSecondary,
+          letterSpacing: 3,
+        })
+        .setOrigin(0, 0.5);
 
-    this.statusBadge = this.add
-      .text(DISPLAY.WIDTH - 28, DISPLAY.HEIGHT - 28, 'SIM ACTIVE', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: PALETTE.success,
-        letterSpacing: 2,
-      })
-      .setOrigin(1, 0.5);
+      this.add
+        .text(DISPLAY.WIDTH - 28, 22, 'ESC / P: PAUSE   ·   R: RESET   ·   F3: TELEMETRY', {
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          color: PALETTE.textMuted,
+          letterSpacing: 1,
+        })
+        .setOrigin(1, 0.5);
+
+      this.statusBadge = this.add
+        .text(DISPLAY.WIDTH - 28, DISPLAY.HEIGHT - 28, 'SIM ACTIVE', {
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: PALETTE.success,
+          letterSpacing: 2,
+        })
+        .setOrigin(1, 0.5);
+    }
 
     this.telemetryText = this.add
       .text(28, DISPLAY.HEIGHT - 28, '', {

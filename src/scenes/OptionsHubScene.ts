@@ -26,6 +26,7 @@ import {
 } from '../narrative/StoryLore';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
+import { isTouchDevice } from '../ui/TouchControls';
 
 const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
   { id: 'worlds', label: 'WORLDS', accent: PALETTE.amberHex },
@@ -108,13 +109,15 @@ export class OptionsHubScene extends BaseScene {
     let cursorX = panelLeft;
 
     const scaledMenuW = Math.round(menuW * extraScale);
+    const navH = isTouchDevice() ? 50 : 36;
+    const navFont = isTouchDevice() ? '12px' : '11px';
     const backBtn = new IndustrialButton(this, {
       x: cursorX + scaledMenuW * 0.5,
       y: 52,
       width: scaledMenuW,
-      height: 36,
+      height: navH,
       label: '← MENU',
-      fontSize: '12px',
+      fontSize: isTouchDevice() ? '13px' : '12px',
       letterSpacing: 1.8,
       accentHex: PALETTE.coralHex,
       onClick: () => {
@@ -136,9 +139,9 @@ export class OptionsHubScene extends BaseScene {
         x: cx,
         y: 52,
         width: finalW,
-        height: 36,
+        height: navH,
         label: isSelected ? `› ${tab.label}` : tab.label,
-        fontSize: '11px',
+        fontSize: navFont,
         letterSpacing: 1.5,
         accentHex: isSelected ? 0xffd166 : tab.accent,
         selected: isSelected,

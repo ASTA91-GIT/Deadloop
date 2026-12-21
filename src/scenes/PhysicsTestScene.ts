@@ -292,6 +292,7 @@ export class PhysicsTestScene extends BaseScene {
       this.latchedJumpPress = false;
       this.latchedActionPress = false;
       musicEngine.setPaused(false);
+      this.touchControls?.setVisible(!this.levelCleared);
       crazyGames.gameplayStart();
       gameEvents.emit('game:paused', { paused: false });
       this.emitTelemetry(this.timestep.alpha);
@@ -909,12 +910,14 @@ export class PhysicsTestScene extends BaseScene {
     );
 
     this.clearOverlay = c;
+    this.touchControls?.setVisible(false);
   }
 
   private resetChamber(recordResetStat: boolean): void {
     this.clearOverlay?.destroy();
     this.clearOverlay = undefined;
     this.levelCleared = false;
+    this.touchControls?.setVisible(true);
     this.runTimeSec = 0;
     this.respawnTimer = 0;
     this.deathsThisRun = 0;
@@ -948,6 +951,7 @@ export class PhysicsTestScene extends BaseScene {
     this.latchedActionPress = false;
     soundFX.silenceLoops();
     musicEngine.setPaused(true);
+    this.touchControls?.setVisible(false);
     crazyGames.gameplayStop();
     gameEvents.emit('game:paused', { paused: true });
     this.emitTelemetry(this.timestep.alpha);
@@ -979,48 +983,69 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   private buildHUDLabels(): void {
-    this.add
-      .text(60, 56, `W${this.world.index}-${String(this.level.index).padStart(2, '0')} // ${this.level.name}`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: this.world.accent,
-        letterSpacing: 2,
-      })
-      .setDepth(25);
+    const touch = isTouchDevice();
+    const rightMargin = touch ? 196 : 60;
+    const hudTop = touch ? 18 : 56;
+    const levelFont = touch ? '16px' : '12px';
+    const statusFont = touch ? '13px' : '10px';
+    const pillBg = touch ? '#181022' : undefined;
+    const pillPad = touch ? { x: 8, y: 3 } : undefined;
 
     this.add
-      .text(60, 74, this.level.hint, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '10px',
-        color: PALETTE.textSecondary,
-      })
+      .text(
+        touch ? 24 : 60,
+        hudTop,
+        `W${this.world.index}-${String(this.level.index).padStart(2, '0')} // ${this.level.name}`,
+        {
+          fontFamily: FONT_FAMILY,
+          fontSize: levelFont,
+          fontStyle: 'bold',
+          color: this.world.accent,
+          letterSpacing: touch ? 1.5 : 2,
+          backgroundColor: pillBg,
+          padding: pillPad,
+        },
+      )
       .setDepth(25);
+
+    if (!touch) {
+      this.add
+        .text(60, 74, this.level.hint, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          color: PALETTE.textSecondary,
+        })
+        .setDepth(25);
+    }
 
     this.timerText = this.add
-      .text(DISPLAY.WIDTH - 60, 56, '0.00s', {
+      .text(DISPLAY.WIDTH - rightMargin, hudTop, '0.00s', {
         fontFamily: FONT_FAMILY,
-        fontSize: '15px',
+        fontSize: touch ? '18px' : '15px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
+        backgroundColor: pillBg,
+        padding: pillPad,
       })
       .setOrigin(1, 0)
       .setDepth(25);
 
     this.statusText = this.add
-      .text(DISPLAY.WIDTH - 60, 76, '', {
+      .text(touch ? 24 : DISPLAY.WIDTH - 60, touch ? 48 : 76, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: '10px',
+        fontSize: statusFont,
         fontStyle: 'bold',
         color: '#9bf6ff',
+        backgroundColor: pillBg,
+        padding: pillPad,
       })
-      .setOrigin(1, 0)
+      .setOrigin(touch ? 0 : 1, 0)
       .setDepth(25);
 
     this.toastText = this.add
-      .text(DISPLAY.WIDTH / 2, 74, '', {
+      .text(DISPLAY.WIDTH / 2, touch ? 104 : 74, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: '12px',
+        fontSize: touch ? '15px' : '12px',
         fontStyle: 'bold',
         color: '#38d9a9',
         backgroundColor: '#181126',
@@ -1038,8 +1063,17 @@ export class PhysicsTestScene extends BaseScene {
       ? '● REC ECHO'
       : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;
     this.touchControls?.updateActionLabel(this.abilityState.kind === 'phase');
+    this.touchControls?.updateEchoStatus(
+      this.echoManager.isRecording,
+      this.echoManager.echoCount,
+      this.level.maxEchoes,
+    );
     const streakLabel = PhysicsTestScene.flowStreak >= 2 ? `  ·  🔥 ×${PhysicsTestScene.flowStreak}` : '';
-    this.statusText.setText(`${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${streakLabel}`);
+    const attempts = playerDataManager.getLevelRecord(this.level.id).attempts;
+    const attemptPart = isTouchDevice() ? `  ·  TRY ${attempts}` : '';
+    this.statusText.setText(
+      `${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${attemptPart}${streakLabel}`,
+    );
   }
 
   private renderStaticGeometry(): void {

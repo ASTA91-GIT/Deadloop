@@ -5,6 +5,7 @@ import { gameState } from '../core/GameState';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { PauseSceneInitData, SceneKey, SceneKeys } from '../core/SceneKeys';
 import { IndustrialButton } from '../ui/IndustrialButton';
+import { isTouchDevice } from '../ui/TouchControls';
 
 export class PauseScene extends BaseScene {
   private parentSceneKey: SceneKey = SceneKeys.GAME;
@@ -23,22 +24,29 @@ export class PauseScene extends BaseScene {
 
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
+    const touch = isTouchDevice();
+    const cardW = touch ? 448 : 380;
+    const cardH = touch ? 386 : 322;
+    const btnW = touch ? 328 : 240;
+    const btnH = touch ? 62 : 44;
+    const btnGap = touch ? 78 : 60;
+    const btnFont = touch ? '17px' : '14px';
 
     this.add
       .rectangle(cx, cy, DISPLAY.WIDTH + 2600, DISPLAY.HEIGHT + 1600, PALETTE.concreteShadowHex, 0.68)
       .setInteractive();
 
     this.add
-      .rectangle(cx + 6, cy + 7, 384, 326, PALETTE.concreteShadowHex, 0.85);
+      .rectangle(cx + 6, cy + 7, cardW + 4, cardH + 4, PALETTE.concreteShadowHex, 0.85);
 
     this.add
-      .rectangle(cx, cy, 380, 322, PALETTE.deepSteelHex, 0.98)
+      .rectangle(cx, cy, cardW, cardH, PALETTE.deepSteelHex, 0.98)
       .setStrokeStyle(2, PALETTE.concreteTopHex, 0.85);
 
     this.add
-      .text(cx, cy - 116, 'PAUSED', {
+      .text(cx, cy - (touch ? 142 : 116), 'PAUSED', {
         fontFamily: FONT_FAMILY,
-        fontSize: '30px',
+        fontSize: touch ? '34px' : '30px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 10,
@@ -46,20 +54,23 @@ export class PauseScene extends BaseScene {
       .setOrigin(0.5);
 
     const rule = this.add.graphics();
+    const ruleY = cy - (touch ? 102 : 82);
     rule.fillStyle(PALETTE.cyanHex, 1);
-    rule.fillRect(cx - 84, cy - 82, 56, 4);
+    rule.fillRect(cx - 84, ruleY, 56, 4);
     rule.fillStyle(PALETTE.amberHex, 1);
-    rule.fillRect(cx - 28, cy - 82, 56, 4);
+    rule.fillRect(cx - 28, ruleY, 56, 4);
     rule.fillStyle(PALETTE.magentaHex, 1);
-    rule.fillRect(cx + 28, cy - 82, 56, 4);
+    rule.fillRect(cx + 28, ruleY, 56, 4);
 
+    const firstBtnY = cy - (touch ? 36 : 22);
     this.add.existing(
       new IndustrialButton(this, {
         x: cx,
-        y: cy - 22,
-        width: 240,
-        height: 44,
+        y: firstBtnY,
+        width: btnW,
+        height: btnH,
         label: 'RESUME',
+        fontSize: btnFont,
         accentHex: PALETTE.thinDeckHex,
         onClick: () => this.resumeParent(),
       }),
@@ -68,10 +79,11 @@ export class PauseScene extends BaseScene {
     this.add.existing(
       new IndustrialButton(this, {
         x: cx,
-        y: cy + 38,
-        width: 240,
-        height: 44,
+        y: firstBtnY + btnGap,
+        width: btnW,
+        height: btnH,
         label: 'RESTART',
+        fontSize: btnFont,
         accentHex: PALETTE.amberHex,
         onClick: () => this.restartParent(),
       }),
@@ -80,10 +92,11 @@ export class PauseScene extends BaseScene {
     this.add.existing(
       new IndustrialButton(this, {
         x: cx,
-        y: cy + 98,
-        width: 240,
-        height: 44,
+        y: firstBtnY + btnGap * 2,
+        width: btnW,
+        height: btnH,
         label: 'RETURN TO MENU',
+        fontSize: btnFont,
         accentHex: PALETTE.wallGripHex,
         onClick: () => this.returnToMenu(),
       }),

@@ -60,38 +60,192 @@
         position: fixed;
         inset: 0;
         z-index: 9999;
-        background: rgba(20, 12, 26, 0.94);
+        background: rgba(20, 12, 26, 0.95);
         color: #fff6e9;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 14px;
+        gap: 12px;
         text-align: center;
-        padding: 24px;
+        padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 18px);
       }
 
       #rotate-hint .icon {
-        font-size: 40px;
+        font-size: clamp(32px, 10vw, 44px);
         color: #ffd166;
         animation: deadloop-tilt 1.8s ease-in-out infinite;
       }
 
       #rotate-hint button {
         margin-top: 6px;
+        min-height: 44px;
+        min-width: 180px;
         background: #3b2b45;
         color: #ffd166;
         border: 1.5px solid #ffd166;
-        padding: 8px 18px;
+        padding: 10px 20px;
         font-family: inherit;
         font-weight: 700;
         font-size: 12px;
         letter-spacing: 0.12em;
         cursor: pointer;
+        touch-action: manipulation;
       }
 
       @keyframes deadloop-tilt {
         0%, 100% { transform: rotate(0deg); }
         50% { transform: rotate(-90deg); }
+      }
+
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate-hint:not(.dismissed) {
+          display: flex;
+        }
+      }
+
+      /* Viewport-native CSS-pixel touch overlay (rendered exclusively on touch devices). */
+      .dl-touch-root {
+        position: fixed;
+        inset: 0;
+        z-index: 600;
+        pointer-events: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        font-family: "Oxanium", "Segoe UI", system-ui, sans-serif;
+      }
+
+      .dl-touch-root.is-hidden {
+        display: none;
+      }
+
+      .dl-touch-dpad {
+        position: fixed;
+        left: calc(env(safe-area-inset-left) + 12px);
+        bottom: calc(env(safe-area-inset-bottom) + 12px);
+        display: flex;
+        gap: 10px;
+        pointer-events: auto;
+        touch-action: none;
+      }
+
+      .dl-touch-actions {
+        position: fixed;
+        right: calc(env(safe-area-inset-right) + 12px);
+        bottom: calc(env(safe-area-inset-bottom) + 12px);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        pointer-events: none;
+        touch-action: none;
+      }
+
+      .dl-touch-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        pointer-events: none;
+      }
+
+      .dl-touch-util {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + 8px);
+        right: calc(env(safe-area-inset-right) + 10px);
+        display: flex;
+        gap: 8px;
+        pointer-events: none;
+      }
+
+      .dl-touch-btn {
+        pointer-events: auto;
+        touch-action: none;
+        appearance: none;
+        -webkit-appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(26, 16, 32, 0.72);
+        color: #fff6e9;
+        border: 2px solid var(--dl-accent, #ffe4b8);
+        border-radius: 6px;
+        font-family: inherit;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        line-height: 1;
+        padding: 0;
+        box-shadow: 0 2px 0 rgba(18, 10, 24, 0.85);
+        transition: background-color 0.06s ease, transform 0.06s ease, color 0.06s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .dl-touch-btn.is-active {
+        background: var(--dl-accent, #ffd166);
+        color: #160f24;
+        transform: translateY(1px) scale(0.96);
+        box-shadow: 0 0 12px rgba(255, 209, 102, 0.35);
+      }
+
+      .dl-touch-btn.is-recording {
+        border-color: #ff4d6d;
+        color: #ffb3c1;
+        animation: dl-rec-pulse 0.9s ease-in-out infinite;
+      }
+
+      @keyframes dl-rec-pulse {
+        0%, 100% { box-shadow: 0 0 0 rgba(255, 77, 109, 0.25); }
+        50% { box-shadow: 0 0 12px rgba(255, 77, 109, 0.75); }
+      }
+
+      .dl-btn-dir {
+        width: 64px;
+        height: 64px;
+        font-size: 22px;
+      }
+
+      .dl-btn-jump {
+        width: 72px;
+        height: 72px;
+        font-size: 14px;
+      }
+
+      .dl-btn-action {
+        width: 62px;
+        height: 62px;
+        font-size: 12px;
+      }
+
+      .dl-btn-sub {
+        width: 60px;
+        height: 44px;
+        font-size: 10px;
+      }
+
+      .dl-btn-util {
+        width: 48px;
+        height: 44px;
+        font-size: 13px;
+      }
+
+      /* Compact sizing for ultra-narrow phones (320px–380px wide) while keeping >=44px targets */
+      @media (max-width: 380px) {
+        .dl-touch-dpad { left: calc(env(safe-area-inset-left) + 8px); bottom: calc(env(safe-area-inset-bottom) + 8px); gap: 8px; }
+        .dl-touch-actions { right: calc(env(safe-area-inset-right) + 8px); bottom: calc(env(safe-area-inset-bottom) + 8px); gap: 6px; }
+        .dl-touch-row { gap: 8px; }
+        .dl-btn-dir { width: 56px; height: 56px; font-size: 20px; }
+        .dl-btn-jump { width: 62px; height: 62px; font-size: 12px; }
+        .dl-btn-action { width: 54px; height: 54px; font-size: 11px; }
+        .dl-btn-sub { width: 52px; height: 44px; font-size: 9px; }
+      }
+
+      /* Slightly larger thumb targets on tablets / wide touchscreens */
+      @media (min-width: 900px) and (pointer: coarse) {
+        .dl-btn-dir { width: 74px; height: 74px; font-size: 24px; }
+        .dl-btn-jump { width: 84px; height: 84px; font-size: 15px; }
+        .dl-btn-action { width: 72px; height: 72px; font-size: 13px; }
+        .dl-btn-sub { width: 68px; height: 48px; font-size: 11px; }
+        .dl-btn-util { width: 52px; height: 46px; font-size: 14px; }
       }
 
       @media (orientation: portrait) and (pointer: coarse) {
