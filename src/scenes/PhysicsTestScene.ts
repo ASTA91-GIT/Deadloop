@@ -26,6 +26,12 @@ import {
 import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W, Player } from '../entities/Player';
 import { LevelDefinition } from '../levels/LevelTypes';
 import { getLevel, getWorldById, WorldDefinition } from '../levels/WorldCatalog';
+import {
+  ECHO_STORY_LINES,
+  getShardsForLevel,
+  getWorldNarrative,
+  MemoryShard,
+} from '../narrative/StoryLore';
 import { PlayerPhysicsInput } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
@@ -98,6 +104,7 @@ export class PhysicsTestScene extends BaseScene {
   private playtimeSaveAccum = 0;
   private clearNextWorldId = 'world-01';
   private clearNextLevelIndex = 1;
+  private levelShards: ReadonlyArray<MemoryShard> = [];
   private static flowStreak = 0;
 
   constructor() {
@@ -126,6 +133,7 @@ export class PhysicsTestScene extends BaseScene {
     this.respawnTimer = 0;
     this.levelCleared = false;
     this.playtimeSaveAccum = 0;
+    this.levelShards = getShardsForLevel(this.world.id, this.level.index);
 
     this.activeCharacter = saveManager.getActiveCharacter();
     this.abilities.reset(this.abilityState, this.activeCharacter.group);
@@ -276,6 +284,14 @@ export class PhysicsTestScene extends BaseScene {
 
     this.emitTelemetry(0);
     this.cameras.main.fadeIn(180, 33, 24, 59);
+
+    // Subtle non-blocking narrative dispatch on first world entry or boss room (L100).
+    const narrative = getWorldNarrative(this.world.id);
+    if (this.level.index === 100) {
+      this.showToast(`${narrative.boss.name}: "${narrative.boss.introLine}"`);
+    } else if (playerDataManager.recordWorldIntroSeen(this.world.id)) {
+      this.showToast(`${narrative.title}: ${narrative.openingWhisper}`);
+    }
   }
 
   override update(_time: number, delta: number): void {
@@ -369,10 +385,14 @@ export class PhysicsTestScene extends BaseScene {
     } else if (action === 'spawned') {
       soundFX.echoToggle(false);
       const unlocked = playerDataManager.recordEchoUsed();
+      const echoTotal = playerDataManager.current.totalEchoesUsed;
+      const storyCue = ECHO_STORY_LINES.find((l) => l.minEchoCount === echoTotal);
       this.showToast(
         unlocked.length > 0
           ? 'ACHIEVEMENT: ECHO MASTER'
-          : `ECHO ACTIVE (${this.echoManager.echoCount}/${this.level.maxEchoes})`,
+          : storyCue
+            ? `${storyCue.title}: ${storyCue.text}`
+            : `ECHO ACTIVE (${this.echoManager.echoCount}/${this.level.maxEchoes})`,
       );
     }
   }
@@ -533,6 +553,17 @@ export class PhysicsTestScene extends BaseScene {
 
     // Check lethal hazards (spikes & active lasers).
     const updatedBox = { x: s.x, y: s.y, width: s.width, height: s.height };
+
+    // Collect hidden Memory Shards inside the level.
+    for (let i = 0; i < this.levelShards.length; i += 1) {
+      const sh = this.levelShards[i];
+      if (playerDataManager.current.collectedShards.includes(sh.id)) continue;
+      if (rectsOverlap(updatedBox, { x: sh.x - 16, y: sh.y - 16, width: 32, height: 32 })) {
+        playerDataManager.recordShardCollected(sh.id);
+        soundFX.achievement();
+        this.showToast(`MEMORY SHARD: ${sh.title} (${playerDataManager.current.collectedShards.length}/20)`);
+      }
+    }
     for (let i = 0; i < this.level.spikes.length; i += 1) {
       if (playerHitsSpike(updatedBox, this.level.spikes[i])) {
         this.triggerDeath();
@@ -597,6 +628,13 @@ export class PhysicsTestScene extends BaseScene {
     );
     saveManager.recordWorldCompletion(this.world.id, this.runTimeSec, this.world.nextWorldId);
     const rec = playerDataManager.getLevelRecord(this.level.id);
+
+    const narrative = getWorldNarrative(this.world.id);
+    const isBossRoom = this.level.index === 100;
+    const isGameFinale = this.world.id === 'world-04' && isBossRoom;
+    if (isBossRoom) {
+      playerDataManager.recordBossDefeat(narrative.boss.id);
+    }
 
     const hasNextInWorld = this.level.index < this.world.levels.length;
     const nextWorldId = hasNextInWorld ? this.world.id : (this.world.nextWorldId ?? this.world.id);
@@ -707,11 +745,22 @@ export class PhysicsTestScene extends BaseScene {
         y: cy + 20,
         width: 260,
         height: 44,
-        label: hasNextInWorld ? 'NEXT LEVEL →' : 'NEXT WORLD →',
-        accentHex: PALETTE.thinDeckHex,
+        label: isGameFinale
+          ? 'THE FINAL CHOICE →'
+          : isBossRoom
+            ? `${narrative.boss.name} CLEARED →`
+            : hasNextInWorld
+              ? 'NEXT LEVEL →'
+              : 'NEXT WORLD →',
+        accentHex: isGameFinale ? PALETTE.magentaHex : PALETTE.thinDeckHex,
         onClick: () => {
           soundFX.click();
-          this.scene.restart({ worldId: nextWorldId, levelIndex: nextLevelIndex });
+          if (isGameFinale) {
+            this.scene.stop(SceneKeys.UI);
+            this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+          } else {
+            this.scene.restart({ worldId: nextWorldId, levelIndex: nextLevelIndex });
+          }
         },
       }),
     );
@@ -1100,6 +1149,27 @@ export class PhysicsTestScene extends BaseScene {
       g.fillStyle(active ? 0x38d9a9 : 0xc2a6c9, 1);
       g.fillRect(cp.x + cp.width * 0.5 - 2, cp.y, 4, cp.height);
       g.fillCircle(cp.x + cp.width * 0.5, cp.y + 8, active ? 7 : 5);
+    }
+
+    // Collectible Memory Shards (pulsing cyan/gold crystal diamond).
+    const pulse = Math.sin(this.runTimeSec * 4.5);
+    for (const sh of this.levelShards) {
+      if (playerDataManager.current.collectedShards.includes(sh.id)) continue;
+      const sx = sh.x;
+      const sy = sh.y + pulse * 5;
+      const col = sh.requiresEcho ? 0x38d9a9 : 0xffd166;
+      g.fillStyle(col, 0.22);
+      g.fillCircle(sx, sy, 20 + pulse * 3);
+      g.fillStyle(col, 1);
+      g.beginPath();
+      g.moveTo(sx, sy - 13);
+      g.lineTo(sx + 10, sy);
+      g.lineTo(sx, sy + 13);
+      g.lineTo(sx - 10, sy);
+      g.closePath();
+      g.fillPath();
+      g.lineStyle(1.5, 0xffffff, 0.9);
+      g.strokePath();
     }
   }
 

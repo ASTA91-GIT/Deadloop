@@ -14,6 +14,13 @@ import { saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations, HeroAnimState } from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
+import { getCharacterProfile } from '../narrative/CharacterProfiles';
+import {
+  canUnlockEndingC,
+  ENDINGS,
+  MEMORY_SHARDS,
+  WORLD_NARRATIVES,
+} from '../narrative/StoryLore';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
@@ -21,6 +28,7 @@ import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/Sunb
 const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
   { id: 'worlds', label: 'WORLDS', accent: PALETTE.amberHex },
   { id: 'characters', label: 'CHARACTERS', accent: PALETTE.cyanHex },
+  { id: 'archive', label: 'ARCHIVE', accent: PALETTE.thinDeckHex },
   { id: 'profile', label: 'PROFILE', accent: PALETTE.coralHex },
   { id: 'achievements', label: 'ACHIEVEMENTS', accent: PALETTE.magentaHex },
   { id: 'statistics', label: 'STATISTICS', accent: PALETTE.thinDeckHex },
@@ -29,6 +37,7 @@ const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
 ];
 
 type RosterFilter = 'all' | 'male' | 'female' | 'animated';
+type ArchiveView = 'shards' | 'bosses' | 'bonds' | 'endings';
 
 export class OptionsHubScene extends BaseScene {
   private activeTab: HubTabId = 'worlds';
@@ -37,6 +46,7 @@ export class OptionsHubScene extends BaseScene {
   private previewSprite?: Phaser.GameObjects.Sprite;
   private previewAnim: HeroAnimState = 'run';
   private rosterFilter: RosterFilter = 'all';
+  private archiveView: ArchiveView = 'shards';
   private levelPage = 0; // 0..9 -> L1..L10 through L91..L100
   private previewTimer = 0;
 
@@ -80,8 +90,8 @@ export class OptionsHubScene extends BaseScene {
     });
     this.add.existing(backBtn);
 
-    const tabWidths = [110, 144, 114, 166, 142, 122, 114];
-    const gap = 8;
+    const tabWidths = [96, 126, 102, 100, 144, 122, 106, 98];
+    const gap = 6;
     let cursorX = 178;
     TABS.forEach((tab, idx) => {
       const tw = tabWidths[idx] ?? 120;
@@ -156,6 +166,9 @@ export class OptionsHubScene extends BaseScene {
         break;
       case 'characters':
         this.buildCharactersTab();
+        break;
+      case 'archive':
+        this.buildArchiveTab();
         break;
       case 'profile':
         this.buildProfileTab();
@@ -597,6 +610,253 @@ export class OptionsHubScene extends BaseScene {
     const glowY = this.previewAnim === 'flat' ? 382 : 316;
     g.fillStyle(glowHex, 0.2);
     g.fillCircle(992, glowY, this.previewAnim === 'flat' ? 46 : 60 + Math.sin(this.previewTimer * 2.4) * 5);
+  }
+
+  // ---- ARCHIVE (MEMORY SHARDS, BOSSES, CHARACTER BONDS & ENDINGS) ----
+  private buildArchiveTab(): void {
+    const c = this.contentContainer!;
+    const p = playerDataManager.current;
+    this.addHeading(
+      'NARRATIVE ARCHIVE',
+      `THE LAST RESET (2097)  ·  SHARDS ${p.collectedShards.length}/${MEMORY_SHARDS.length}  ·  STORIES ${p.watchedStories.length}/22  ·  ENDINGS ${p.unlockedEndings.length}/3`,
+    );
+
+    const subTabs: Array<{ id: ArchiveView; label: string; w: number }> = [
+      { id: 'shards', label: `SHARDS (${p.collectedShards.length}/20)`, w: 132 },
+      { id: 'bosses', label: `BOSSES (${p.defeatedBosses.length}/4)`, w: 122 },
+      { id: 'bonds', label: 'CHARACTER BONDS', w: 148 },
+      { id: 'endings', label: 'ENDINGS', w: 112 },
+    ];
+    let sx = 668;
+    subTabs.forEach((st) => {
+      const selected = this.archiveView === st.id;
+      const cx = sx + st.w * 0.5;
+      const bg = this.add
+        .rectangle(cx, 152, st.w, 26, selected ? 0x38d9a9 : 0x2d233d, 1)
+        .setStrokeStyle(1.5, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 1 : 0.7)
+        .setInteractive({ useHandCursor: true });
+      bg.on('pointerup', () => {
+        soundFX.click();
+        this.archiveView = st.id;
+        this.renderActiveTab();
+      });
+      c.add(bg);
+      c.add(
+        this.add
+          .text(cx, 152, st.label, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: selected ? '#160f24' : PALETTE.textPrimary,
+          })
+          .setOrigin(0.5),
+      );
+      sx += st.w + 8;
+    });
+
+    if (this.archiveView === 'shards') {
+      const collected = new Set(p.collectedShards);
+      // Display compact 2-column grid of all 20 shards (10 rows x 2 cols, or top 12 + count).
+      const shown = MEMORY_SHARDS.slice(0, 12);
+      shown.forEach((sh, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = 356 + col * 568;
+        const y = 232 + row * 64;
+        const found = collected.has(sh.id);
+        c.add(
+          this.add.rectangle(x, y, 540, 56, PALETTE.deepSteelHex, found ? 0.96 : 0.55)
+            .setStrokeStyle(1.5, found ? (sh.requiresEcho ? 0x38d9a9 : 0xffd166) : PALETTE.edgeHex, found ? 0.9 : 0.4),
+        );
+        c.add(
+          this.add.text(x - 254, y - 16, found ? `${sh.title}  ·  ${sh.speaker}` : `LOCKED SHARD  ·  ${sh.worldId.toUpperCase()} L${sh.levelIndex}`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: found ? (sh.requiresEcho ? '#38d9a9' : '#ffd166') : PALETTE.textMuted,
+          }),
+        );
+        c.add(
+          this.add.text(x - 254, y + 4, found ? sh.transcript : 'Collect this glowing Memory Shard inside the level to decrypt.', {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            color: found ? PALETTE.textPrimary : PALETTE.textMuted,
+            wordWrap: { width: 508 },
+          }),
+        );
+      });
+      c.add(
+        this.add.text(DISPLAY.WIDTH / 2, 608, `Showing 12 of ${MEMORY_SHARDS.length} shards — ${p.collectedShards.length} decrypted so far. Echo-tagged shards shine emerald in-world.`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          color: PALETTE.textSecondary,
+        }).setOrigin(0.5),
+      );
+      return;
+    }
+
+    if (this.archiveView === 'bosses') {
+      WORLD_NARRATIVES.forEach((wn, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = 356 + col * 568;
+        const y = 304 + row * 194;
+        const defeated = p.defeatedBosses.includes(wn.boss.id);
+        c.add(
+          this.add.rectangle(x, y, 540, 174, PALETTE.deepSteelHex, 0.95)
+            .setStrokeStyle(2, defeated ? 0x38d9a9 : PALETTE.coralHex, defeated ? 0.95 : 0.7),
+        );
+        c.add(
+          this.add.text(x - 250, y - 70, `${wn.title}  //  ${wn.boss.name}  [${defeated ? 'DEFEATED' : 'L100'}]`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: defeated ? '#38d9a9' : '#ffd166',
+          }),
+        );
+        c.add(
+          this.add.text(x - 250, y - 44, `"${wn.boss.introLine}"`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'italic',
+            color: PALETTE.textPrimary,
+            wordWrap: { width: 500 },
+          }),
+        );
+        c.add(
+          this.add.text(x - 250, y + 2, `REVELATION: ${wn.endingRevelation}`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '11px',
+            color: '#9bf6ff',
+            wordWrap: { width: 500 },
+          }),
+        );
+        c.add(
+          this.add.text(x - 250, y + 48, wn.boss.emotionalNote, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            color: PALETTE.textSecondary,
+            wordWrap: { width: 500 },
+          }),
+        );
+      });
+      return;
+    }
+
+    if (this.archiveView === 'bonds') {
+      const active = saveManager.getActiveCharacter();
+      const prof = getCharacterProfile(active.id);
+      c.add(
+        this.add.rectangle(DISPLAY.WIDTH / 2, 392, 1080, 368, PALETTE.deepSteelHex, 0.95)
+          .setStrokeStyle(2, active.accentHex, 0.9),
+      );
+      c.add(
+        this.add.text(142, 232, `${prof.name}  —  ${prof.role.toUpperCase()}`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: active.accent,
+          letterSpacing: 2,
+        }),
+      );
+      const lines = [
+        ['HISTORY', prof.personalHistory],
+        ['REASON', prof.reasonForLoop],
+        ['MYSTERY', prof.mysteryConnection],
+        ['CONFLICT', prof.personalConflict],
+        ['SECRET', prof.hiddenTruth],
+        ['FINALE', prof.finaleRole],
+      ];
+      lines.forEach(([k, v], i) => {
+        const ly = 278 + i * 36;
+        c.add(this.add.text(142, ly, k, { fontFamily: FONT_FAMILY, fontSize: '10px', fontStyle: 'bold', color: '#ffd166', letterSpacing: 1.5 }));
+        c.add(this.add.text(242, ly, v, { fontFamily: FONT_FAMILY, fontSize: '11px', color: PALETTE.textPrimary, wordWrap: { width: 880 } }));
+      });
+      const bondText = prof.relationships.map((r) => `• ${r.targetName} [${r.bond}]: ${r.note}`).join('\n');
+      c.add(this.add.text(142, 498, bondText, { fontFamily: FONT_FAMILY, fontSize: '11px', color: '#9bf6ff', lineSpacing: 5 }));
+      c.add(
+        new IndustrialButton(this, {
+          x: 1020,
+          y: 244,
+          width: 170,
+          height: 36,
+          label: '▶ WATCH STORY',
+          fontSize: '11px',
+          letterSpacing: 1.2,
+          accentHex: PALETTE.amberHex,
+          onClick: () => {
+            soundFX.click();
+            this.scene.start(SceneKeys.CHARACTER_STORY, { characterId: active.id });
+          },
+        }),
+      );
+      return;
+    }
+
+    // endings view
+    const cUnlocked = canUnlockEndingC({
+      collectedShardsCount: p.collectedShards.length,
+      totalEchoesUsed: p.totalEchoesUsed,
+      defeatedBossesCount: p.defeatedBosses.length,
+    });
+    ENDINGS.forEach((end, i) => {
+      const y = 266 + i * 96;
+      const locked = end.id === 'ending-c' && !cUnlocked;
+      const seen = p.unlockedEndings.includes(end.id);
+      c.add(
+        this.add.rectangle(DISPLAY.WIDTH / 2, y, 1080, 78, PALETTE.deepSteelHex, locked ? 0.6 : 0.96)
+          .setStrokeStyle(2, locked ? PALETTE.edgeHex : end.accentHex, 0.9),
+      );
+      c.add(
+        this.add.text(140, y - 20, `${end.subtitle}  —  ${end.title}${seen ? '  ✓' : ''}`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: locked ? PALETTE.textMuted : end.accent,
+        }),
+      );
+      c.add(
+        this.add.text(140, y + 8, locked ? `LOCKED: ${end.requirementSummary}` : end.choicePrompt, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          color: locked ? PALETTE.textMuted : PALETTE.textPrimary,
+        }),
+      );
+      if (!locked) {
+        c.add(
+          new IndustrialButton(this, {
+            x: 1068,
+            y,
+            width: 152,
+            height: 40,
+            label: seen ? 'REPLAY →' : 'VIEW →',
+            fontSize: '11px',
+            letterSpacing: 1.4,
+            accentHex: end.accentHex,
+            onClick: () => {
+              soundFX.click();
+              this.scene.start(SceneKeys.NARRATIVE_ENDING, { endingId: end.id, showChoices: false });
+            },
+          }),
+        );
+      }
+    });
+    c.add(
+      new IndustrialButton(this, {
+        x: DISPLAY.WIDTH / 2,
+        y: 562,
+        width: 280,
+        height: 44,
+        label: 'MAKE THE FINAL CHOICE →',
+        fontSize: '12px',
+        letterSpacing: 1.5,
+        accentHex: PALETTE.magentaHex,
+        onClick: () => {
+          soundFX.click();
+          this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+        },
+      }),
+    );
   }
 
   // ---- PROFILE ----

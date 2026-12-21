@@ -4,9 +4,11 @@ import { soundFX } from '../audio/SoundFX';
 import { CharacterStory, getCharacterStory, StoryBeat } from '../characters/CharacterStories';
 import { CharacterEntry, getCharacterById } from '../characters/RosterCatalog';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { CharacterStoryInitData, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations } from '../entities/Player';
+import { getCharacterProfile } from '../narrative/CharacterProfiles';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 import { BaseScene } from './BaseScene';
@@ -42,6 +44,7 @@ export class CharacterStoryScene extends BaseScene {
   private ghostSprites: Phaser.GameObjects.Sprite[] = [];
   private actLabelText?: Phaser.GameObjects.Text;
   private bodyText?: Phaser.GameObjects.Text;
+  private dialogueText?: Phaser.GameObjects.Text;
   private quoteText?: Phaser.GameObjects.Text;
   private progressFill?: Phaser.GameObjects.Rectangle;
   private pauseBtnLabel?: IndustrialButton;
@@ -154,13 +157,15 @@ export class CharacterStoryScene extends BaseScene {
       })
       .setDepth(15);
 
+    const profile = getCharacterProfile(this.character.id);
+    const bondNames = profile.relationships.map((r) => r.targetName).join(' · ');
     this.add
-      .text(64, 42, this.story.title, {
+      .text(64, 42, `${this.story.title}   //   BONDS: ${bondNames}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '20px',
+        fontSize: '18px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
-        letterSpacing: 3,
+        letterSpacing: 2.5,
       })
       .setDepth(15);
 
@@ -184,21 +189,31 @@ export class CharacterStoryScene extends BaseScene {
       .setDepth(15);
 
     this.bodyText = this.add
-      .text(84, 550, '', {
+      .text(84, 546, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: '19px',
+        fontSize: '16px',
         color: PALETTE.textPrimary,
         wordWrap: { width: DISPLAY.WIDTH - 168 },
-        lineSpacing: 6,
+        lineSpacing: 5,
+      })
+      .setDepth(15);
+
+    this.dialogueText = this.add
+      .text(84, 594, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '14px',
+        fontStyle: 'italic',
+        color: this.character.accent,
+        wordWrap: { width: DISPLAY.WIDTH - 168 },
       })
       .setDepth(15);
 
     this.quoteText = this.add
-      .text(DISPLAY.WIDTH / 2, 624, this.story.quote, {
+      .text(DISPLAY.WIDTH / 2, 626, this.story.quote, {
         fontFamily: FONT_FAMILY,
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: 'italic',
-        color: this.character.accent,
+        color: '#ffd166',
       })
       .setOrigin(0.5)
       .setDepth(15);
@@ -374,6 +389,10 @@ export class CharacterStoryScene extends BaseScene {
     });
 
     this.quoteText?.setVisible(this.beatIndex === 3);
+    this.dialogueText?.setText(`${beat.dialogueSpeaker}: ${beat.dialogueLine}`);
+    if (this.beatIndex === 3) {
+      playerDataManager.recordStoryWatched(this.character.id);
+    }
     this.updatePauseLabel();
   }
 
@@ -485,8 +504,20 @@ export class CharacterStoryScene extends BaseScene {
         break;
     }
 
+    // Camera mood choreography (pan / push / shake / wide).
+    let camOffsetX = 0;
+    let camOffsetY = 0;
+    if (beat.cameraMood === 'pan') {
+      camOffsetX = Math.sin(this.beatElapsedSec * 0.9) * 28;
+    } else if (beat.cameraMood === 'push') {
+      camOffsetY = -Math.min(18, this.beatElapsedSec * 6);
+    } else if (beat.cameraMood === 'shake' && this.beatElapsedSec < 0.7) {
+      camOffsetX = Math.sin(this.beatElapsedSec * 48) * 6;
+      camOffsetY = Math.cos(this.beatElapsedSec * 42) * 4;
+    }
+
     if (this.heroSprite) {
-      this.heroSprite.setPosition(hx, hy);
+      this.heroSprite.setPosition(hx + camOffsetX, hy + camOffsetY);
     }
 
     // Update ghost afterimages cleanly.
@@ -555,6 +586,7 @@ export class CharacterStoryScene extends BaseScene {
     this.ghostSprites = [];
     this.actLabelText = undefined;
     this.bodyText = undefined;
+    this.dialogueText = undefined;
     this.quoteText = undefined;
     this.progressFill = undefined;
     this.pauseBtnLabel = undefined;

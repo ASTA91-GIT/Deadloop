@@ -1,4 +1,4 @@
-export const CURRENT_SAVE_VERSION = 2;
+export const CURRENT_SAVE_VERSION = 3;
 
 export interface LevelRecord {
   completed: boolean;
@@ -7,8 +7,8 @@ export interface LevelRecord {
   attempts: number;
 }
 
-export interface SaveDataV2 {
-  version: 2;
+export interface SaveDataV3 {
+  version: 3;
   playerId: string;
   displayName: string;
   selectedCharacter: 'male' | 'female';
@@ -23,10 +23,20 @@ export interface SaveDataV2 {
   totalPlaytimeSec: number;
   totalEchoesUsed: number;
   characterUsage: Record<'male' | 'female', number>;
+  // ---- Narrative Progression (added cleanly in v3 migration) ----
+  collectedShards: string[];
+  watchedStories: string[];
+  defeatedBosses: string[];
+  unlockedEndings: string[];
+  chosenEnding: string | null;
+  seenWorldIntros: string[];
   updatedAt: string;
 }
 
-export function createEmptySaveData(): SaveDataV2 {
+/** Backwards-compatible alias for existing imports. */
+export type SaveDataV2 = SaveDataV3;
+
+export function createEmptySaveData(): SaveDataV3 {
   return {
     version: CURRENT_SAVE_VERSION,
     playerId: 'guest',
@@ -43,15 +53,26 @@ export function createEmptySaveData(): SaveDataV2 {
     totalPlaytimeSec: 0,
     totalEchoesUsed: 0,
     characterUsage: { male: 0, female: 0 },
+    collectedShards: [],
+    watchedStories: [],
+    defeatedBosses: [],
+    unlockedEndings: [],
+    chosenEnding: null,
+    seenWorldIntros: [],
     updatedAt: new Date().toISOString(),
   };
 }
 
-/** Validates and migrates raw JSON save data safely without throwing on corruption. */
-export function sanitizeSaveData(raw: unknown): SaveDataV2 {
+function cleanStringList(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return Array.from(new Set(input.filter((item): item is string => typeof item === 'string' && item.length > 0)));
+}
+
+/** Validates and migrates raw JSON save data (v1/v2/v3) safely without throwing on corruption. */
+export function sanitizeSaveData(raw: unknown): SaveDataV3 {
   const base = createEmptySaveData();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
-  const obj = raw as Partial<SaveDataV2>;
+  const obj = raw as Partial<SaveDataV3>;
 
   return {
     version: CURRENT_SAVE_VERSION,
@@ -71,15 +92,13 @@ export function sanitizeSaveData(raw: unknown): SaveDataV2 {
     lastWorldId: typeof obj.lastWorldId === 'string' ? obj.lastWorldId : base.lastWorldId,
     lastLevelIndex:
       typeof obj.lastLevelIndex === 'number' && Number.isFinite(obj.lastLevelIndex)
-        ? Math.max(1, Math.min(10, Math.round(obj.lastLevelIndex)))
+        ? Math.max(1, Math.min(100, Math.round(obj.lastLevelIndex)))
         : 1,
     levelRecords:
       obj.levelRecords && typeof obj.levelRecords === 'object' && !Array.isArray(obj.levelRecords)
         ? { ...obj.levelRecords }
         : {},
-    achievements: Array.isArray(obj.achievements)
-      ? Array.from(new Set(obj.achievements.filter((a) => typeof a === 'string')))
-      : [],
+    achievements: cleanStringList(obj.achievements),
     totalDeaths: Math.max(0, Number(obj.totalDeaths) || 0),
     totalAttempts: Math.max(0, Number(obj.totalAttempts) || 0),
     totalPlaytimeSec: Math.max(0, Number(obj.totalPlaytimeSec) || 0),
@@ -88,6 +107,12 @@ export function sanitizeSaveData(raw: unknown): SaveDataV2 {
       male: Math.max(0, Number(obj.characterUsage?.male) || 0),
       female: Math.max(0, Number(obj.characterUsage?.female) || 0),
     },
+    collectedShards: cleanStringList(obj.collectedShards),
+    watchedStories: cleanStringList(obj.watchedStories),
+    defeatedBosses: cleanStringList(obj.defeatedBosses),
+    unlockedEndings: cleanStringList(obj.unlockedEndings),
+    chosenEnding: typeof obj.chosenEnding === 'string' ? obj.chosenEnding : null,
+    seenWorldIntros: cleanStringList(obj.seenWorldIntros),
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : base.updatedAt,
   };
 }

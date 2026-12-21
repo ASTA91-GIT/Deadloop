@@ -5,6 +5,7 @@ import { BootScene } from './scenes/BootScene';
 import { CharacterStoryScene } from './scenes/CharacterStoryScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
+import { NarrativeEndingScene } from './scenes/NarrativeEndingScene';
 import { OptionsHubScene } from './scenes/OptionsHubScene';
 import { PauseScene } from './scenes/PauseScene';
 import { PhysicsTestScene } from './scenes/PhysicsTestScene';
@@ -25,6 +26,7 @@ function bootstrap(): Phaser.Game {
     MenuScene,
     OptionsHubScene,
     CharacterStoryScene,
+    NarrativeEndingScene,
     GameScene,
     PhysicsTestScene,
     PauseScene,

@@ -1,27 +1,28 @@
 import { crazyGames } from '../platform/CrazyGamesIntegration';
-import { createEmptySaveData, LevelRecord, sanitizeSaveData, SaveDataV2 } from './SaveData';
+import { createEmptySaveData, LevelRecord, sanitizeSaveData, SaveDataV3 } from './SaveData';
 
-const SAVE_V2_KEY = 'deadloop_save_v2';
+const SAVE_V3_KEY = 'deadloop_save_v3';
+const LEGACY_SAVE_V2_KEY = 'deadloop_save_v2';
 
 /**
- * High-level campaign data manager backed by CrazyGames Data Module
+ * High-level campaign & narrative data manager backed by CrazyGames Data Module
  * with graceful fallback to localStorage during local/Vercel previews.
  */
 export class PlayerDataManager {
-  private data: SaveDataV2;
+  private data: SaveDataV3;
   private dirty = false;
 
   constructor() {
     this.data = this.load();
   }
 
-  get current(): SaveDataV2 {
+  get current(): SaveDataV3 {
     return this.data;
   }
 
-  load(): SaveDataV2 {
+  load(): SaveDataV3 {
     try {
-      const raw = crazyGames.readData(SAVE_V2_KEY);
+      const raw = crazyGames.readData(SAVE_V3_KEY) ?? crazyGames.readData(LEGACY_SAVE_V2_KEY);
       if (!raw) return createEmptySaveData();
       return sanitizeSaveData(JSON.parse(raw));
     } catch {
@@ -31,7 +32,7 @@ export class PlayerDataManager {
 
   save(): boolean {
     this.data.updatedAt = new Date().toISOString();
-    const ok = crazyGames.writeData(SAVE_V2_KEY, JSON.stringify(this.data));
+    const ok = crazyGames.writeData(SAVE_V3_KEY, JSON.stringify(this.data));
     if (ok) this.dirty = false;
     return ok;
   }
@@ -139,6 +140,50 @@ export class PlayerDataManager {
     if (this.data.achievements.includes(id)) return false;
     this.data.achievements.push(id);
     return true;
+  }
+
+  recordShardCollected(shardId: string): boolean {
+    if (this.data.collectedShards.includes(shardId)) return false;
+    this.data.collectedShards.push(shardId);
+    if (this.data.collectedShards.length >= 6) {
+      this.unlockAchievement('memory-seeker');
+    }
+    this.save();
+    return true;
+  }
+
+  recordStoryWatched(characterId: string): boolean {
+    if (this.data.watchedStories.includes(characterId)) return false;
+    this.data.watchedStories.push(characterId);
+    if (this.data.watchedStories.length >= 22) {
+      this.unlockAchievement('all-voices');
+    }
+    this.save();
+    return true;
+  }
+
+  recordBossDefeat(bossId: string): boolean {
+    if (this.data.defeatedBosses.includes(bossId)) return false;
+    this.data.defeatedBosses.push(bossId);
+    this.save();
+    return true;
+  }
+
+  recordWorldIntroSeen(worldId: string): boolean {
+    if (this.data.seenWorldIntros.includes(worldId)) return false;
+    this.data.seenWorldIntros.push(worldId);
+    this.dirty = true;
+    return true;
+  }
+
+  recordEndingUnlocked(endingId: string): boolean {
+    this.data.chosenEnding = endingId;
+    const isNew = !this.data.unlockedEndings.includes(endingId);
+    if (isNew) {
+      this.data.unlockedEndings.push(endingId);
+    }
+    this.save();
+    return isNew;
   }
 
   resetAll(): void {
