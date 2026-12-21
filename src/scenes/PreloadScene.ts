@@ -20,6 +20,7 @@ export class PreloadScene extends BaseScene {
 
   preload(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);

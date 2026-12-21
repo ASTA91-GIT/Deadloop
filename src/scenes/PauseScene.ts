@@ -17,12 +17,13 @@ export class PauseScene extends BaseScene {
 
   create(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
 
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
 
     this.add
-      .rectangle(cx, cy, DISPLAY.WIDTH, DISPLAY.HEIGHT, PALETTE.concreteShadowHex, 0.68)
+      .rectangle(cx, cy, DISPLAY.WIDTH + 2600, DISPLAY.HEIGHT + 1600, PALETTE.concreteShadowHex, 0.68)
       .setInteractive();
 
     this.add

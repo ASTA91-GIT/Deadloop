@@ -1,16 +1,39 @@
 import Phaser from 'phaser';
+import { DISPLAY } from '../core/Constants';
 import { gameEvents } from '../core/EventBus';
 import { gameState } from '../core/GameState';
 import { logger } from '../utils/Logger';
 
 /**
- * Shared base scene providing safe listener cleanup and lifecycle telemetry.
+ * Shared base scene providing responsive fullscreen camera framing,
+ * safe listener cleanup, and lifecycle telemetry.
  */
 export abstract class BaseScene extends Phaser.Scene {
   private readonly cleanups: Array<() => void> = [];
 
   protected trackCleanup(fn: () => void): void {
     this.cleanups.push(fn);
+  }
+
+  /**
+   * Scales and centers the main camera so the logical 1280x720 playfield always
+   * fits inside any browser viewport while backgrounds bleed seamlessly edge-to-edge.
+   */
+  protected bindResponsiveCamera(): void {
+    const apply = (width: number, height: number): void => {
+      if (width <= 0 || height <= 0) return;
+      const zoom = Math.min(width / DISPLAY.WIDTH, height / DISPLAY.HEIGHT);
+      this.cameras.main.setZoom(zoom);
+      this.cameras.main.centerOn(DISPLAY.WIDTH * 0.5, DISPLAY.HEIGHT * 0.5);
+    };
+
+    apply(this.scale.width, this.scale.height);
+
+    const onResize = (gameSize: Phaser.Structs.Size): void => {
+      apply(gameSize.width, gameSize.height);
+    };
+    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.trackCleanup(() => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
   }
 
   protected notifySceneActive(): void {

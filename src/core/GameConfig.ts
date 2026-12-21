@@ -24,10 +24,10 @@ export function createPhaserConfig(
     backgroundColor: PALETTE.bgVoid,
     scene: scenes,
     scale: {
-      mode: Phaser.Scale.FIT,
+      mode: Phaser.Scale.RESIZE,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: DISPLAY.WIDTH,
-      height: DISPLAY.HEIGHT,
+      width: '100%',
+      height: '100%',
     },
     render: {
       pixelArt: true,

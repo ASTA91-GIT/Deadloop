@@ -12,7 +12,7 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { SceneKeys } from '../core/SceneKeys';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { drawSunburstBackdrop, BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 
 const UPCOMING_MENU_ITEMS = [
   'CONTINUE',
@@ -35,6 +35,7 @@ export class MenuScene extends BaseScene {
 
   create(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
     this.notifySceneActive();
     resetTransientGameState();
 
@@ -66,19 +67,19 @@ export class MenuScene extends BaseScene {
 
   private drawForegroundArt(): void {
     const g = this.add.graphics();
-    // Crisp architectural rooftop foreground ledge framing the menu.
+    // Crisp architectural rooftop foreground ledge extending seamlessly edge-to-edge.
     g.fillStyle(PALETTE.deepSteelHex, 1);
-    g.fillRect(0, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH, 74);
+    g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 74 + BACKDROP_PAD_Y);
     g.fillStyle(PALETTE.concreteTopHex, 1);
-    g.fillRect(0, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH, 5);
+    g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 5);
 
-    // Painted gold hazard blocks on rooftop curb.
+    // Painted gold hazard blocks on rooftop curb edge-to-edge.
     g.fillStyle(PALETTE.amberHex, 0.95);
-    for (let x = 24; x < DISPLAY.WIDTH - 40; x += 48) {
+    for (let x = -BACKDROP_PAD_X; x < DISPLAY.WIDTH + BACKDROP_PAD_X; x += 48) {
       g.fillRect(x, DISPLAY.HEIGHT - 69, 24, 6);
     }
 
-    // Playful bold diagonal frame corners.
+    // Playful bold diagonal frame corners inside safe playfield.
     g.fillStyle(PALETTE.wallGripHex, 1);
     g.fillRect(28, 28, 56, 6);
     g.fillRect(28, 28, 6, 56);
@@ -281,6 +282,40 @@ export class MenuScene extends BaseScene {
         letterSpacing: 2,
       })
       .setOrigin(1, 0.5);
+
+    // Fullscreen toggle button (native monitor fullscreen).
+    const fsBtn = this.add
+      .text(DISPLAY.WIDTH - 52, 54, this.scale.isFullscreen ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: PALETTE.textPrimary,
+        letterSpacing: 2,
+        backgroundColor: '#2d233d',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(1, 0.5)
+      .setInteractive({ useHandCursor: true });
+
+    fsBtn.on('pointerover', () => fsBtn.setColor('#ffd166'));
+    fsBtn.on('pointerout', () => fsBtn.setColor(PALETTE.textPrimary));
+    fsBtn.on('pointerup', () => {
+      if (this.scale.isFullscreen) {
+        this.scale.stopFullscreen();
+      } else {
+        this.scale.startFullscreen();
+      }
+    });
+
+    const onFsChange = (): void => {
+      fsBtn.setText(this.scale.isFullscreen ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]');
+    };
+    this.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, onFsChange);
+    this.scale.on(Phaser.Scale.Events.LEAVE_FULLSCREEN, onFsChange);
+    this.trackCleanup(() => {
+      this.scale.off(Phaser.Scale.Events.ENTER_FULLSCREEN, onFsChange);
+      this.scale.off(Phaser.Scale.Events.LEAVE_FULLSCREEN, onFsChange);
+    });
   }
 
   private enterGame(): void {

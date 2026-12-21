@@ -9,7 +9,7 @@ import { SceneKeys } from '../core/SceneKeys';
 import { Player } from '../entities/Player';
 import { PlayerPhysicsInput, SolidRect } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
-import { drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { drawSunburstBackdrop, BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 
 const SPAWN_X = 96;
 const SPAWN_Y = 582; // Rests flush on floor y=612 with player height=30.
@@ -95,6 +95,7 @@ export class PhysicsTestScene extends BaseScene {
 
   create(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
     this.notifySceneActive();
 
     this.timestep.reset();
@@ -244,6 +245,19 @@ export class PhysicsTestScene extends BaseScene {
   private renderChamberGeometry(): void {
     const g = this.add.graphics();
     g.setDepth(2);
+
+    // Bleed solid concrete borders past the 1280x720 playfield so ultrawide/tall screens stay seamless.
+    g.fillStyle(PALETTE.deepSteelHex, 1);
+    g.fillRect(-BACKDROP_PAD_X, 612, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, DISPLAY.HEIGHT - 612 + BACKDROP_PAD_Y);
+    g.fillRect(-BACKDROP_PAD_X, -BACKDROP_PAD_Y, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 48 + BACKDROP_PAD_Y);
+    g.fillRect(-BACKDROP_PAD_X, 48, 48 + BACKDROP_PAD_X, 564);
+    g.fillRect(DISPLAY.WIDTH - 48, 48, 48 + BACKDROP_PAD_X, 564);
+    g.fillStyle(PALETTE.concreteTopHex, 1);
+    g.fillRect(-BACKDROP_PAD_X, 612, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 5);
+    g.fillStyle(PALETTE.amberHex, 0.9);
+    for (let hx = -BACKDROP_PAD_X; hx < DISPLAY.WIDTH + BACKDROP_PAD_X; hx += 36) {
+      g.fillRect(hx, 617, 18, 5);
+    }
 
     // Subtle floating dust motes / sunlit atmosphere.
     g.fillStyle(PALETTE.skySunHex, 0.35);

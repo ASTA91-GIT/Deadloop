@@ -40,6 +40,7 @@ export class GameScene extends BaseScene {
 
   create(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
     this.notifySceneActive();
 
     this.timestep.reset();

@@ -26,6 +26,7 @@ export class UIScene extends BaseScene {
 
   create(): void {
     this.bindLifecycleCleanup();
+    this.bindResponsiveCamera();
 
     this.add
       .text(28, 22, `${GAME_TITLE}  //  ${GAME_BUILD_LABEL}`, {
