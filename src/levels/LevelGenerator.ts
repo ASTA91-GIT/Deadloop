@@ -53,10 +53,10 @@ type Archetype =
   | 'grand-gauntlet';
 
 const ADJECTIVES: Record<string, ReadonlyArray<string>> = {
-  'world-01': ['RUSTED', 'CRACKED', 'SCORCHED', 'AMBER', 'SUNKEN', 'DUST', 'IRON', 'FALLING', 'HOLLOW', 'BROKEN'],
-  'world-02': ['ABYSSAL', 'SILENT', 'DEEP', 'TEAL', 'FLOODED', 'SEALED', 'LOCKED', 'ECHO', 'STATIC', 'COLD'],
-  'world-03': ['GLITCHED', 'SHATTERED', 'SPLIT', 'MIRROR', 'WARPED', 'PHASE', 'FRACTAL', 'DRIFT', 'ZERO', 'TWISTED'],
-  'world-04': ['SOLAR', 'APEX', 'FATAL', 'INFINITE', 'OMEGA', 'FINAL', 'VOID', 'CRIMSON', 'ZERO-HOUR', 'DEAD'],
+  'world-01': ['CINDER', 'SCORCHED', 'ASHEN', 'EMBER', 'BRUTAL', 'MOLTEN', 'BLAZING', 'FALLING', 'RUTHLESS', 'SEARED'],
+  'world-02': ['IRON', 'SAVAGE', 'BLOOD', 'FORGED', 'SEALED', 'CRUSHING', 'PISTON', 'ECHO', 'GRIM', 'COLD'],
+  'world-03': ['FRACTAL', 'GLITCHED', 'WARPED', 'SHATTER', 'PHASE', 'LETHAL', 'MIRAGE', 'TWISTED', 'ZERO', 'HOLLOW'],
+  'world-04': ['APEX', 'FATAL', 'OMEGA', 'CRIMSON', 'SAVAGE', 'FINAL', 'VOID', 'INFINITE', 'DEADLINE', 'ZERO-PULSE'],
 };
 
 const NOUNS: Record<Archetype, ReadonlyArray<string>> = {
@@ -76,8 +76,8 @@ function pickArchetype(worldId: string, index: number, rand: () => number): Arch
     'world-01': [
       'stair-dash', 'stair-dash', 'shaft-ascent', 'shaft-ascent',
       'moving-express', 'moving-express',
-      ...(index >= 35 ? (['laser-corridor'] as Archetype[]) : []),
-      ...(index >= 60 ? (['echo-vault', 'phase-airlock'] as Archetype[]) : []),
+      ...(index >= 18 ? (['laser-corridor'] as Archetype[]) : []),
+      ...(index >= 40 ? (['echo-vault', 'phase-airlock'] as Archetype[]) : []),
     ],
     'world-02': [
       'laser-corridor', 'laser-corridor', 'echo-vault', 'echo-vault',
@@ -98,7 +98,8 @@ function pickArchetype(worldId: string, index: number, rand: () => number): Arch
 
 function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
   const rand = mulberry32(hashSeed(worldId, index));
-  const diff = Math.min(1, Math.max(0, (index - 1) / 99)); // 0..1 scaling across L1..L100
+  // Start sharper right out of the gate and scale relentlessly toward L100.
+  const diff = Math.min(1, 0.36 + ((index - 1) / 99) * 0.64);
   const worldTier = worldId === 'world-04' ? 3 : worldId === 'world-03' ? 2 : worldId === 'world-02' ? 1 : 0;
   const archetype = pickArchetype(worldId, index, rand);
 
@@ -126,7 +127,7 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
   let goalX = 1106;
   let goalY = 440;
   let maxEchoes = worldTier >= 2 ? 2 : 1;
-  let parTimeSec = 10 + worldTier * 3 + Math.round(diff * 6);
+  let parTimeSec = 8 + worldTier * 2 + Math.round(diff * 5);
   let hint = 'A/D Move · Space Jump · Shift Dash/Phase · C Switch · E Echo';
 
   if (archetype === 'stair-dash') {
@@ -190,7 +191,7 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
     const startY = 540;
     const midY = 390 + Math.round(rand() * 34 - 17);
     goalY = 260 + Math.round(rand() * 44 - 22);
-    const speed = Math.round(96 + diff * 68 + worldTier * 16);
+    const speed = Math.round(118 + diff * 72 + worldTier * 18);
     solids.push(
       { id: 'start-pad', x: 210, y: startY, width: 108, height: 20 },
       { id: 'mid-island', x: 584, y: midY, width: 118, height: 20 },
@@ -216,8 +217,8 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
       { id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 },
     );
     const count = 2 + (diff > 0.35 ? 1 : 0) + (diff > 0.7 ? 1 : 0);
-    const period = Math.max(1.4, 2.35 - diff * 0.65 - worldTier * 0.12);
-    const onDur = Number((period * 0.46).toFixed(2));
+    const period = Math.max(1.25, 2.05 - diff * 0.6 - worldTier * 0.12);
+    const onDur = Number((period * 0.48).toFixed(2));
     for (let i = 0; i < count; i += 1) {
       const lx = 390 + i * Math.floor(540 / count);
       lasers.push({

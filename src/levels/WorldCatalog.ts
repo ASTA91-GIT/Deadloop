@@ -27,7 +27,7 @@ export interface WorldDefinition {
   index: number;
   name: string;
   subtitle: string;
-  difficulty: 'EASY' | 'HARD' | 'BRUTAL' | 'INSANE';
+  difficulty: 'BRUTAL' | 'SAVAGE' | 'LETHAL' | 'INSANE';
   accent: string;
   spawnX: number;
   spawnY: number;
@@ -43,9 +43,9 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
   {
     id: 'world-01',
     index: 1,
-    name: 'THE COLLAPSE',
-    subtitle: 'Sunburst Ruins · Movement, wall-jumps, dash & moving girders',
-    difficulty: 'EASY',
+    name: 'ASHFALL',
+    subtitle: 'Ember Ruins · Spike sprints, coral wall-kicks & tight dashes',
+    difficulty: 'BRUTAL',
     accent: '#ffbe0b',
     spawnX: WORLD_01_LEVELS[0].spawnX,
     spawnY: WORLD_01_LEVELS[0].spawnY,
@@ -68,9 +68,9 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
   {
     id: 'world-02',
     index: 2,
-    name: 'THE ABYSS',
-    subtitle: 'Teal Facility · Pressure switches, timed lasers & Echo replay',
-    difficulty: 'HARD',
+    name: 'IRONWOMB',
+    subtitle: 'Deep Foundry · Laser gauntlets, Echo vaults & moving girders',
+    difficulty: 'SAVAGE',
     accent: '#2ec4b6',
     spawnX: WORLD_02_LEVELS[0].spawnX,
     spawnY: WORLD_02_LEVELS[0].spawnY,
@@ -93,9 +93,9 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
   {
     id: 'world-03',
     index: 3,
-    name: 'THE FRACTURE',
-    subtitle: 'Berry Mirage · Phase barriers, gravity zones & dual Echoes',
-    difficulty: 'BRUTAL',
+    name: 'GLITCHBONE',
+    subtitle: 'Warped Mirage · Gravity flips, phase airlocks & multi-Echoes',
+    difficulty: 'LETHAL',
     accent: '#ff4d6d',
     spawnX: WORLD_03_LEVELS[0].spawnX,
     spawnY: WORLD_03_LEVELS[0].spawnY,
@@ -118,8 +118,8 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
   {
     id: 'world-04',
     index: 4,
-    name: 'DEADLOOP',
-    subtitle: 'Solar Core · Final gauntlet uniting every mechanic',
+    name: 'ZERO-PULSE',
+    subtitle: 'Solar Core · Relentless apex gauntlet uniting every mechanic',
     difficulty: 'INSANE',
     accent: '#ff924c',
     spawnX: WORLD_04_LEVELS[0].spawnX,

@@ -48,41 +48,61 @@ function mk(
 }
 
 export const WORLD_01_LEVELS: ReadonlyArray<LevelDefinition> = [
-  mk(1, 'FIRST STEP', 'A/D Move · Space Jump to the beacon flag', 8, 582, 1106, 484, {
+  mk(1, 'IGNITION SPRINT', 'No warm-up — clear spikes, hit thin decks, chase S+!', 6, 582, 1112, 438, {
     solids: [
-      { id: 'p1', x: 300, y: 556, width: 140, height: 20 },
-      { id: 'p2', x: 520, y: 520, width: 140, height: 20 },
-      { id: 'p3', x: 760, y: 500, width: 140, height: 20 },
-      { id: 'high-goal-deck', x: 990, y: 484, width: 190, height: 20 },
+      { id: 'p1', x: 268, y: 544, width: 92, height: 8 },
+      { id: 'p2', x: 452, y: 492, width: 88, height: 8 },
+      { id: 'p3', x: 646, y: 468, width: 92, height: 8 },
+      { id: 'p4', x: 842, y: 452, width: 80, height: 8 },
+      { id: 'high-goal-deck', x: 998, y: 438, width: 184, height: 20 },
+    ],
+    spikes: [
+      { id: 's1', x: 230, y: 596, width: 950, height: 16, orientation: 'up' },
+      { id: 's2', x: 678, y: 452, width: 24, height: 16, orientation: 'up' },
     ],
   }),
-  mk(2, 'LOW CLEARANCE', 'Tap jump under overhangs · Hold jump to climb', 10, 582, 1110, 356, {
+  mk(2, 'RAZOR OVERHANG', 'Low ceiling + timed beam — tap jump, dash right!', 7, 582, 1116, 336, {
     solids: [
-      { id: 'beam-1', x: 180, y: 524, width: 140, height: 24 },
-      { id: 'step-1', x: 380, y: 548, width: 100, height: 20 },
-      { id: 'step-2', x: 560, y: 484, width: 100, height: 20 },
-      { id: 'step-3', x: 740, y: 420, width: 100, height: 20 },
-      { id: 'high-goal-deck', x: 940, y: 356, width: 230, height: 20 },
+      { id: 'beam-1', x: 180, y: 520, width: 136, height: 24 },
+      { id: 'step-1', x: 356, y: 538, width: 86, height: 8 },
+      { id: 'step-2', x: 528, y: 472, width: 84, height: 8 },
+      { id: 'step-3', x: 706, y: 404, width: 84, height: 8 },
+      { id: 'step-4', x: 874, y: 360, width: 76, height: 8 },
+      { id: 'high-goal-deck', x: 996, y: 336, width: 192, height: 20 },
     ],
-    spikes: [{ id: 's1', x: 460, y: 596, width: 96, height: 16, orientation: 'up' }],
-  }),
-  mk(3, 'SUNBURST SHAFT', 'Hold toward coral wall to slide · Jump to climb', 12, 582, 1080, 220, {
-    solids: [
-      { id: 'shaft-left', x: 480, y: 220, width: 32, height: 320 },
-      { id: 'shaft-right', x: 612, y: 220, width: 32, height: 320 },
-      { id: 'bridge', x: 644, y: 220, width: 140, height: 20 },
-      { id: 'thin-1', x: 856, y: 220, width: 88, height: 8 },
-      { id: 'high-goal-deck', x: 1004, y: 220, width: 160, height: 20 },
+    spikes: [
+      { id: 's1', x: 240, y: 596, width: 940, height: 16, orientation: 'up' },
+      { id: 's2', x: 558, y: 456, width: 20, height: 16, orientation: 'up' },
     ],
-    spikes: [{ id: 's1', x: 690, y: 596, width: 420, height: 16, orientation: 'up' }],
+    lasers: [{ id: 'l1', x: 660, y: 48, width: 12, height: 548, periodSec: 1.9, onDurationSec: 0.8 }],
   }),
-  mk(4, 'DASH IGNITION', 'Press SHIFT / X / J to Dash across wide gaps', 9, 582, 1120, 420, {
+  mk(3, 'ASHFALL CHIMNEY', 'Chain wall-kicks past the floor spikes — don’t drop!', 8, 582, 1088, 210, {
     solids: [
-      { id: 'l1', x: 260, y: 540, width: 120, height: 20 },
-      { id: 'l2', x: 610, y: 480, width: 120, height: 20 },
-      { id: 'high-goal-deck', x: 980, y: 420, width: 200, height: 20 },
+      { id: 'shaft-left', x: 430, y: 210, width: 30, height: 330 },
+      { id: 'shaft-right', x: 548, y: 210, width: 30, height: 330 },
+      { id: 'bridge', x: 578, y: 210, width: 136, height: 16 },
+      { id: 'thin-1', x: 804, y: 222, width: 78, height: 8 },
+      { id: 'high-goal-deck', x: 1004, y: 210, width: 168, height: 20 },
+    ],
+    spikes: [
+      { id: 's1', x: 230, y: 596, width: 950, height: 16, orientation: 'up' },
+      { id: 's2', x: 642, y: 194, width: 24, height: 16, orientation: 'up' },
+    ],
+    lasers: [{ id: 'l1', x: 750, y: 48, width: 12, height: 260, periodSec: 1.75, onDurationSec: 0.78 }],
+    checkpoints: [{ id: 'cp1', x: 596, y: 162, width: 24, height: 48 }],
+  }),
+  mk(4, 'DASH GAUNTLET', 'SHIFT / X / J — thread gaps & beat the beam!', 7, 582, 1124, 392, {
+    solids: [
+      { id: 'l1', x: 246, y: 534, width: 90, height: 8 },
+      { id: 'l2', x: 500, y: 472, width: 88, height: 8 },
+      { id: 'l3', x: 760, y: 428, width: 82, height: 8 },
+      { id: 'high-goal-deck', x: 1004, y: 392, width: 184, height: 20 },
     ],
     spikes: [{ id: 's1', x: 220, y: 596, width: 960, height: 16, orientation: 'up' }],
+    lasers: [
+      { id: 'las-1', x: 424, y: 48, width: 12, height: 548, periodSec: 1.8, onDurationSec: 0.76 },
+      { id: 'las-2', x: 676, y: 48, width: 12, height: 548, periodSec: 1.95, onDurationSec: 0.82 },
+    ],
   }),
   mk(5, 'STEEL RUNWAY', 'Spike hops + Dash timing on thin catwalks', 11, 582, 1130, 320, {
     solids: [

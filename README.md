@@ -18,7 +18,7 @@
 
 ### Features
 
-- **4 Worlds · 400 Levels** — *The Collapse*, *The Abyss*, *The Fracture*, *Deadloop* (10 handcrafted openers + 90 escalating stages each, paginated `L1–L100` selector)
+- **4 Worlds · 400 Levels** — *ASHFALL* (`BRUTAL`), *IRONWOMB* (`SAVAGE`), *GLITCHBONE* (`LETHAL`), *ZERO-PULSE* (`INSANE`) — 100 levels each with `S+` ranks, flow streaks & `0.18s` instant respawn
 - **22 Animated Character Stories** — Every runner has a unique 4-act cinematic cutscene (`▶ STORY`) with live spritesheet choreography, typewriter narration, embers & SFX
 - **Dual Protagonists** — Male 8-way **Dash** & Female **Phase-Shift** barrier crossing, switchable live with `C` / `Tab`
 - **Deterministic Echo System** — Record & replay up to 3 animated translucent Echoes to hold switches and solve puzzles (`E`)

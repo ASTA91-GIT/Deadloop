@@ -96,6 +96,9 @@ export class PhysicsTestScene extends BaseScene {
   private respawnTimer = 0;
   private levelCleared = false;
   private playtimeSaveAccum = 0;
+  private clearNextWorldId = 'world-01';
+  private clearNextLevelIndex = 1;
+  private static flowStreak = 0;
 
   constructor() {
     super(SceneKeys.PHYSICS_TEST);
@@ -548,12 +551,13 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   private triggerDeath(): void {
-    this.respawnTimer = 0.28;
+    this.respawnTimer = 0.18;
     this.deathsThisRun += 1;
+    PhysicsTestScene.flowStreak = 0;
     soundFX.death();
     this.player?.triggerHurt();
     if (saveManager.current.settings.screenShake) {
-      this.cameras.main.shake(180, 0.015);
+      this.cameras.main.shake(160, 0.014);
     }
     const unlocked = playerDataManager.recordDeath(this.level.id);
     if (unlocked.length > 0) {
@@ -597,16 +601,33 @@ export class PhysicsTestScene extends BaseScene {
     const hasNextInWorld = this.level.index < this.world.levels.length;
     const nextWorldId = hasNextInWorld ? this.world.id : (this.world.nextWorldId ?? this.world.id);
     const nextLevelIndex = hasNextInWorld ? this.level.index + 1 : 1;
+    this.clearNextWorldId = nextWorldId;
+    this.clearNextLevelIndex = nextLevelIndex;
+
+    // Update addictive no-death Flow Streak & compute speed rank badge!
+    if (this.deathsThisRun === 0) {
+      PhysicsTestScene.flowStreak += 1;
+    } else {
+      PhysicsTestScene.flowStreak = 0;
+    }
+    const rank =
+      this.deathsThisRun === 0 && this.runTimeSec <= this.level.parTimeSec * 0.85
+        ? { label: 'S+', color: '#ffd166' }
+        : this.deathsThisRun === 0 && this.runTimeSec <= this.level.parTimeSec
+          ? { label: 'S', color: '#38d9a9' }
+          : this.runTimeSec <= this.level.parTimeSec * 1.25
+            ? { label: 'A', color: '#9bf6ff' }
+            : { label: 'B', color: '#ff924c' };
 
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
     const c = this.add.container(0, 0).setDepth(40);
     c.add(this.add.rectangle(cx, cy, DISPLAY.WIDTH + 2400, DISPLAY.HEIGHT + 1400, 0x160f24, 0.72).setInteractive());
-    c.add(this.add.rectangle(cx, cy, 480, 338, PALETTE.deepSteelHex, 0.98).setStrokeStyle(3, this.world.theme.accentHex, 1));
+    c.add(this.add.rectangle(cx, cy, 480, 358, PALETTE.deepSteelHex, 0.98).setStrokeStyle(3, this.world.theme.accentHex, 1));
     c.add(
-      this.add.text(cx, cy - 126, `LEVEL ${this.level.index} CLEARED!`, {
+      this.add.text(cx, cy - 134, `LEVEL ${this.level.index} CLEARED!`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '28px',
+        fontSize: '26px',
         fontStyle: 'bold',
         color: this.world.accent,
         letterSpacing: 3,
@@ -615,7 +636,21 @@ export class PhysicsTestScene extends BaseScene {
     c.add(
       this.add.text(
         cx,
-        cy - 82,
+        cy - 92,
+        `RANK ${rank.label}${PhysicsTestScene.flowStreak >= 2 ? `   ·   🔥 STREAK ×${PhysicsTestScene.flowStreak}` : ''}`,
+        {
+          fontFamily: FONT_FAMILY,
+          fontSize: '18px',
+          fontStyle: 'bold',
+          color: rank.color,
+          letterSpacing: 2,
+        },
+      ).setOrigin(0.5),
+    );
+    c.add(
+      this.add.text(
+        cx,
+        cy - 62,
         `TIME ${this.runTimeSec.toFixed(2)}s  ·  BEST ${rec.bestTimeSec.toFixed(2)}s${res.isNewBest ? ' ★' : ''}`,
         {
           fontFamily: FONT_FAMILY,
@@ -628,11 +663,11 @@ export class PhysicsTestScene extends BaseScene {
     c.add(
       this.add.text(
         cx,
-        cy - 56,
-        `PAR ${this.level.parTimeSec.toFixed(0)}s  ·  DEATHS ${this.deathsThisRun}`,
+        cy - 38,
+        `PAR ${this.level.parTimeSec.toFixed(0)}s  ·  DEATHS ${this.deathsThisRun}  ·  ENTER / SPACE = NEXT`,
         {
           fontFamily: FONT_FAMILY,
-          fontSize: '12px',
+          fontSize: '11px',
           color: PALETTE.textSecondary,
         },
       ).setOrigin(0.5),
@@ -640,13 +675,30 @@ export class PhysicsTestScene extends BaseScene {
 
     if (res.unlockedAchievements.length > 0) {
       c.add(
-        this.add.text(cx, cy - 28, `★ ${res.unlockedAchievements.join(', ').toUpperCase()}`, {
+        this.add.text(cx, cy - 14, `★ ${res.unlockedAchievements.join(', ').toUpperCase()}`, {
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#38d9a9',
         }).setOrigin(0.5),
       );
+    }
+
+    const kb = this.input.keyboard;
+    if (kb) {
+      const goNext = (): void => {
+        if (!this.levelCleared) return;
+        soundFX.click();
+        this.scene.restart({ worldId: this.clearNextWorldId, levelIndex: this.clearNextLevelIndex });
+      };
+      const kEnter = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
+      const kSpace = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+      kEnter.once('down', goNext);
+      kSpace.once('down', goNext);
+      this.trackCleanup(() => {
+        kEnter.off('down', goNext);
+        kSpace.off('down', goNext);
+      });
     }
 
     c.add(
@@ -823,7 +875,8 @@ export class PhysicsTestScene extends BaseScene {
     const echoLabel = this.echoManager.isRecording
       ? '● REC ECHO'
       : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;
-    this.statusText.setText(`${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}`);
+    const streakLabel = PhysicsTestScene.flowStreak >= 2 ? `  ·  🔥 ×${PhysicsTestScene.flowStreak}` : '';
+    this.statusText.setText(`${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${streakLabel}`);
   }
 
   private renderStaticGeometry(): void {

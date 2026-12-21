@@ -53,7 +53,7 @@ export const CHARACTER_STORIES: ReadonlyArray<CharacterStory> = [
     origin: 'SECTOR 01 · FOUNDRY LAB',
     quote: '"Gravity is just a bug waiting for a clean patch."',
     beats: [
-      mkBeat('ACT I · DRAFTSMAN', 'Vex mapped the Collapse before the steel even rusted, tracing secret wall-kick seams.', 'walk', 'pace', 0x14213d),
+      mkBeat('ACT I · DRAFTSMAN', 'Vex mapped Ashfall before the steel even rusted, tracing secret wall-kick seams.', 'walk', 'pace', 0x14213d),
       mkBeat('ACT II · WALL TEST', 'Braced between twin coral shafts, Vex timed every vertical kick to the millisecond.', 'wall-slide', 'slide', 0x1d3557),
       mkBeat('ACT III · MISCALCULATION', 'A single late frame tore the airlock open and knocked Vex across the deck.', 'hurt', 'recoil', 0x2b2d42, 4.2),
       mkBeat('ACT IV · PRECISION', 'Refining every jump arc, Vex enters the loop with calm, surgical momentum.', 'run', 'sprint', 0x2563eb),
@@ -77,7 +77,7 @@ export const CHARACTER_STORIES: ReadonlyArray<CharacterStory> = [
     origin: 'SECTOR 02 · ARCHIVE VAULT',
     quote: '"Memory stays in the violet haze after the body resets."',
     beats: [
-      mkBeat('ACT I · ARCHIVIST', 'Kairo discovered the first Echo tape buried deep beneath the Abyss cooling vents.', 'walk', 'pace', 0x240046),
+      mkBeat('ACT I · ARCHIVIST', 'Kairo discovered the first Echo tape buried deep beneath Ironwomb cooling vents.', 'walk', 'pace', 0x240046),
       mkBeat('ACT II · FALLING CODE', 'Stepping off a vanished bridge, Kairo dropped through glitched darkness without panic.', 'fall', 'drop', 0x3c096c),
       mkBeat('ACT III · PANCAKE', 'The floor arrived faster than expected—flattening Kairo before his cloak settled.', 'flat', 'splat', 0x2e1065, 4.2),
       mkBeat('ACT IV · CONVERGENCE', 'Armed with three synced Echoes, Kairo unlocks every vault the facility hid.', 'run', 'sprint', 0x5a189a),
@@ -233,7 +233,7 @@ export const CHARACTER_STORIES: ReadonlyArray<CharacterStory> = [
     origin: 'SECTOR 02 · AQUEDUCT',
     quote: '"Even if the door closes, my Echo keeps it open."',
     beats: [
-      mkBeat('ACT I · CURRENT', 'Aria spent years syncing floodgates beneath the Abyss aqueducts.', 'idle', 'stand', 0x102542),
+      mkBeat('ACT I · CURRENT', 'Aria spent years syncing floodgates beneath the Ironwomb aqueducts.', 'idle', 'stand', 0x102542),
       mkBeat('ACT II · DOUBLE RUN', 'She planted her first Echo on a switch and ran effortlessly into daylight.', 'run', 'sprint', 0x1d4e89),
       mkBeat('ACT III · SLIP', 'Slick steel betrayed her boot—launching Aria headfirst down the drain shaft.', 'fall', 'drop', 0x133c55, 4.2),
       mkBeat('ACT IV · CLEAR SKY', 'Every floodgate conquered, Aria sprints past the final beacon flag.', 'jump', 'leap', 0x2a6fb0),
@@ -269,7 +269,7 @@ export const CHARACTER_STORIES: ReadonlyArray<CharacterStory> = [
     origin: 'SECTOR 04 · CORE GARDEN',
     quote: '"Graceful under pressure. Lethal on the clock."',
     beats: [
-      mkBeat('ACT I · LAST BLOOM', 'In the only glass dome spared by the Collapse, Kira trained in quiet focus.', 'idle', 'stand', 0x4a162b),
+      mkBeat('ACT I · LAST BLOOM', 'In the only glass dome spared by Ashfall, Kira trained in quiet focus.', 'idle', 'stand', 0x4a162b),
       mkBeat('ACT II · VELOCITY', 'Her rose jacket blurred across moving platforms before the steel even shifted.', 'run', 'sprint', 0x802348),
       mkBeat('ACT III · PETAL DROP', 'A sudden high-gravity flip pressed Kira flat onto the reinforced glass floor.', 'flat', 'splat', 0x611c36, 4.2),
       mkBeat('ACT IV · UNBROKEN', 'Rising effortlessly, Kira turns impossible rooms into signature victories.', 'jump', 'leap', 0xa6315e),
