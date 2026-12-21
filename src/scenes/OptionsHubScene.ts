@@ -1130,7 +1130,7 @@ export class OptionsHubScene extends BaseScene {
       ['TOTAL ATTEMPTS', String(p.totalAttempts), '#ff6b4a'],
       ['ECHOES DEPLOYED', String(p.totalEchoesUsed), '#9bf6ff'],
       ['JUMPS / WALLS', `${s.totalJumps}/${s.totalWallJumps}`, '#3a86ff'],
-      ['PLAYTIME', `${Math.max(s.totalPlaytimeSec, p.totalPlaytimeSec).toFixed(1)}s`, '#ffbe0b'],
+      ['PLAYTIME', `${(Math.max(s.totalPlaytimeSec, p.totalPlaytimeSec) / 3600).toFixed(2)}h`, '#ffbe0b'],
       ['COMPLETIONS', String(Object.values(p.levelRecords).filter((r) => r.completed).length) + '/400', '#38d9a9'],
     ];
 
