@@ -248,18 +248,36 @@ export class Player {
     this.render(1, false);
   }
 
-  step(input: PlayerPhysicsInput, solids: readonly SolidRect[], dtSec: number): void {
+  step(
+    input: PlayerPhysicsInput,
+    solids: readonly SolidRect[],
+    dtSec: number,
+    gravityScale = 1,
+    abilityOverride?: { vx: number; vy: number } | null,
+  ): void {
     const prevVy = this.physics.state.vy;
     const prevGrounded = this.physics.state.grounded;
     const prevState = this.physics.state.movementState;
 
-    // While flattened from a high fall, lock movement inputs so the 0.5s splat reads unmistakably!
     const effectiveInput: PlayerPhysicsInput =
       this.flatTimer > 0
         ? { moveX: 0, jumpHeld: false, jumpPressed: false }
         : input;
 
-    this.physics.step(effectiveInput, solids, dtSec);
+    if (abilityOverride && this.flatTimer <= 0) {
+      this.physics.state.vx = abilityOverride.vx;
+      this.physics.state.vy = abilityOverride.vy;
+      this.physics.step(
+        { moveX: 0, jumpHeld: false, jumpPressed: false },
+        solids,
+        dtSec,
+        0,
+      );
+      this.physics.state.vx = abilityOverride.vx;
+      this.physics.state.vy = abilityOverride.vy;
+    } else {
+      this.physics.step(effectiveInput, solids, dtSec, gravityScale);
+    }
 
     const s = this.physics.state;
     this.animTime += dtSec;

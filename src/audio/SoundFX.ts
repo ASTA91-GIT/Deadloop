@@ -211,6 +211,38 @@ class SoundFXImpl {
     this.noiseBurst(0.09, 1400, 0.11);
   }
 
+  dash(): void {
+    this.tone(420, 140, 0.12, 'sawtooth', 0.14);
+    this.noiseBurst(0.09, 2600, 0.14);
+  }
+
+  phase(): void {
+    this.tone(620, 980, 0.14, 'sine', 0.16);
+    this.tone(310, 520, 0.14, 'triangle', 0.12);
+  }
+
+  death(): void {
+    this.silenceLoops();
+    this.tone(280, 48, 0.24, 'sawtooth', 0.22);
+    this.noiseBurst(0.18, 900, 0.18);
+  }
+
+  switchOn(): void {
+    this.tone(392, 587, 0.08, 'triangle', 0.15);
+  }
+
+  checkpoint(): void {
+    this.tone(523, 784, 0.1, 'triangle', 0.16);
+  }
+
+  echoToggle(recording: boolean): void {
+    if (recording) {
+      this.tone(330, 440, 0.08, 'sine', 0.14);
+    } else {
+      this.tone(440, 660, 0.11, 'sine', 0.16);
+    }
+  }
+
   reset(): void {
     this.silenceLoops();
     this.tone(290, 110, 0.15, 'sawtooth', 0.08);

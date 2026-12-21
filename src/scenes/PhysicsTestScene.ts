@@ -1,50 +1,99 @@
 import Phaser from 'phaser';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
+import {
+  CharacterAbilities,
+  createAbilityState,
+} from '../characters/CharacterAbilities';
+import { ALL_CHARACTERS, CharacterEntry } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import { gameEvents } from '../core/EventBus';
 import { FixedTimestep } from '../core/FixedTimestep';
 import { DISPLAY, FONT_FAMILY, PALETTE, SIMULATION } from '../core/GameConfig';
 import { gameState } from '../core/GameState';
 import { InputManager } from '../core/InputManager';
+import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { GameSceneInitData, SceneKeys } from '../core/SceneKeys';
-import { Player } from '../entities/Player';
-import { getWorldById, WorldDefinition } from '../levels/WorldCatalog';
-import { PlayerPhysicsInput, SolidRect } from '../physics/CollisionTypes';
+import {
+  buildActiveSolids,
+  createMechanismState,
+  MechanismState,
+  playerHitsSpike,
+  rectsOverlap,
+  stepMechanisms,
+} from '../entities/Mechanisms';
+import { ensureHeroAnimations, Player } from '../entities/Player';
+import { LevelDefinition } from '../levels/LevelTypes';
+import { getLevel, getWorldById, WorldDefinition } from '../levels/WorldCatalog';
+import { PlayerPhysicsInput } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
+import { crazyGames } from '../platform/CrazyGamesIntegration';
+import { EchoManager } from '../systems/EchoManager';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { TouchControls } from '../ui/TouchControls';
 
+/**
+ * Full DEADLOOP Campaign Scene powering ALL 40 levels across 4 Worlds:
+ *  - Deterministic 60 Hz FixedTimestep simulation
+ *  - Male Directional Dash & Female Phase-Shift (switch with C / TAB)
+ *  - Deterministic Echo Recording & Multi-Echo Replay (toggle with E)
+ *  - Spikes, Timed Lasers, Pressure Switches, Doors, Moving Platforms,
+ *    Checkpoints, Phase Barriers, Gravity Zones, Death & Instant Respawn
+ *  - Mobile Touch Controls & CrazyGames SDK lifecycle hooks
+ */
 export class PhysicsTestScene extends BaseScene {
   private readonly timestep = new FixedTimestep(
     SIMULATION.FIXED_DT_MS,
     SIMULATION.MAX_FRAME_DELTA_MS,
     SIMULATION.MAX_STEPS_PER_FRAME,
   );
-  private solids: SolidRect[] = [];
+  private readonly abilities = new CharacterAbilities();
+  private readonly abilityState = createAbilityState('male');
+  private readonly echoManager = new EchoManager(1);
+  private readonly echoSprites: Phaser.GameObjects.Sprite[] = [];
+  private readonly prevPlatX: number[] = [];
+  private readonly prevPlatY: number[] = [];
+
   private world: WorldDefinition = getWorldById('world-01');
+  private level: LevelDefinition = getLevel('world-01', 1);
+  private levelIndex = 1;
+  private mechState!: MechanismState;
+
   private readonly tickInput: {
     moveX: -1 | 0 | 1;
+    moveY: -1 | 0 | 1;
     jumpHeld: boolean;
     jumpPressed: boolean;
+    actionPressed: boolean;
   } = {
     moveX: 0,
+    moveY: 0,
     jumpHeld: false,
     jumpPressed: false,
+    actionPressed: false,
   };
 
   private inputManager?: InputManager;
+  private touchControls?: TouchControls;
   private player?: Player;
+  private dynamicGraphics?: Phaser.GameObjects.Graphics;
   private debugPanel?: Phaser.GameObjects.Container;
   private debugText?: Phaser.GameObjects.Text;
   private clearOverlay?: Phaser.GameObjects.Container;
   private toastText?: Phaser.GameObjects.Text;
   private timerText?: Phaser.GameObjects.Text;
+  private statusText?: Phaser.GameObjects.Text;
+
+  private activeCharacter!: CharacterEntry;
   private telemetryTimerMs = 0;
   private latchedJumpPress = false;
+  private latchedActionPress = false;
   private debugRefreshAccumMs = 0;
   private runTimeSec = 0;
+  private deathsThisRun = 0;
+  private respawnTimer = 0;
   private levelCleared = false;
   private playtimeSaveAccum = 0;
 
@@ -53,8 +102,10 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   init(data?: GameSceneInitData): void {
-    this.world = getWorldById(data?.worldId ?? saveManager.current.profile.lastWorldId);
-    this.solids = this.world.solids();
+    const worldId = data?.worldId ?? saveManager.current.profile.lastWorldId;
+    this.world = getWorldById(worldId);
+    this.levelIndex = data?.levelIndex ?? playerDataManager.current.lastLevelIndex ?? 1;
+    this.level = getLevel(this.world.id, this.levelIndex);
   }
 
   create(): void {
@@ -64,24 +115,43 @@ export class PhysicsTestScene extends BaseScene {
 
     this.timestep.reset();
     this.latchedJumpPress = false;
+    this.latchedActionPress = false;
     this.telemetryTimerMs = 0;
     this.debugRefreshAccumMs = 0;
     this.runTimeSec = 0;
+    this.deathsThisRun = 0;
+    this.respawnTimer = 0;
     this.levelCleared = false;
     this.playtimeSaveAccum = 0;
 
+    this.activeCharacter = saveManager.getActiveCharacter();
+    this.abilities.reset(this.abilityState, this.activeCharacter.group);
+    this.echoManager.setMaxEchoes(this.level.maxEchoes);
+    this.echoManager.clearAll();
+    this.mechState = createMechanismState(
+      this.level.spawnX,
+      this.level.spawnY,
+      this.level.movingPlatforms,
+    );
+
     gameState.paused = false;
     gameState.activeWorldId = this.world.id;
-    gameState.activeLevelId = `world-0${this.world.index}`;
+    gameState.activeLevelId = this.level.id;
+    gameState.selectedCharacter = this.activeCharacter.group;
     gameState.simulationTick = 0;
     gameState.debugOverlay = saveManager.current.settings.debugOverlayDefault;
 
     saveManager.current.profile.lastWorldId = this.world.id;
     saveManager.save();
+    playerDataManager.current.lastWorldId = this.world.id;
+    playerDataManager.current.lastLevelIndex = this.level.index;
+    playerDataManager.recordAttempt(this.level.id);
 
     this.cameras.main.setBackgroundColor(this.world.theme.skyTop);
     musicEngine.play(this.world.id);
     soundFX.silenceLoops();
+    crazyGames.gameplayStart();
+
     drawSunburstBackdrop(this, {
       showSkyline: true,
       sunX: 960,
@@ -89,16 +159,26 @@ export class PhysicsTestScene extends BaseScene {
       sunRadius: 98,
       theme: this.world.theme,
     });
-    this.renderChamberGeometry();
+    this.renderStaticGeometry();
+    this.dynamicGraphics = this.add.graphics().setDepth(8);
+
+    // Pre-allocate up to 3 reusable Echo sprites.
+    this.echoSprites.length = 0;
+    for (let i = 0; i < 3; i += 1) {
+      const sp = this.add.sprite(0, 0, this.activeCharacter.textureKey, 0);
+      sp.setOrigin(0.5, 0.95).setDepth(9).setAlpha(0.5).setVisible(false);
+      this.echoSprites.push(sp);
+    }
 
     this.inputManager = new InputManager(this);
-    const activeCharacter = saveManager.getActiveCharacter();
+    this.touchControls = new TouchControls(this, this.inputManager);
+
     this.player = new Player(
       this,
-      this.world.spawnX,
-      this.world.spawnY,
+      this.level.spawnX,
+      this.level.spawnY,
       DEFAULT_PHYSICS_CONFIG,
-      activeCharacter,
+      this.activeCharacter,
       {
         onJump: () => {
           soundFX.jump();
@@ -108,9 +188,7 @@ export class PhysicsTestScene extends BaseScene {
           soundFX.wallJump();
           if (saveManager.recordWallJump()) this.showToast('ACHIEVEMENT: WALL RUNNER');
         },
-        onFootstep: (running) => {
-          soundFX.footstep(running);
-        },
+        onFootstep: (running) => soundFX.footstep(running),
         onLand: (impact) => {
           soundFX.land(impact);
           if (saveManager.current.settings.screenShake && impact > 0.72) {
@@ -131,7 +209,7 @@ export class PhysicsTestScene extends BaseScene {
         },
       },
     );
-    this.player.physics.refreshContacts(this.solids);
+    this.player.physics.refreshContacts(this.level.solids);
 
     this.buildHUDLabels();
     this.buildDebugOverlay();
@@ -151,7 +229,7 @@ export class PhysicsTestScene extends BaseScene {
 
       const hurtKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.H);
       const onHurtKey = (): void => {
-        if (!gameState.paused && !this.levelCleared) {
+        if (!gameState.paused && !this.levelCleared && this.respawnTimer <= 0) {
           this.player?.triggerHurt();
         }
       };
@@ -167,6 +245,7 @@ export class PhysicsTestScene extends BaseScene {
       gameEvents.on('window:blur', () => {
         this.inputManager?.resetAll();
         this.latchedJumpPress = false;
+        this.latchedActionPress = false;
         soundFX.silenceLoops();
         musicEngine.setPaused(true);
       }),
@@ -183,7 +262,9 @@ export class PhysicsTestScene extends BaseScene {
       this.timestep.flushAccumulator();
       this.inputManager?.resetAll();
       this.latchedJumpPress = false;
+      this.latchedActionPress = false;
       musicEngine.setPaused(false);
+      crazyGames.gameplayStart();
       gameEvents.emit('game:paused', { paused: false });
       this.emitTelemetry(this.timestep.alpha);
     };
@@ -204,31 +285,43 @@ export class PhysicsTestScene extends BaseScene {
     }
 
     if (polled.restartPressed) {
-      this.resetChamber();
+      this.resetChamber(true);
       return;
     }
 
-    if (this.levelCleared) {
-      return;
+    if (this.levelCleared) return;
+
+    if (polled.switchCharacterPressed && this.level.allowCharacterSwitch) {
+      this.switchProtagonist();
     }
 
-    if (polled.jumpPressed) {
-      this.latchedJumpPress = true;
+    if (polled.echoTogglePressed) {
+      this.handleEchoToggle();
     }
+
+    if (polled.jumpPressed) this.latchedJumpPress = true;
+    if (polled.dashOrPhasePressed) this.latchedActionPress = true;
 
     this.tickInput.moveX = polled.moveX;
+    this.tickInput.moveY = polled.moveY;
     this.tickInput.jumpHeld = polled.jumpHeld;
 
     const result = this.timestep.advance(delta, (dtSec, tick) => {
       this.tickInput.jumpPressed = this.latchedJumpPress;
+      this.tickInput.actionPressed = this.latchedActionPress;
       this.latchedJumpPress = false;
+      this.latchedActionPress = false;
       this.fixedUpdate(this.tickInput, dtSec, tick);
     });
 
+    this.renderDynamicMechanisms();
+    this.renderEchoSprites();
     this.player.render(result.alpha, gameState.debugOverlay);
-    soundFX.updateFallWind(this.player.fallWindIntensity);
-    soundFX.updateWallSlide(this.player.state.wallSliding);
+    soundFX.updateFallWind(this.respawnTimer > 0 ? 0 : this.player.fallWindIntensity);
+    soundFX.updateWallSlide(this.respawnTimer <= 0 && this.player.state.wallSliding);
+
     this.timerText?.setText(`${this.runTimeSec.toFixed(2)}s`);
+    this.updateStatusStrip();
 
     this.telemetryTimerMs += delta;
     if (this.telemetryTimerMs >= 100) {
@@ -245,22 +338,227 @@ export class PhysicsTestScene extends BaseScene {
     }
   }
 
-  private fixedUpdate(input: PlayerPhysicsInput, dtSec: number, tick: number): void {
+  private switchProtagonist(): void {
+    const targetGroup = this.activeCharacter.group === 'male' ? 'female' : 'male';
+    const next = ALL_CHARACTERS.find((c) => c.group === targetGroup) ?? ALL_CHARACTERS[0];
+    this.activeCharacter = next;
+    gameState.selectedCharacter = next.group;
+    saveManager.selectCharacter(next.id);
+    this.player?.applyCharacter(next);
+    this.abilities.reset(this.abilityState, next.group);
+    soundFX.click();
+    this.showToast(
+      next.group === 'male'
+        ? `${next.name} — DASH MODE (SHIFT/X)`
+        : `${next.name} — PHASE MODE (SHIFT/X)`,
+    );
+  }
+
+  private handleEchoToggle(): void {
+    const action = this.echoManager.toggleRecording(
+      this.activeCharacter.group,
+      this.activeCharacter.accentHex,
+      this.activeCharacter.textureKey,
+    );
+    if (action === 'started') {
+      soundFX.echoToggle(true);
+      this.showToast('● ECHO RECORDING (PRESS E TO DEPLOY)');
+    } else if (action === 'spawned') {
+      soundFX.echoToggle(false);
+      const unlocked = playerDataManager.recordEchoUsed();
+      this.showToast(
+        unlocked.length > 0
+          ? 'ACHIEVEMENT: ECHO MASTER'
+          : `ECHO ACTIVE (${this.echoManager.echoCount}/${this.level.maxEchoes})`,
+      );
+    }
+  }
+
+  private fixedUpdate(
+    input: PlayerPhysicsInput & { moveY: -1 | 0 | 1; actionPressed: boolean },
+    dtSec: number,
+    tick: number,
+  ): void {
     gameState.simulationTick = tick;
     this.runTimeSec += dtSec;
 
     this.playtimeSaveAccum += dtSec;
+    playerDataManager.recordCharacterTick(this.activeCharacter.group, dtSec);
     if (saveManager.recordPlaytime(dtSec) && this.playtimeSaveAccum > 2) {
       this.showToast('ACHIEVEMENT: LOOP VETERAN');
-      this.playtimeSaveAccum = 0;
     }
     if (this.playtimeSaveAccum >= 10) {
       this.playtimeSaveAccum = 0;
       saveManager.save();
+      playerDataManager.flushIfDirty();
     }
 
-    this.player?.step(input, this.solids, dtSec);
+    if (!this.player) return;
+
+    // Instant respawn countdown after hitting spikes/lasers.
+    if (this.respawnTimer > 0) {
+      this.respawnTimer = Math.max(0, this.respawnTimer - dtSec);
+      if (this.respawnTimer <= 0) {
+        this.player.reset(
+          this.level.solids,
+          this.mechState.activeRespawnX,
+          this.mechState.activeRespawnY,
+        );
+        this.abilities.reset(this.abilityState, this.activeCharacter.group);
+        this.echoManager.resetPlaybacks();
+        if (saveManager.current.settings.particlesEnabled) {
+          this.cameras.main.flash(90, 255, 228, 184, false);
+        }
+      }
+      return;
+    }
+
+    const s = this.player.state;
+    const pBox = { x: s.x, y: s.y, width: s.width, height: s.height };
+
+    // Step Echo playbacks & environmental mechanisms deterministically (zero-alloc buffers).
+    const mpCount = this.mechState.movingPlatforms.length;
+    for (let i = 0; i < mpCount; i += 1) {
+      this.prevPlatX[i] = this.mechState.movingPlatforms[i].x;
+      this.prevPlatY[i] = this.mechState.movingPlatforms[i].y;
+    }
+
+    this.echoManager.stepAll();
+    const mechEvents = stepMechanisms(
+      this.mechState,
+      dtSec,
+      pBox,
+      (box) => this.echoManager.anyEchoPressing(box),
+      this.level.lasers,
+      this.level.switches,
+      this.level.doors,
+      this.level.checkpoints,
+    );
+
+    // Carry grounded player cleanly along moving platforms without clipping into static solids.
+    if (s.grounded && mpCount > 0) {
+      for (let i = 0; i < mpCount; i += 1) {
+        const mp = this.mechState.movingPlatforms[i];
+        const px = this.prevPlatX[i];
+        const py = this.prevPlatY[i];
+        const footY = s.y + s.height;
+        const horizOverlap = s.x + s.width > px + 1 && s.x < px + mp.def.width - 1;
+        if (horizOverlap && Math.abs(footY - py) <= 4) {
+          const nextX = s.x + (mp.x - px);
+          const nextY = s.y + (mp.y - py);
+          const candidate = { x: nextX, y: nextY, width: s.width, height: s.height };
+          let blocked = false;
+          for (let j = 0; j < this.level.solids.length; j += 1) {
+            if (rectsOverlap(candidate, this.level.solids[j])) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            this.player.physics.translate(mp.x - px, mp.y - py);
+            pBox.x = nextX;
+            pBox.y = nextY;
+          }
+          break;
+        }
+      }
+    }
+    if (mechEvents.switchFlipped) soundFX.switchOn();
+    if (mechEvents.checkpointTriggered) {
+      soundFX.checkpoint();
+      this.showToast('CHECKPOINT SAVED');
+    }
+
+    // Refresh air Dash/Phase charge on wall or ground contact.
+    if (s.grounded || s.wallContactSide !== 0) {
+      this.abilities.refreshCharge(this.abilityState);
+    }
+
+    const triggered = this.abilities.step(
+      this.abilityState,
+      input.actionPressed,
+      input.moveX,
+      input.moveY,
+      s.facing,
+      s.grounded,
+      dtSec,
+    );
+    if (triggered === 'dash') {
+      soundFX.dash();
+      if (saveManager.current.settings.screenShake) this.cameras.main.shake(75, 0.005);
+    } else if (triggered === 'phase') {
+      soundFX.phase();
+    }
+
+    // Determine effective gravity scale from overlapping Gravity Zones (World 3/4).
+    let gravityScale = 1;
+    for (let i = 0; i < this.level.gravityZones.length; i += 1) {
+      const gz = this.level.gravityZones[i];
+      if (rectsOverlap(pBox, gz)) {
+        gravityScale = gz.gravityScale;
+        break;
+      }
+    }
+
+    // Build solid list dynamically (includes moving platforms, closed doors, solid phase barriers).
+    const activeSolids = buildActiveSolids(
+      this.level.solids,
+      this.mechState,
+      this.level.doors,
+      this.level.phaseBarriers,
+      this.abilityState.canCrossPhaseBarrier,
+    );
+
+    const abilityVel = this.abilityState.active
+      ? this.abilities.getActiveVelocity(this.abilityState)
+      : null;
+
+    this.player.step(input, activeSolids, dtSec, gravityScale, abilityVel);
+
+    // Record Echo frame if currently recording.
+    if (this.echoManager.isRecording) {
+      this.echoManager.recordPlayerTick(
+        s.x,
+        s.y,
+        s.width,
+        s.height,
+        s.facing,
+        this.player.animationState,
+        this.abilityState.kind,
+      );
+    }
+
+    // Check lethal hazards (spikes & active lasers).
+    const updatedBox = { x: s.x, y: s.y, width: s.width, height: s.height };
+    for (let i = 0; i < this.level.spikes.length; i += 1) {
+      if (playerHitsSpike(updatedBox, this.level.spikes[i])) {
+        this.triggerDeath();
+        return;
+      }
+    }
+    for (let i = 0; i < this.level.lasers.length; i += 1) {
+      const l = this.level.lasers[i];
+      if (this.mechState.lasersActive[l.id] && rectsOverlap(updatedBox, l)) {
+        this.triggerDeath();
+        return;
+      }
+    }
+
     this.checkGoalReached();
+  }
+
+  private triggerDeath(): void {
+    this.respawnTimer = 0.28;
+    this.deathsThisRun += 1;
+    soundFX.death();
+    this.player?.triggerHurt();
+    if (saveManager.current.settings.screenShake) {
+      this.cameras.main.shake(180, 0.015);
+    }
+    const unlocked = playerDataManager.recordDeath(this.level.id);
+    if (unlocked.length > 0) {
+      this.showToast('ACHIEVEMENT: FIRST DEATH');
+    }
   }
 
   private checkGoalReached(): void {
@@ -268,53 +566,81 @@ export class PhysicsTestScene extends BaseScene {
     const s = this.player.state;
     const px = s.x + s.width * 0.5;
     const py = s.y + s.height * 0.5;
-    const dx = Math.abs(px - this.world.goalX);
-    const dy = Math.abs(py - (this.world.goalY - 22));
-    if (dx <= 28 && dy <= 34) {
-      this.onWorldCleared();
+    const dx = Math.abs(px - this.level.goalX);
+    const dy = Math.abs(py - (this.level.goalY - 22));
+    if (dx <= 30 && dy <= 36) {
+      this.onLevelCleared();
     }
   }
 
-  private onWorldCleared(): void {
+  private onLevelCleared(): void {
     this.levelCleared = true;
     soundFX.clear();
+    crazyGames.gameplayStop();
+    crazyGames.happytime();
+
     if (saveManager.current.settings.screenShake) {
       this.cameras.main.shake(160, 0.008);
     }
 
-    const newlyUnlocked = saveManager.recordWorldCompletion(
+    const res = playerDataManager.recordLevelComplete(
+      this.level.id,
       this.world.id,
       this.runTimeSec,
+      this.level.parTimeSec,
+      this.deathsThisRun,
       this.world.nextWorldId,
     );
-    const best = saveManager.current.stats.bestTimesSec[this.world.id];
+    saveManager.recordWorldCompletion(this.world.id, this.runTimeSec, this.world.nextWorldId);
+    const rec = playerDataManager.getLevelRecord(this.level.id);
+
+    const hasNextInWorld = this.level.index < this.world.levels.length;
+    const nextWorldId = hasNextInWorld ? this.world.id : (this.world.nextWorldId ?? this.world.id);
+    const nextLevelIndex = hasNextInWorld ? this.level.index + 1 : 1;
 
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
     const c = this.add.container(0, 0).setDepth(40);
     c.add(this.add.rectangle(cx, cy, DISPLAY.WIDTH + 2400, DISPLAY.HEIGHT + 1400, 0x160f24, 0.72).setInteractive());
-    c.add(this.add.rectangle(cx, cy, 460, 310, PALETTE.deepSteelHex, 0.98).setStrokeStyle(3, this.world.theme.accentHex, 1));
+    c.add(this.add.rectangle(cx, cy, 480, 338, PALETTE.deepSteelHex, 0.98).setStrokeStyle(3, this.world.theme.accentHex, 1));
     c.add(
-      this.add.text(cx, cy - 108, 'SECTOR CLEARED!', {
+      this.add.text(cx, cy - 126, `LEVEL ${this.level.index} CLEARED!`, {
         fontFamily: FONT_FAMILY,
         fontSize: '28px',
         fontStyle: 'bold',
         color: this.world.accent,
-        letterSpacing: 4,
+        letterSpacing: 3,
       }).setOrigin(0.5),
     );
     c.add(
-      this.add.text(cx, cy - 64, `${this.world.name}  ·  ${this.runTimeSec.toFixed(2)}s  (BEST ${best?.toFixed(2) ?? '--'}s)`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: PALETTE.textPrimary,
-      }).setOrigin(0.5),
+      this.add.text(
+        cx,
+        cy - 82,
+        `TIME ${this.runTimeSec.toFixed(2)}s  ·  BEST ${rec.bestTimeSec.toFixed(2)}s${res.isNewBest ? ' ★' : ''}`,
+        {
+          fontFamily: FONT_FAMILY,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: PALETTE.textPrimary,
+        },
+      ).setOrigin(0.5),
+    );
+    c.add(
+      this.add.text(
+        cx,
+        cy - 56,
+        `PAR ${this.level.parTimeSec.toFixed(0)}s  ·  DEATHS ${this.deathsThisRun}`,
+        {
+          fontFamily: FONT_FAMILY,
+          fontSize: '12px',
+          color: PALETTE.textSecondary,
+        },
+      ).setOrigin(0.5),
     );
 
-    if (newlyUnlocked.length > 0) {
+    if (res.unlockedAchievements.length > 0) {
       c.add(
-        this.add.text(cx, cy - 34, `ACHIEVEMENT UNLOCKED: ${newlyUnlocked.join(', ').toUpperCase()}`, {
+        this.add.text(cx, cy - 28, `★ ${res.unlockedAchievements.join(', ').toUpperCase()}`, {
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
           fontStyle: 'bold',
@@ -326,14 +652,14 @@ export class PhysicsTestScene extends BaseScene {
     c.add(
       new IndustrialButton(this, {
         x: cx,
-        y: cy + 16,
-        width: 240,
+        y: cy + 20,
+        width: 260,
         height: 44,
-        label: this.world.nextWorldId ? 'NEXT WORLD →' : 'REPLAY WORLD',
+        label: hasNextInWorld ? 'NEXT LEVEL →' : 'NEXT WORLD →',
         accentHex: PALETTE.thinDeckHex,
         onClick: () => {
           soundFX.click();
-          this.scene.restart({ worldId: this.world.nextWorldId ?? this.world.id });
+          this.scene.restart({ worldId: nextWorldId, levelIndex: nextLevelIndex });
         },
       }),
     );
@@ -341,14 +667,14 @@ export class PhysicsTestScene extends BaseScene {
     c.add(
       new IndustrialButton(this, {
         x: cx,
-        y: cy + 72,
-        width: 240,
-        height: 42,
+        y: cy + 74,
+        width: 260,
+        height: 40,
         label: 'RETRY',
         accentHex: PALETTE.amberHex,
         onClick: () => {
           soundFX.click();
-          this.resetChamber();
+          this.resetChamber(false);
         },
       }),
     );
@@ -357,14 +683,14 @@ export class PhysicsTestScene extends BaseScene {
       new IndustrialButton(this, {
         x: cx,
         y: cy + 124,
-        width: 240,
+        width: 260,
         height: 40,
-        label: 'MAIN MENU',
+        label: 'WORLD SELECT',
         accentHex: PALETTE.coralHex,
         onClick: () => {
           soundFX.click();
           this.scene.stop(SceneKeys.UI);
-          this.scene.start(SceneKeys.MENU);
+          this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'worlds' });
         },
       }),
     );
@@ -372,19 +698,30 @@ export class PhysicsTestScene extends BaseScene {
     this.clearOverlay = c;
   }
 
-  private resetChamber(): void {
+  private resetChamber(recordResetStat: boolean): void {
     this.clearOverlay?.destroy();
     this.clearOverlay = undefined;
     this.levelCleared = false;
     this.runTimeSec = 0;
+    this.respawnTimer = 0;
+    this.deathsThisRun = 0;
     this.timestep.reset();
     this.latchedJumpPress = false;
+    this.latchedActionPress = false;
+    this.abilities.reset(this.abilityState, this.activeCharacter.group);
+    this.echoManager.clearAll();
+    this.mechState = createMechanismState(
+      this.level.spawnX,
+      this.level.spawnY,
+      this.level.movingPlatforms,
+    );
     gameState.simulationTick = 0;
     soundFX.reset();
-    if (saveManager.recordReset()) {
+    crazyGames.gameplayStart();
+    if (recordResetStat && saveManager.recordReset()) {
       this.showToast('ACHIEVEMENT: TRY AGAIN');
     }
-    this.player?.reset(this.solids, this.world.spawnX, this.world.spawnY);
+    this.player?.reset(this.level.solids, this.level.spawnX, this.level.spawnY);
     this.updateDebugPanel();
     this.emitTelemetry(0);
   }
@@ -394,8 +731,10 @@ export class PhysicsTestScene extends BaseScene {
     gameState.paused = true;
     this.inputManager?.resetAll();
     this.latchedJumpPress = false;
+    this.latchedActionPress = false;
     soundFX.silenceLoops();
     musicEngine.setPaused(true);
+    crazyGames.gameplayStop();
     gameEvents.emit('game:paused', { paused: true });
     this.emitTelemetry(this.timestep.alpha);
 
@@ -414,21 +753,20 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   private showToast(msg: string): void {
-    soundFX.achievement();
     if (!this.toastText) return;
     this.toastText.setText(msg).setAlpha(1);
     this.tweens.killTweensOf(this.toastText);
     this.tweens.add({
       targets: this.toastText,
       alpha: 0,
-      delay: 2000,
-      duration: 500,
+      delay: 1900,
+      duration: 450,
     });
   }
 
   private buildHUDLabels(): void {
     this.add
-      .text(60, 62, `WORLD 0${this.world.index} // ${this.world.name}`, {
+      .text(60, 56, `W${this.world.index}-${String(this.level.index).padStart(2, '0')} // ${this.level.name}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '12px',
         fontStyle: 'bold',
@@ -437,12 +775,30 @@ export class PhysicsTestScene extends BaseScene {
       })
       .setDepth(25);
 
-    this.timerText = this.add
-      .text(DISPLAY.WIDTH - 60, 62, '0.00s', {
+    this.add
+      .text(60, 74, this.level.hint, {
         fontFamily: FONT_FAMILY,
-        fontSize: '14px',
+        fontSize: '10px',
+        color: PALETTE.textSecondary,
+      })
+      .setDepth(25);
+
+    this.timerText = this.add
+      .text(DISPLAY.WIDTH - 60, 56, '0.00s', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '15px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
+      })
+      .setOrigin(1, 0)
+      .setDepth(25);
+
+    this.statusText = this.add
+      .text(DISPLAY.WIDTH - 60, 76, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#9bf6ff',
       })
       .setOrigin(1, 0)
       .setDepth(25);
@@ -450,7 +806,7 @@ export class PhysicsTestScene extends BaseScene {
     this.toastText = this.add
       .text(DISPLAY.WIDTH / 2, 74, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#38d9a9',
         backgroundColor: '#181126',
@@ -461,9 +817,17 @@ export class PhysicsTestScene extends BaseScene {
       .setDepth(35);
   }
 
-  private renderChamberGeometry(): void {
-    const g = this.add.graphics();
-    g.setDepth(2);
+  private updateStatusStrip(): void {
+    if (!this.statusText) return;
+    const abilityLabel = this.activeCharacter.group === 'male' ? 'DASH' : 'PHASE';
+    const echoLabel = this.echoManager.isRecording
+      ? '● REC ECHO'
+      : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;
+    this.statusText.setText(`${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}`);
+  }
+
+  private renderStaticGeometry(): void {
+    const g = this.add.graphics().setDepth(2);
 
     // Bleed solid concrete borders past 1280x720 for seamless ultrawide/tall viewports.
     g.fillStyle(PALETTE.deepSteelHex, 1);
@@ -478,25 +842,24 @@ export class PhysicsTestScene extends BaseScene {
       g.fillRect(hx, 617, 18, 5);
     }
 
-    // Subtle floating sunlit dust motes.
-    g.fillStyle(this.world.theme.sunHex, 0.35);
-    for (let i = 0; i < 22; i += 1) {
-      const mx = 80 + ((i * 211) % (DISPLAY.WIDTH - 160));
-      const my = 80 + ((i * 97) % 500);
-      g.fillRect(mx, my, 3, 3);
+    // Gravity zones backdrop tint.
+    for (const gz of this.level.gravityZones) {
+      const low = gz.gravityScale < 1;
+      g.fillStyle(low ? 0x2ec4b6 : 0xff4d6d, 0.14);
+      g.fillRect(gz.x, gz.y, gz.width, gz.height);
+      g.lineStyle(1, low ? 0x9bf6ff : 0xff8fa3, 0.45);
+      g.strokeRect(gz.x, gz.y, gz.width, gz.height);
     }
 
-    for (let i = 0; i < this.solids.length; i += 1) {
-      const s = this.solids[i];
+    // Static solids.
+    for (let i = 0; i < this.level.solids.length; i += 1) {
+      const s = this.level.solids[i];
       const id = s.id ?? '';
       const isThin = s.height <= 8;
       const isShaftWall = id.startsWith('shaft-left') || id.startsWith('shaft-right') || id.startsWith('shaft-b-');
       const isGoal = id === 'high-goal-deck';
       const isPerimeter =
-        id === 'floor-main' ||
-        id === 'ceiling-main' ||
-        id === 'wall-left' ||
-        id === 'wall-right';
+        id === 'floor-main' || id === 'ceiling-main' || id === 'wall-left' || id === 'wall-right';
 
       if (!isPerimeter) {
         g.fillStyle(PALETTE.concreteShadowHex, 0.42);
@@ -521,20 +884,14 @@ export class PhysicsTestScene extends BaseScene {
       if (isShaftWall) {
         g.fillStyle(PALETTE.structureHex, 1);
         g.fillRect(s.x, s.y, s.width, s.height);
-
         const rightGrip = id.includes('left') || id.endsWith('-l');
         const innerX = rightGrip ? s.x + s.width - 8 : s.x;
-        const outerX = rightGrip ? s.x : s.x + s.width - 8;
         g.fillStyle(PALETTE.wallGripHex, 1);
         g.fillRect(innerX, s.y + 4, 8, s.height - 8);
-        g.fillStyle(PALETTE.wallGripHex, 0.55);
-        g.fillRect(outerX, s.y + 4, 5, s.height - 8);
-
         g.fillStyle(PALETTE.wallGripStripeHex, 0.92);
         for (let sy = s.y + 12; sy < s.y + s.height - 16; sy += 22) {
           g.fillRect(innerX + 1, sy, 6, 5);
         }
-
         g.fillStyle(PALETTE.concreteTopHex, 1);
         g.fillRect(s.x, s.y, s.width, 4);
         g.lineStyle(2, PALETTE.concreteShadowHex, 1);
@@ -554,35 +911,44 @@ export class PhysicsTestScene extends BaseScene {
 
       g.fillStyle(PALETTE.deepSteelHex, 1);
       g.fillRect(s.x, s.y, s.width, s.height);
-
       if (s.width >= 28 && s.height >= 16) {
         g.fillStyle(PALETTE.structureHex, 0.9);
         g.fillRect(s.x + 3, s.y + 5, s.width - 6, s.height - 8);
       }
-
       if (id !== 'ceiling-main' && id !== 'wall-left' && id !== 'wall-right') {
         g.fillStyle(PALETTE.concreteTopHex, 1);
         g.fillRect(s.x, s.y, s.width, id === 'floor-main' ? 5 : 4);
       }
-
-      if (!isPerimeter && s.width >= 32 && s.height >= 16) {
-        g.fillStyle(PALETTE.edgeHex, 0.9);
-        g.fillRect(s.x + 6, s.y + s.height - 6, 3, 3);
-        g.fillRect(s.x + s.width - 9, s.y + s.height - 6, 3, 3);
-      }
-
       g.lineStyle(2, PALETTE.concreteShadowHex, 0.95);
       g.strokeRect(s.x, s.y, s.width, s.height);
     }
 
+    // Spikes (crisp sawtooth coral-red triangles).
+    for (const sp of this.level.spikes) {
+      const toothW = 16;
+      const count = Math.max(1, Math.floor(sp.width / toothW));
+      for (let i = 0; i < count; i += 1) {
+        const tx = sp.x + i * toothW;
+        g.fillStyle(0xff4d6d, 1);
+        g.beginPath();
+        g.moveTo(tx, sp.y + sp.height);
+        g.lineTo(tx + toothW * 0.5, sp.y);
+        g.lineTo(tx + toothW, sp.y + sp.height);
+        g.closePath();
+        g.fillPath();
+        g.lineStyle(1.2, 0x160f24, 0.9);
+        g.strokePath();
+      }
+    }
+
     // Spawn marker pad.
     g.fillStyle(PALETTE.cyanHex, 0.95);
-    g.fillRect(this.world.spawnX - 8, 608, 38, 4);
+    g.fillRect(this.level.spawnX - 8, this.level.spawnY + 26, 38, 4);
 
-    // Goal beacon flag (live objective!).
-    const fx = this.world.goalX;
-    const fy = this.world.goalY;
-    g.fillStyle(this.world.theme.sunHex, 0.25);
+    // Goal beacon flag.
+    const fx = this.level.goalX;
+    const fy = this.level.goalY;
+    g.fillStyle(this.world.theme.sunHex, 0.28);
     g.fillCircle(fx, fy - 24, 34);
     g.fillStyle(PALETTE.concreteTopHex, 1);
     g.fillRect(fx - 2, fy - 50, 4, 50);
@@ -598,21 +964,134 @@ export class PhysicsTestScene extends BaseScene {
       .text(
         DISPLAY.WIDTH / 2,
         674,
-        'A/D: MOVE   ·   SPACE/W/UP: JUMP   ·   H: HURT ANIM   ·   R: RESET   ·   F3: DEBUG',
+        'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET · F3: DEBUG',
         {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
           color: PALETTE.textMuted,
-          letterSpacing: 1.5,
+          letterSpacing: 1.2,
         },
       )
       .setOrigin(0.5)
       .setDepth(4);
   }
 
+  private renderDynamicMechanisms(): void {
+    const g = this.dynamicGraphics;
+    if (!g) return;
+    g.clear();
+
+    // Moving platforms.
+    for (const mp of this.mechState.movingPlatforms) {
+      g.fillStyle(0x2ec4b6, 1);
+      g.fillRect(mp.x, mp.y, mp.def.width, mp.def.height);
+      g.fillStyle(0x9bf6ff, 1);
+      g.fillRect(mp.x + 2, mp.y, mp.def.width - 4, 3);
+      g.lineStyle(1.5, 0x160f24, 0.9);
+      g.strokeRect(mp.x, mp.y, mp.def.width, mp.def.height);
+    }
+
+    // Phase barriers (translucent glowing magenta/violet energy field).
+    for (const pb of this.level.phaseBarriers) {
+      const phasing = this.abilityState.canCrossPhaseBarrier;
+      g.fillStyle(0xff2e97, phasing ? 0.14 : 0.42);
+      g.fillRect(pb.x, pb.y, pb.width, pb.height);
+      g.lineStyle(2, phasing ? 0x9bf6ff : 0xff8fa3, 0.85);
+      g.strokeRect(pb.x, pb.y, pb.width, pb.height);
+    }
+
+    // Pressure switches.
+    for (const sw of this.level.switches) {
+      const pressed = Boolean(this.mechState.switchesPressed[sw.id]);
+      g.fillStyle(pressed ? 0x38d9a9 : 0xffbe0b, 1);
+      g.fillRect(sw.x, pressed ? sw.y + 6 : sw.y, sw.width, pressed ? sw.height - 6 : sw.height);
+      g.lineStyle(1.5, 0x160f24, 1);
+      g.strokeRect(sw.x, pressed ? sw.y + 6 : sw.y, sw.width, pressed ? sw.height - 6 : sw.height);
+    }
+
+    // Linked doors (solid when closed, thin ghost outline when open).
+    for (const d of this.level.doors) {
+      const open = Boolean(this.mechState.doorsOpen[d.id]);
+      if (open) {
+        g.lineStyle(1.5, 0x38d9a9, 0.45);
+        g.strokeRect(d.x, d.y, d.width, d.height);
+      } else {
+        g.fillStyle(0xffbe0b, 0.9);
+        g.fillRect(d.x, d.y, d.width, d.height);
+        g.lineStyle(2, 0x160f24, 1);
+        g.strokeRect(d.x, d.y, d.width, d.height);
+      }
+    }
+
+    // Timed lasers (warning line when off, blazing red beam when active).
+    for (const l of this.level.lasers) {
+      const active = Boolean(this.mechState.lasersActive[l.id]);
+      if (active) {
+        g.fillStyle(0xff4d6d, 0.92);
+        g.fillRect(l.x, l.y, l.width, l.height);
+        g.fillStyle(0xffffff, 0.75);
+        if (l.width < l.height) {
+          g.fillRect(l.x + l.width * 0.35, l.y, l.width * 0.3, l.height);
+        } else {
+          g.fillRect(l.x, l.y + l.height * 0.35, l.width, l.height * 0.3);
+        }
+      } else {
+        g.fillStyle(0xff4d6d, 0.16);
+        g.fillRect(l.x, l.y, l.width, l.height);
+      }
+    }
+
+    // Checkpoints.
+    for (const cp of this.level.checkpoints) {
+      const active = Boolean(this.mechState.checkpointsActivated[cp.id]);
+      g.fillStyle(active ? 0x38d9a9 : 0xc2a6c9, 1);
+      g.fillRect(cp.x + cp.width * 0.5 - 2, cp.y, 4, cp.height);
+      g.fillCircle(cp.x + cp.width * 0.5, cp.y + 8, active ? 7 : 5);
+    }
+  }
+
+  private renderEchoSprites(): void {
+    const playbacks = this.echoManager.activePlaybacks;
+    for (let i = 0; i < this.echoSprites.length; i += 1) {
+      const sp = this.echoSprites[i];
+      const pb = playbacks[i];
+      const frame = pb?.currentFrame;
+      if (!pb || !frame || !this.textures.exists(pb.recording.textureKey)) {
+        sp.setVisible(false);
+        continue;
+      }
+      ensureHeroAnimations(this, pb.recording.textureKey);
+      const validState =
+        frame.animState === 'idle' ||
+        frame.animState === 'walk' ||
+        frame.animState === 'run' ||
+        frame.animState === 'jump' ||
+        frame.animState === 'fall' ||
+        frame.animState === 'wall-slide' ||
+        frame.animState === 'hurt' ||
+        frame.animState === 'flat'
+          ? frame.animState
+          : 'idle';
+      const animKey = `${pb.recording.textureKey}-${validState}`;
+      if (this.anims.exists(animKey)) {
+        if (sp.anims.currentAnim?.key !== animKey || !sp.anims.isPlaying) {
+          sp.play(animKey, true);
+        }
+      } else {
+        sp.setTexture(pb.recording.textureKey, 0);
+      }
+      sp.setDisplaySize(62 * (80 / 74), 62);
+      sp.setPosition(frame.x + frame.width * 0.5, frame.y + frame.height + 1);
+      sp.setFlipX(frame.facing < 0);
+      sp.setTint(pb.recording.accentHex);
+      sp.setAlpha(0.5);
+      sp.setVisible(true);
+    }
+  }
+
   private buildDebugOverlay(): void {
     const bg = this.add
-      .rectangle(0, 0, 290, 186, PALETTE.concreteShadowHex, 0.9)
+      .rectangle(0, 0, 300, 198, PALETTE.concreteShadowHex, 0.9)
       .setOrigin(0, 0)
       .setStrokeStyle(2, PALETTE.amberHex, 0.9);
 
@@ -620,10 +1099,10 @@ export class PhysicsTestScene extends BaseScene {
       fontFamily: FONT_FAMILY,
       fontSize: '11px',
       color: PALETTE.textPrimary,
-      lineSpacing: 5,
+      lineSpacing: 4,
     });
 
-    this.debugPanel = this.add.container(60, 96, [bg, this.debugText]);
+    this.debugPanel = this.add.container(60, 98, [bg, this.debugText]);
     this.debugPanel.setDepth(30);
     this.debugPanel.setVisible(gameState.debugOverlay);
     this.updateDebugPanel();
@@ -633,42 +1112,42 @@ export class PhysicsTestScene extends BaseScene {
     if (!this.debugText || !this.player) return;
     const s = this.player.state;
     const wallLabel =
-      s.wallContactSide === -1
-        ? 'LEFT'
-        : s.wallContactSide === 1
-          ? 'RIGHT'
-          : 'NONE';
+      s.wallContactSide === -1 ? 'LEFT' : s.wallContactSide === 1 ? 'RIGHT' : 'NONE';
 
     this.debugText.setText([
-      `PHYSICS DEBUG // F3`,
+      `DEBUG // ${this.level.id.toUpperCase()}`,
       `POS      ${s.x.toFixed(1)}, ${s.y.toFixed(1)}`,
       `VEL      ${s.vx.toFixed(1)}, ${s.vy.toFixed(1)}`,
-      `GROUNDED ${s.grounded ? 'TRUE' : 'FALSE'}`,
-      `WALL     ${wallLabel}${s.wallSliding ? ' (SLIDE)' : ''}`,
+      `GROUNDED ${s.grounded ? 'TRUE' : 'FALSE'}  |  WALL ${wallLabel}`,
       `STATE    ${s.movementState.toUpperCase()} (${this.player.animationState.toUpperCase()})`,
+      `ABILITY  ${this.abilityState.kind.toUpperCase()} CD ${this.abilityState.cooldownTimer.toFixed(2)}s`,
+      `ECHOES   ${this.echoManager.echoCount}/${this.level.maxEchoes} ${this.echoManager.isRecording ? '[REC]' : ''}`,
       `FLAT     ${this.player.isFlattened ? this.player.flatRemainingSec.toFixed(2) + 's' : 'OFF'}`,
-      `BUFFER   ${(s.jumpBufferTimer * 1000).toFixed(0)} ms`,
-      `COYOTE   ${(s.coyoteTimer * 1000).toFixed(0)} ms`,
+      `BUF/COY  ${(s.jumpBufferTimer * 1000).toFixed(0)}ms / ${(s.coyoteTimer * 1000).toFixed(0)}ms`,
     ]);
   }
 
   protected override onBeforeCleanup(): void {
     soundFX.silenceLoops();
+    crazyGames.gameplayStop();
+    playerDataManager.flushIfDirty();
     this.inputManager?.destroy();
-    this.inputManager = undefined;
+    this.touchControls?.destroy();
     this.player?.destroy();
+    for (const sp of this.echoSprites) sp.destroy();
+    this.echoSprites.length = 0;
+
+    this.inputManager = undefined;
+    this.touchControls = undefined;
     this.player = undefined;
     this.debugPanel = undefined;
     this.debugText = undefined;
     this.clearOverlay = undefined;
     this.toastText = undefined;
     this.timerText = undefined;
+    this.statusText = undefined;
 
-    if (this.scene.isActive(SceneKeys.UI)) {
-      this.scene.stop(SceneKeys.UI);
-    }
-    if (this.scene.isActive(SceneKeys.PAUSE)) {
-      this.scene.stop(SceneKeys.PAUSE);
-    }
+    if (this.scene.isActive(SceneKeys.UI)) this.scene.stop(SceneKeys.UI);
+    if (this.scene.isActive(SceneKeys.PAUSE)) this.scene.stop(SceneKeys.PAUSE);
   }
 }

@@ -1,0 +1,187 @@
+import { GUEST_PROFILE, PlayerProfile } from '../core/PlayerProfile';
+
+interface CrazyGamesSDKShape {
+  init?: () => Promise<void>;
+  game?: {
+    gameplayStart?: () => void;
+    gameplayStop?: () => void;
+    happytime?: () => void;
+  };
+  ad?: {
+    requestAd?: (
+      type: 'midgame' | 'rewarded',
+      callbacks: {
+        adStarted?: () => void;
+        adFinished?: () => void;
+        adError?: (err: unknown) => void;
+      },
+    ) => void;
+  };
+  user?: {
+    getUser?: () => Promise<{ username?: string; userId?: string } | null>;
+  };
+  data?: {
+    getItem?: (key: string) => string | null;
+    setItem?: (key: string, value: string) => void;
+    removeItem?: (key: string) => void;
+  };
+}
+
+declare global {
+  interface Window {
+    CrazyGames?: {
+      SDK?: CrazyGamesSDKShape;
+    };
+  }
+}
+
+export interface AdCallbacks {
+  onStart?: () => void;
+  onFinish?: () => void;
+  onError?: (err: unknown) => void;
+}
+
+/**
+ * Isolated wrapper for the official CrazyGames HTML5 SDK (v3).
+ * Never fakes SDK success: gracefully reports unavailable status outside the CrazyGames portal
+ * and falls back safely to guest mode & localStorage during local/Vercel dev previews.
+ */
+export class CrazyGamesIntegration {
+  private sdk: CrazyGamesSDKShape | null = null;
+  private initialized = false;
+  private gameplayActive = false;
+
+  get isAvailable(): boolean {
+    return this.initialized && this.sdk !== null;
+  }
+
+  async init(): Promise<boolean> {
+    if (this.initialized) return this.sdk !== null;
+    this.initialized = true;
+
+    if (typeof window === 'undefined' || !window.CrazyGames?.SDK) {
+      this.sdk = null;
+      return false;
+    }
+
+    try {
+      const candidate = window.CrazyGames.SDK;
+      if (typeof candidate.init === 'function') {
+        await candidate.init();
+      }
+      this.sdk = candidate;
+      return true;
+    } catch {
+      this.sdk = null;
+      return false;
+    }
+  }
+
+  async getUserProfile(): Promise<PlayerProfile> {
+    if (!this.sdk?.user?.getUser) return GUEST_PROFILE;
+    try {
+      const user = await this.sdk.user.getUser();
+      if (!user || !user.username) return GUEST_PROFILE;
+      return {
+        id: user.userId ?? 'cg-user',
+        username: user.username.slice(0, 18),
+        isAuthenticated: true,
+        source: 'crazygames',
+      };
+    } catch {
+      return GUEST_PROFILE;
+    }
+  }
+
+  gameplayStart(): void {
+    if (this.gameplayActive) return;
+    this.gameplayActive = true;
+    try {
+      this.sdk?.game?.gameplayStart?.();
+    } catch {
+      // Ignore portal-side SDK errors without disrupting gameplay.
+    }
+  }
+
+  gameplayStop(): void {
+    if (!this.gameplayActive) return;
+    this.gameplayActive = false;
+    try {
+      this.sdk?.game?.gameplayStop?.();
+    } catch {
+      // Ignore portal-side SDK errors.
+    }
+  }
+
+  happytime(): void {
+    try {
+      this.sdk?.game?.happytime?.();
+    } catch {
+      // Optional portal celebration event.
+    }
+  }
+
+  requestAd(type: 'midgame' | 'rewarded', callbacks: AdCallbacks = {}): boolean {
+    if (!this.sdk?.ad?.requestAd) {
+      callbacks.onFinish?.();
+      return false;
+    }
+    try {
+      this.sdk.ad.requestAd(type, {
+        adStarted: () => {
+          this.gameplayStop();
+          callbacks.onStart?.();
+        },
+        adFinished: () => {
+          callbacks.onFinish?.();
+        },
+        adError: (err) => {
+          callbacks.onError?.(err);
+          callbacks.onFinish?.();
+        },
+      });
+      return true;
+    } catch (err) {
+      callbacks.onError?.(err);
+      callbacks.onFinish?.();
+      return false;
+    }
+  }
+
+  readData(key: string): string | null {
+    try {
+      if (this.sdk?.data?.getItem) {
+        return this.sdk.data.getItem(key);
+      }
+    } catch {
+      // Fall through to localStorage.
+    }
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  writeData(key: string, value: string): boolean {
+    try {
+      if (this.sdk?.data?.setItem) {
+        this.sdk.data.setItem(key, value);
+        return true;
+      }
+    } catch {
+      // Fall through to localStorage.
+    }
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(key, value);
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+}
+
+export const crazyGames = new CrazyGamesIntegration();

@@ -9,10 +9,12 @@ import {
 } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
-import { ACHIEVEMENTS, saveManager } from '../core/SaveManager';
+import { playerDataManager } from '../core/PlayerDataManager';
+import { saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
 import { ensureHeroAnimations, HeroAnimState } from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
+import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
@@ -194,10 +196,10 @@ export class OptionsHubScene extends BaseScene {
     );
   }
 
-  // ---- WORLDS ----
+  // ---- WORLDS & 40-LEVEL SELECTOR ----
   private buildWorldsTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('SELECT WORLD', '4 distinct atmospheric sectors. Reach the beacon flag to unlock the next.');
+    this.addHeading('SELECT WORLD & LEVEL', '4 handcrafted worlds × 10 levels each (40 levels total).');
 
     const save = saveManager.current;
     WORLD_CATALOG.forEach((world, idx) => {
@@ -206,73 +208,101 @@ export class OptionsHubScene extends BaseScene {
       const cx = 356 + col * 568;
       const cy = 296 + row * 196;
 
-      const unlocked = save.unlockedWorlds.includes(world.id);
-      const cleared = save.stats.worldsCompleted.includes(world.id);
-      const best = save.stats.bestTimesSec[world.id];
+      const unlocked =
+        save.unlockedWorlds.includes(world.id) ||
+        playerDataManager.current.unlockedWorlds.includes(world.id);
+      const pct = playerDataManager.getWorldCompletionPercent(world.id, 10);
+      const accentInt = Number.parseInt(world.accent.slice(1), 16);
 
       c.add(
         this.add
-          .rectangle(cx, cy, 536, 168, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.65)
-          .setStrokeStyle(2, Number.parseInt(world.accent.slice(1), 16), unlocked ? 0.95 : 0.35),
+          .rectangle(cx, cy, 536, 174, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.65)
+          .setStrokeStyle(2, accentInt, unlocked ? 0.95 : 0.35),
       );
-      c.add(this.add.rectangle(cx - 260, cy, 10, 152, world.theme.sunHex));
-      c.add(this.add.rectangle(cx - 250, cy, 10, 152, world.theme.skyWarm));
+      c.add(this.add.rectangle(cx - 260, cy, 10, 158, world.theme.sunHex));
+      c.add(this.add.rectangle(cx - 250, cy, 10, 158, world.theme.skyWarm));
 
       c.add(
-        this.add.text(cx - 224, cy - 64, `WORLD 0${world.index}  ·  ${world.difficulty}`, {
+        this.add.text(cx - 224, cy - 72, `WORLD 0${world.index}  ·  ${world.difficulty}  ·  ${pct}% CLEARED`, {
           fontFamily: FONT_FAMILY,
-          fontSize: '11px',
+          fontSize: '10px',
           fontStyle: 'bold',
           color: world.accent,
-          letterSpacing: 2,
+          letterSpacing: 1.5,
         }),
       );
       c.add(
-        this.add.text(cx - 224, cy - 40, world.name, {
+        this.add.text(cx - 224, cy - 52, world.name, {
           fontFamily: FONT_FAMILY,
-          fontSize: '24px',
+          fontSize: '22px',
           fontStyle: 'bold',
           color: PALETTE.textPrimary,
           letterSpacing: 3,
         }),
       );
       c.add(
-        this.add.text(cx - 224, cy - 6, world.subtitle, {
+        this.add.text(cx - 224, cy - 22, world.subtitle, {
           fontFamily: FONT_FAMILY,
-          fontSize: '11px',
+          fontSize: '10px',
           color: PALETTE.textSecondary,
-          wordWrap: { width: 320 },
         }),
       );
 
-      const statusLine = cleared
-        ? `CLEARED  ·  BEST ${best !== undefined ? best.toFixed(2) + 's' : '--'}`
-        : unlocked
-          ? 'UNLOCKED  ·  NOT CLEARED'
-          : 'LOCKED — CLEAR PREVIOUS WORLD';
-      c.add(
-        this.add.text(cx - 224, cy + 44, statusLine, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: cleared ? '#38d9a9' : unlocked ? '#ffe4b8' : '#a88fa8',
-        }),
-      );
+      // 10 handcrafted level pills (L1..L10).
+      for (let lvl = 1; lvl <= world.levels.length; lvl += 1) {
+        const lCol = (lvl - 1) % 5;
+        const lRow = Math.floor((lvl - 1) / 5);
+        const lx = cx - 196 + lCol * 68;
+        const ly = cy + 16 + lRow * 36;
+        const levelDef = world.levels[lvl - 1];
+        const rec = playerDataManager.getLevelRecord(levelDef.id);
+        const fill = rec.completed ? 0x38d9a9 : unlocked ? 0x3d3152 : 0x221a30;
+        const stroke = rec.completed ? 0x9bf6ff : accentInt;
+
+        const btnBg = this.add
+          .rectangle(lx, ly, 58, 28, fill, 0.96)
+          .setStrokeStyle(1.5, stroke, unlocked ? 0.9 : 0.35);
+        if (unlocked) {
+          btnBg.setInteractive({ useHandCursor: true });
+          btnBg.on('pointerup', () => {
+            soundFX.click();
+            save.profile.lastWorldId = world.id;
+            saveManager.save();
+            playerDataManager.current.lastWorldId = world.id;
+            playerDataManager.current.lastLevelIndex = lvl;
+            playerDataManager.save();
+            this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: lvl });
+          });
+        }
+        c.add(btnBg);
+        c.add(
+          this.add
+            .text(lx, ly, `L${lvl}${rec.completed ? '✓' : ''}`, {
+              fontFamily: FONT_FAMILY,
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: rec.completed ? '#160f24' : unlocked ? PALETTE.textPrimary : PALETTE.textMuted,
+            })
+            .setOrigin(0.5),
+        );
+      }
 
       if (unlocked) {
         c.add(
           new IndustrialButton(this, {
-            x: cx + 178,
-            y: cy + 36,
-            width: 140,
-            height: 44,
+            x: cx + 198,
+            y: cy + 34,
+            width: 112,
+            height: 60,
             label: 'PLAY',
-            accentHex: Number.parseInt(world.accent.slice(1), 16),
+            fontSize: '13px',
+            letterSpacing: 2,
+            accentHex: accentInt,
             onClick: () => {
               soundFX.click();
               save.profile.lastWorldId = world.id;
               saveManager.save();
-              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id });
+              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: 1 });
             },
           }),
         );
@@ -504,28 +534,33 @@ export class OptionsHubScene extends BaseScene {
   // ---- PROFILE ----
   private buildProfileTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('PLAYER PROFILE', 'Stored locally in your browser (ready for CrazyGames Cloud Sync in M10).');
+    const sdkLabel = crazyGames.isAvailable ? 'CrazyGames Cloud Sync active.' : 'Guest Mode — localStorage fallback (outside CrazyGames portal).';
+    this.addHeading('PLAYER PROFILE', sdkLabel);
 
     const save = saveManager.current;
+    const p = playerDataManager.current;
+    const clearedLevels = Object.values(p.levelRecords).filter((r) => r.completed).length;
+    const unlockedAch = new Set([...save.achievements, ...p.achievements]).size;
 
     c.add(
-      this.add.rectangle(DISPLAY.WIDTH / 2, 340, 860, 260, PALETTE.deepSteelHex, 0.94)
+      this.add.rectangle(DISPLAY.WIDTH / 2, 344, 880, 290, PALETTE.deepSteelHex, 0.94)
         .setStrokeStyle(2, PALETTE.coralHex, 0.8),
     );
 
     const rows = [
       ['RUNNER NAME', save.profile.displayName],
       ['ACTIVE RUNNER', saveManager.getActiveSkinDisplayName()],
-      ['RUNNERS TRIED', `${save.stats.runnersTried.length} / ${ALL_CHARACTERS.length}`],
-      ['WORLDS CLEARED', `${save.stats.worldsCompleted.length} / 4`],
-      ['ACHIEVEMENTS', `${save.achievements.length} / ${ACHIEVEMENTS.length}`],
-      ['TOTAL PLAYTIME', `${save.stats.totalPlaytimeSec.toFixed(1)} s`],
+      ['STORAGE MODE', crazyGames.isAvailable ? 'CRAZYGAMES SDK v3' : 'LOCAL GUEST FALLBACK'],
+      ['LEVELS CLEARED', `${clearedLevels} / 40`],
+      ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}`],
+      ['MALE / FEMALE TIME', `${p.characterUsage.male.toFixed(1)}s / ${p.characterUsage.female.toFixed(1)}s`],
+      ['ACHIEVEMENTS', `${unlockedAch} / 12`],
     ];
 
     rows.forEach(([k, v], i) => {
-      const y = 236 + i * 36;
+      const y = 228 + i * 35;
       c.add(
-        this.add.text(260, y, k, {
+        this.add.text(250, y, k, {
           fontFamily: FONT_FAMILY,
           fontSize: '12px',
           fontStyle: 'bold',
@@ -534,7 +569,7 @@ export class OptionsHubScene extends BaseScene {
         }),
       );
       c.add(
-        this.add.text(560, y, v, {
+        this.add.text(550, y, v, {
           fontFamily: FONT_FAMILY,
           fontSize: '14px',
           fontStyle: 'bold',
@@ -546,7 +581,7 @@ export class OptionsHubScene extends BaseScene {
     c.add(
       new IndustrialButton(this, {
         x: 490,
-        y: 530,
+        y: 540,
         width: 240,
         height: 46,
         label: 'RENAME RUNNER',
@@ -566,16 +601,17 @@ export class OptionsHubScene extends BaseScene {
     c.add(
       new IndustrialButton(this, {
         x: 780,
-        y: 530,
+        y: 540,
         width: 240,
         height: 46,
         label: 'RESET PROGRESS',
         accentHex: PALETTE.magentaHex,
         onClick: () => {
           soundFX.click();
-          const confirmed = window.confirm('Reset stats, achievements, and world unlocks? (Settings are kept.)');
+          const confirmed = window.confirm('Reset all 40-level records, stats, achievements, and unlocks? (Settings are kept.)');
           if (confirmed) {
             saveManager.resetAllProgress();
+            playerDataManager.resetAll();
             this.renderActiveTab();
           }
         },
@@ -586,46 +622,67 @@ export class OptionsHubScene extends BaseScene {
   // ---- ACHIEVEMENTS ----
   private buildAchievementsTab(): void {
     const c = this.contentContainer!;
-    const unlockedSet = new Set(saveManager.current.achievements);
-    this.addHeading('ACHIEVEMENTS', `Unlocked ${unlockedSet.size} of ${ACHIEVEMENTS.length} — earned strictly from real gameplay.`);
+    const mergedUnlocked = new Set<string>([
+      ...saveManager.current.achievements,
+      ...playerDataManager.current.achievements,
+    ]);
 
-    ACHIEVEMENTS.forEach((ach, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const x = 356 + col * 568;
-      const y = 248 + row * 94;
-      const unlocked = unlockedSet.has(ach.id);
+    const displayList: ReadonlyArray<{ id: string; title: string; description: string; color: string }> = [
+      { id: 'first-death', title: 'FIRST DEATH', description: 'Meet your first hazard.', color: '#ff4d6d' },
+      { id: 'first-completion', title: 'FIRST COMPLETION', description: 'Clear any campaign level.', color: '#ffbe0b' },
+      { id: 'no-death-run', title: 'NO DEATH RUN', description: 'Clear a level with 0 deaths.', color: '#38d9a9' },
+      { id: 'speed-demon', title: 'SPEED DEMON', description: 'Beat a level par time.', color: '#2ec4b6' },
+      { id: 'perfect-timing', title: 'PERFECT TIMING', description: 'Beat 85% of a level par time.', color: '#ffd166' },
+      { id: 'echo-master', title: 'ECHO MASTER', description: 'Deploy 5 Echo replays.', color: '#9bf6ff' },
+      { id: 'world-champion', title: 'WORLD CHAMPION', description: 'Clear all 10 levels in a world.', color: '#ff6b4a' },
+      { id: 'impossible-survivor', title: 'IMPOSSIBLE SURVIVOR', description: 'Clear World 4 Level 10.', color: '#ff2e97' },
+      { id: 'first-jump', title: 'AIRBORNE', description: 'Perform your first jump.', color: '#3a86ff' },
+      { id: 'wall-runner', title: 'WALL RUNNER', description: 'Chain 10 wall jumps.', color: '#ff6b4a' },
+      { id: 'roster-scout', title: 'COLLECTOR', description: 'Try 3 different runners.', color: '#9bf6ff' },
+      { id: 'veteran', title: 'LOOP VETERAN', description: 'Accumulate 2 min playtime.', color: '#38d9a9' },
+    ];
+
+    const unlockedCount = displayList.filter((a) => mergedUnlocked.has(a.id)).length;
+    this.addHeading('ACHIEVEMENTS', `Unlocked ${unlockedCount} of ${displayList.length} — earned strictly from real gameplay.`);
+
+    displayList.forEach((ach, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const x = 264 + col * 376;
+      const y = 248 + row * 92;
+      const unlocked = mergedUnlocked.has(ach.id);
+      const hex = Number.parseInt(ach.color.slice(1), 16);
 
       c.add(
-        this.add.rectangle(x, y, 536, 76, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.55)
-          .setStrokeStyle(2, unlocked ? Number.parseInt(ach.color.slice(1), 16) : PALETTE.edgeHex, unlocked ? 1 : 0.45),
+        this.add.rectangle(x, y, 354, 74, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.55)
+          .setStrokeStyle(2, unlocked ? hex : PALETTE.edgeHex, unlocked ? 1 : 0.45),
       );
       c.add(
-        this.add.rectangle(x - 244, y, 14, 58, unlocked ? Number.parseInt(ach.color.slice(1), 16) : 0x3f355c),
+        this.add.rectangle(x - 160, y, 10, 56, unlocked ? hex : 0x3f355c),
       );
       c.add(
-        this.add.text(x - 216, y - 20, `${unlocked ? '★ ' : '○ '}${ach.title}`, {
+        this.add.text(x - 140, y - 16, `${unlocked ? '★ ' : '○ '}${ach.title}`, {
           fontFamily: FONT_FAMILY,
-          fontSize: '15px',
+          fontSize: '12px',
           fontStyle: 'bold',
           color: unlocked ? ach.color : PALETTE.textMuted,
-          letterSpacing: 2,
+          letterSpacing: 1.2,
         }),
       );
       c.add(
-        this.add.text(x - 216, y + 8, ach.description, {
+        this.add.text(x - 140, y + 8, ach.description, {
           fontFamily: FONT_FAMILY,
-          fontSize: '11px',
+          fontSize: '10px',
           color: unlocked ? PALETTE.textPrimary : PALETTE.textMuted,
         }),
       );
       c.add(
-        this.add.text(x + 244, y, unlocked ? 'UNLOCKED' : 'LOCKED', {
+        this.add.text(x + 164, y - 16, unlocked ? 'ON' : 'LOCK', {
           fontFamily: FONT_FAMILY,
-          fontSize: '10px',
+          fontSize: '9px',
           fontStyle: 'bold',
           color: unlocked ? '#38d9a9' : PALETTE.textMuted,
-        }).setOrigin(1, 0.5),
+        }).setOrigin(1, 0),
       );
     });
   }
@@ -636,13 +693,14 @@ export class OptionsHubScene extends BaseScene {
     this.addHeading('STATISTICS', 'Live counters tracked directly from your runs.');
 
     const s = saveManager.current.stats;
+    const p = playerDataManager.current;
     const cards = [
-      ['TOTAL JUMPS', String(s.totalJumps), '#3a86ff'],
-      ['WALL JUMPS', String(s.totalWallJumps), '#ff6b4a'],
-      ['CHAMBER RESETS', String(s.totalResets), '#ffbe0b'],
-      ['COMPLETIONS', String(s.totalCompletions), '#38d9a9'],
-      ['RUNNERS TRIED', `${s.runnersTried.length}/${ALL_CHARACTERS.length}`, '#9bf6ff'],
-      ['PLAYTIME', `${s.totalPlaytimeSec.toFixed(1)}s`, '#ff4d6d'],
+      ['TOTAL DEATHS', String(p.totalDeaths), '#ff4d6d'],
+      ['TOTAL ATTEMPTS', String(p.totalAttempts), '#ff6b4a'],
+      ['ECHOES DEPLOYED', String(p.totalEchoesUsed), '#9bf6ff'],
+      ['JUMPS / WALLS', `${s.totalJumps}/${s.totalWallJumps}`, '#3a86ff'],
+      ['PLAYTIME', `${Math.max(s.totalPlaytimeSec, p.totalPlaytimeSec).toFixed(1)}s`, '#ffbe0b'],
+      ['COMPLETIONS', String(Object.values(p.levelRecords).filter((r) => r.completed).length) + '/40', '#38d9a9'],
     ];
 
     cards.forEach(([label, val, col], idx) => {
@@ -864,8 +922,9 @@ export class OptionsHubScene extends BaseScene {
         '',
         'A / D or ← / →  Move',
         'Space / W / ↑   Jump',
-        'Hold Wall       Slide',
-        'Jump on Wall    Kick',
+        'Shift / X / J   Dash / Phase',
+        'C / Tab         Switch Runner',
+        'E               Record / Echo',
         'H               Hurt Anim',
         'R               Reset',
         'F3              Debug',

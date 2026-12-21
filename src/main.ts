@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { createPhaserConfig } from './core/GameConfig';
+import { crazyGames } from './platform/CrazyGamesIntegration';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -32,6 +33,9 @@ function bootstrap(): Phaser.Game {
 }
 
 const game = bootstrap();
+
+// Initialize official CrazyGames SDK asynchronously (gracefully falls back outside portal).
+void crazyGames.init();
 
 // Ensure clean Vite HMR reloads without duplicate canvases.
 if (import.meta.hot) {

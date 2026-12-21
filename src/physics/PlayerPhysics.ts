@@ -82,6 +82,15 @@ export class PlayerPhysics {
     };
   }
 
+  /** Shifts player position (and prev position for smooth interpolation), e.g., when riding a moving platform. */
+  translate(dx: number, dy: number): void {
+    const s = this.state;
+    s.x += dx;
+    s.y += dy;
+    s.prevX += dx;
+    s.prevY += dy;
+  }
+
   /** Resets position, velocity, contacts, and timers cleanly. */
   reset(spawnX: number, spawnY: number): void {
     const s = this.state;
@@ -149,8 +158,14 @@ export class PlayerPhysics {
 
   /**
    * Advances simulation by a single fixed timestep `dtSec`.
+   * Optional `gravityScale` supports World 3/4 variable gravity zones.
    */
-  step(input: PlayerPhysicsInput, solids: readonly SolidRect[], dtSec: number): void {
+  step(
+    input: PlayerPhysicsInput,
+    solids: readonly SolidRect[],
+    dtSec: number,
+    gravityScale = 1,
+  ): void {
     const s = this.state;
     const cfg = this.config;
 
@@ -236,7 +251,7 @@ export class PlayerPhysics {
     } else if (s.vy > 0) {
       gravMultiplier = cfg.fallGravityMultiplier;
     }
-    s.vy += cfg.gravity * gravMultiplier * dtSec;
+    s.vy += cfg.gravity * gravMultiplier * gravityScale * dtSec;
 
     const pressingIntoWall =
       (s.touchingWallLeft && input.moveX < 0) ||

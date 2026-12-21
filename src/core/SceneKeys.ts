@@ -27,6 +27,7 @@ export interface OptionsHubInitData {
 export interface GameSceneInitData {
   worldId?: string;
   levelId?: string;
+  levelIndex?: number;
 }
 
 export interface PauseSceneInitData {

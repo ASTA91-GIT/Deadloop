@@ -38,6 +38,8 @@ export class InputManager {
   private virtualJumpQueued = false;
   private virtualActionHeld = false;
   private virtualActionQueued = false;
+  private virtualEchoQueued = false;
+  private virtualSwitchQueued = false;
 
   // Reusable snapshot object to avoid per-frame allocations inside update loops.
   private readonly snapshot: InputSnapshot = {
@@ -113,6 +115,14 @@ export class InputManager {
     this.virtualActionHeld = held;
   }
 
+  triggerVirtualEcho(): void {
+    this.virtualEchoQueued = true;
+  }
+
+  triggerVirtualSwitch(): void {
+    this.virtualSwitchQueued = true;
+  }
+
   /** Polls and returns a reused input snapshot for the current frame/tick. */
   poll(): Readonly<InputSnapshot> {
     const s = this.snapshot;
@@ -123,12 +133,14 @@ export class InputManager {
       s.jumpPressed = this.virtualJumpQueued;
       s.dashOrPhaseHeld = this.virtualActionHeld;
       s.dashOrPhasePressed = this.virtualActionQueued;
-      s.switchCharacterPressed = false;
-      s.echoTogglePressed = false;
+      s.switchCharacterPressed = this.virtualSwitchQueued;
+      s.echoTogglePressed = this.virtualEchoQueued;
       s.restartPressed = false;
       s.pausePressed = false;
       this.virtualJumpQueued = false;
       this.virtualActionQueued = false;
+      this.virtualEchoQueued = false;
+      this.virtualSwitchQueued = false;
       return s;
     }
 
@@ -143,13 +155,15 @@ export class InputManager {
     s.jumpPressed = this.anyJustDown(this.keys.jump) || this.virtualJumpQueued;
     s.dashOrPhaseHeld = this.anyDown(this.keys.action) || this.virtualActionHeld;
     s.dashOrPhasePressed = this.anyJustDown(this.keys.action) || this.virtualActionQueued;
-    s.switchCharacterPressed = this.anyJustDown(this.keys.switchChar);
-    s.echoTogglePressed = this.anyJustDown(this.keys.echo);
+    s.switchCharacterPressed = this.anyJustDown(this.keys.switchChar) || this.virtualSwitchQueued;
+    s.echoTogglePressed = this.anyJustDown(this.keys.echo) || this.virtualEchoQueued;
     s.restartPressed = this.anyJustDown(this.keys.restart);
     s.pausePressed = this.anyJustDown(this.keys.pause);
 
     this.virtualJumpQueued = false;
     this.virtualActionQueued = false;
+    this.virtualEchoQueued = false;
+    this.virtualSwitchQueued = false;
     return s;
   }
 
@@ -160,6 +174,8 @@ export class InputManager {
     this.virtualJumpQueued = false;
     this.virtualActionHeld = false;
     this.virtualActionQueued = false;
+    this.virtualEchoQueued = false;
+    this.virtualSwitchQueued = false;
     if (!this.keys) return;
     const groups = Object.values(this.keys) as Phaser.Input.Keyboard.Key[][];
     for (const group of groups) {
