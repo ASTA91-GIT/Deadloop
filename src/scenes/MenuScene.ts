@@ -59,6 +59,7 @@ export class MenuScene extends BaseScene {
     const activeSkin = saveManager.getActiveSkin();
     const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
     if (activeRoster && this.textures.exists(activeRoster.textureKey)) {
+      this.heroSprite?.stop();
       this.heroSpriteKey = activeRoster.textureKey;
       this.heroSprite?.setTexture(activeRoster.textureKey);
       this.heroSprite?.setDisplaySize(124 * (activeRoster.width / activeRoster.height), 124);

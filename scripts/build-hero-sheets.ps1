@@ -1,4 +1,4 @@
-﻿Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Drawing
 
 $outDir = "d:\WORK & CODING\WORKSTATION\HACKATHON WORKSPACE\DEADLOOP\public\assets\characters"
 

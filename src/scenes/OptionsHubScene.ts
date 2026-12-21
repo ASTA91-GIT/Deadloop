@@ -81,11 +81,13 @@ export class OptionsHubScene extends BaseScene {
 
     // Header + back button.
     const backBtn = new IndustrialButton(this, {
-      x: 112,
+      x: 102,
       y: 52,
-      width: 144,
+      width: 118,
       height: 38,
       label: '← MENU',
+      fontSize: '12px',
+      letterSpacing: 2,
       accentHex: PALETTE.coralHex,
       onClick: () => {
         soundFX.click();
@@ -94,18 +96,23 @@ export class OptionsHubScene extends BaseScene {
     });
     this.add.existing(backBtn);
 
-    // Tab bar.
-    const tabStartX = 248;
-    const tabSpacing = 142;
+    // Tab bar — every label displayed cleanly without truncation.
+    const tabWidths = [110, 144, 114, 166, 142, 122, 114];
+    const gap = 8;
+    let cursorX = 178;
     TABS.forEach((tab, idx) => {
-      const x = tabStartX + idx * tabSpacing;
+      const tw = tabWidths[idx] ?? 120;
+      const cx = cursorX + tw * 0.5;
+      cursorX += tw + gap;
       const isSelected = tab.id === this.activeTab;
       const btn = new IndustrialButton(this, {
-        x,
+        x: cx,
         y: 52,
-        width: 132,
+        width: tw,
         height: 38,
-        label: tab.label.length > 10 ? tab.label.slice(0, 10) : tab.label,
+        label: tab.label,
+        fontSize: '12px',
+        letterSpacing: 1.5,
         accentHex: isSelected ? tab.accent : PALETTE.edgeHex,
         onClick: () => {
           soundFX.click();
@@ -152,7 +159,12 @@ export class OptionsHubScene extends BaseScene {
   private renderActiveTab(): void {
     this.contentContainer?.removeAll(true);
     this.previewGraphics?.clear();
-    this.previewSprite?.setVisible(false);
+    if (this.previewSprite) {
+      this.previewSprite.stop();
+      this.previewSprite.setVisible(false);
+      this.previewSprite.clearTint();
+      this.previewSprite.setRotation(0);
+    }
     this.previewSpriteKey = null;
     this.statusBannerText = undefined;
 
@@ -453,7 +465,7 @@ export class OptionsHubScene extends BaseScene {
     // CENTER COLUMN: Live Animated Skin Preview Stage.
     const stageX = 612;
     const stageBg = this.add
-      .rectangle(stageX, 342, 240, 260, PALETTE.deepSteelHex, 0.92)
+      .rectangle(stageX, 360, 240, 296, PALETTE.deepSteelHex, 0.92)
       .setStrokeStyle(2, activeRoster ? activeRoster.accentHex : PALETTE.concreteTopHex, 0.85);
     c.add(stageBg);
     c.add(this.add.rectangle(stageX, 424, 190, 8, PALETTE.concreteTopHex, 0.9));
@@ -467,7 +479,7 @@ export class OptionsHubScene extends BaseScene {
       }).setOrigin(0.5),
     );
     c.add(
-      this.add.text(stageX, 450, saveManager.getActiveSkinDisplayName(), {
+      this.add.text(stageX, 454, saveManager.getActiveSkinDisplayName(), {
         fontFamily: FONT_FAMILY,
         fontSize: '12px',
         fontStyle: 'bold',
@@ -477,7 +489,7 @@ export class OptionsHubScene extends BaseScene {
     c.add(
       this.add.text(
         stageX,
-        488,
+        482,
         activeRoster
           ? `ROSTER ${activeRoster.group.toUpperCase()} · ${activeRoster.tag}`
           : getBuiltinHeroTextureKey(activeSkin.id)
@@ -495,6 +507,7 @@ export class OptionsHubScene extends BaseScene {
 
     const builtinPreviewKey = !activeRoster ? getBuiltinHeroTextureKey(activeSkin.id) : null;
     if (activeRoster && this.textures.exists(activeRoster.textureKey) && this.previewSprite) {
+      this.previewSprite.stop();
       this.previewSpriteKey = activeRoster.textureKey;
       this.previewSprite.setTexture(activeRoster.textureKey);
       this.previewSprite.setPosition(stageX, 420);
@@ -535,6 +548,7 @@ export class OptionsHubScene extends BaseScene {
     } else if (activeSkin.type === 'spritesheet') {
       ensureSpriteSheetTexture(this, activeSkin, (key) => {
         if (this.activeTab !== 'characters' || !this.previewSprite) return;
+        this.previewSprite.stop();
         this.previewSpriteKey = key;
         this.previewSprite.setTexture(key, 0);
         this.previewSprite.setPosition(stageX, 420);
