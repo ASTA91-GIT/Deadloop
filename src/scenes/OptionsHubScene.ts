@@ -24,6 +24,7 @@ import {
   MEMORY_SHARDS,
   WORLD_NARRATIVES,
 } from '../narrative/StoryLore';
+import { getUserActivationSnapshot } from '../platform/FirebaseAuthService';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 
@@ -984,6 +985,8 @@ export class OptionsHubScene extends BaseScene {
 
   // ---- PROFILE ----
   private buildProfileTab(): void {
+    // Ensure Firebase Auth & resolver iframe are pre-initialized BEFORE user clicks Sign In.
+    cloudSync.warmupAuth();
     const c = this.contentContainer!;
     const prof = cloudSync.currentProfile;
     const status = cloudSync.syncStatus;
@@ -1152,6 +1155,7 @@ export class OptionsHubScene extends BaseScene {
               worldY: Math.round(pointer.worldY),
               topHit: this.diagLastTopHit,
               hitCount: hits.length,
+              userActivation: getUserActivationSnapshot(),
             });
             updateDiag('down');
           },
@@ -1161,12 +1165,16 @@ export class OptionsHubScene extends BaseScene {
               count: this.diagUpCount,
               worldX: Math.round(pointer.worldX),
               worldY: Math.round(pointer.worldY),
+              userActivation: getUserActivationSnapshot(),
             });
             updateDiag('up');
           },
           onClick: () => {
             this.diagActCount += 1;
-            console.info('[DEADLOOP AUTH] Button clicked', { count: this.diagActCount });
+            console.info('[DEADLOOP AUTH] Button clicked', {
+              count: this.diagActCount,
+              userActivation: getUserActivationSnapshot(),
+            });
             // Invoke signInWithGoogle FIRST & synchronously inside the genuine user gesture!
             const authPromise = cloudSync.signInWithGoogle();
             soundFX.click();

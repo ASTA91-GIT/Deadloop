@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://deadloop-c4f5c.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/init.json",
+      "destination": "https://deadloop-c4f5c.firebaseapp.com/__/firebase/init.json"
+    }
+  ]
+}

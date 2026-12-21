@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ALL_CHARACTERS } from '../characters/RosterCatalog';
+import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_TITLE } from '../core/GameConfig';
 import { SceneKeys } from '../core/SceneKeys';
 import { BaseScene } from './BaseScene';
@@ -58,7 +59,12 @@ export class PreloadScene extends BaseScene {
     this.time.delayedCall(620, () => {
       this.cameras.main.fadeOut(240, 5, 8, 13);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        this.scene.start(SceneKeys.MENU);
+        const returnTab = cloudSync.consumeRedirectReturnTab();
+        if (returnTab === 'profile') {
+          this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'profile' });
+        } else {
+          this.scene.start(SceneKeys.MENU);
+        }
       });
     });
   }

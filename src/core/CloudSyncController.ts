@@ -1,6 +1,6 @@
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { cloudSaveService } from '../platform/CloudSaveService';
-import { firebaseAuth } from '../platform/FirebaseAuthService';
+import { consumeAuthReturnTab, firebaseAuth, RedirectOutcome } from '../platform/FirebaseAuthService';
 import { isFirebaseConfigured } from '../platform/FirebaseConfig';
 import { playerDataManager } from './PlayerDataManager';
 import { GUEST_PROFILE, PlayerProfile } from './PlayerProfile';
@@ -11,12 +11,14 @@ export type SyncStatus =
   | 'guest'
   | 'config-missing'
   | 'crazygames'
+  | 'redirecting'
   | 'syncing'
   | 'synced'
   | 'offline'
   | 'error';
 
 const DEBOUNCE_MS = 3500;
+const CRAZYGAMES_INIT_TIMEOUT_MS = 1200;
 
 /**
  * Coordinates identity & automatic cloud synchronization across:
@@ -57,6 +59,17 @@ export class CloudSyncController {
     return firebaseAuth.lastStage;
   }
 
+  /** Eagerly initializes Firebase Auth & resolver iframe so clicks retain transient user activation. */
+  warmupAuth(): void {
+    if (crazyGames.isPortalEnvironment || !isFirebaseConfigured()) return;
+    firebaseAuth.warmup();
+  }
+
+  /** Consumes any pending redirect-return target tab set before `signInWithRedirect()`. */
+  consumeRedirectReturnTab(): 'profile' | null {
+    return consumeAuthReturnTab();
+  }
+
   get canUseGoogleAuth(): boolean {
     return !crazyGames.isPortalEnvironment && isFirebaseConfigured();
   }
@@ -82,8 +95,12 @@ export class CloudSyncController {
     saveManager.setChangeListener((immediate) => this.handleLocalChange(immediate));
     playerDataManager.setChangeListener((immediate) => this.handleLocalChange(immediate));
 
-    // Wait for CrazyGames check first so we NEVER invoke Google OAuth inside the live portal!
-    await crazyGames.init();
+    // Wait for CrazyGames check with a short timeout so a slow/stalled SDK script on standalone Vercel
+    // can NEVER delay Firebase initialization or `getRedirectResult()` recovery!
+    await Promise.race([
+      crazyGames.init(),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CRAZYGAMES_INIT_TIMEOUT_MS)),
+    ]);
     if (crazyGames.isPortalEnvironment) {
       this.profile = await crazyGames.getUserProfile();
       this.status = 'crazygames';
@@ -119,10 +136,28 @@ export class CloudSyncController {
       });
     }
 
-    // Subscribe to Firebase Auth session changes.
-    firebaseAuth.listen((nextProfile) => {
-      void this.onAuthChanged(nextProfile);
-    });
+    // Subscribe to Firebase Auth session changes & redirect recovery outcomes.
+    firebaseAuth.listen(
+      (nextProfile) => {
+        void this.onAuthChanged(nextProfile);
+      },
+      (outcome) => {
+        this.handleRedirectOutcome(outcome);
+      },
+    );
+  }
+
+  private handleRedirectOutcome(outcome: RedirectOutcome): void {
+    if (outcome.status === 'success' && outcome.profile) {
+      this.lastError = null;
+      void this.onAuthChanged(outcome.profile);
+      return;
+    }
+    if (outcome.status === 'cancelled' || outcome.status === 'error') {
+      this.status = outcome.status === 'error' ? 'error' : 'guest';
+      this.lastError = outcome.error ?? 'Google redirect sign-in did not complete.';
+      this.emit();
+    }
   }
 
   private async onAuthChanged(nextProfile: PlayerProfile): Promise<void> {
@@ -296,6 +331,12 @@ export class CloudSyncController {
     this.lastError = null;
     this.emit();
     const res = await authPromise;
+    if (res.redirecting) {
+      this.status = 'redirecting';
+      this.lastError = null;
+      this.emit();
+      return { ok: true };
+    }
     if (!res.ok) {
       this.status = isFirebaseConfigured() ? 'error' : 'config-missing';
       this.lastError = res.error ?? 'Sign-in failed.';
@@ -326,6 +367,8 @@ export class CloudSyncController {
     switch (this.status) {
       case 'synced':
         return 'CLOUD SYNCED';
+      case 'redirecting':
+        return 'REDIRECTING…';
       case 'syncing':
         return 'SYNCING…';
       case 'offline':
