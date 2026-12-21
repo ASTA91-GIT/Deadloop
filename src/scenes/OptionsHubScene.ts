@@ -72,20 +72,31 @@ export class OptionsHubScene extends BaseScene {
     soundFX.silenceLoops();
     drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 380, sunRadius: 140 });
 
+    // Bottom ground band matching the title screen dark plum footer strip.
     const floor = this.add.graphics();
-    floor.fillStyle(PALETTE.deepSteelHex, 0.94);
-    floor.fillRect(-BACKDROP_PAD_X, 646, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 120 + BACKDROP_PAD_Y);
-    floor.fillStyle(PALETTE.concreteTopHex, 1);
-    floor.fillRect(-BACKDROP_PAD_X, 646, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 4);
+    floor.fillStyle(0x1f1425, 0.97);
+    floor.fillRect(-BACKDROP_PAD_X, 650, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 120 + BACKDROP_PAD_Y);
+    floor.fillStyle(0x5c4c68, 0.85);
+    floor.fillRect(-BACKDROP_PAD_X, 650, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 2);
 
+    // Evenly aligned top navigation rail spanning exact panel width (x = 46..1234 -> 1188 px).
+    const panelLeft = DISPLAY.WIDTH / 2 - 594;
+    const menuW = 104;
+    const tabWidths = [96, 128, 102, 100, 148, 122, 106, 98];
+    const gap = 8;
+    const totalUsed = menuW + tabWidths.reduce((a, b) => a + b, 0) + gap * tabWidths.length;
+    const extraScale = 1188 / totalUsed;
+    let cursorX = panelLeft;
+
+    const scaledMenuW = Math.round(menuW * extraScale);
     const backBtn = new IndustrialButton(this, {
-      x: 102,
+      x: cursorX + scaledMenuW * 0.5,
       y: 52,
-      width: 118,
-      height: 38,
+      width: scaledMenuW,
+      height: 36,
       label: '← MENU',
       fontSize: '12px',
-      letterSpacing: 2,
+      letterSpacing: 1.8,
       accentHex: PALETTE.coralHex,
       onClick: () => {
         soundFX.click();
@@ -93,37 +104,53 @@ export class OptionsHubScene extends BaseScene {
       },
     });
     this.add.existing(backBtn);
+    cursorX += scaledMenuW + Math.round(gap * extraScale);
 
-    const tabWidths = [96, 126, 102, 100, 144, 122, 106, 98];
-    const gap = 6;
-    let cursorX = 178;
     TABS.forEach((tab, idx) => {
-      const tw = tabWidths[idx] ?? 120;
-      const cx = cursorX + tw * 0.5;
-      cursorX += tw + gap;
+      const tw = Math.round((tabWidths[idx] ?? 110) * extraScale);
+      const isLast = idx === TABS.length - 1;
+      const finalW = isLast ? panelLeft + 1188 - cursorX : tw;
+      const cx = cursorX + finalW * 0.5;
+      cursorX += finalW + Math.round(gap * extraScale);
       const isSelected = tab.id === this.activeTab;
       const btn = new IndustrialButton(this, {
         x: cx,
         y: 52,
-        width: tw,
-        height: 38,
-        label: tab.label,
-        fontSize: '12px',
+        width: finalW,
+        height: 36,
+        label: isSelected ? `› ${tab.label}` : tab.label,
+        fontSize: '11px',
         letterSpacing: 1.5,
-        accentHex: isSelected ? tab.accent : PALETTE.edgeHex,
+        accentHex: isSelected ? 0xffd166 : tab.accent,
+        selected: isSelected,
         onClick: () => {
           soundFX.click();
           this.scene.restart({ tab: tab.id });
         },
       });
-      if (isSelected) btn.setScale(1.03);
       this.add.existing(btn);
     });
 
+    // Main command panel frame matching the title screen dark plum + amber/coral corner brackets.
     this.add
-      .rectangle(DISPLAY.WIDTH / 2, 368, 1188, 520, PALETTE.concreteShadowHex, 0.84)
-      .setStrokeStyle(2, PALETTE.concreteTopHex, 0.55)
+      .rectangle(DISPLAY.WIDTH / 2, 368, 1188, 520, 0x1a1020, 0.92)
+      .setStrokeStyle(1.5, 0x6f5e78, 0.85)
       .setDepth(1);
+    const chrome = this.add.graphics().setDepth(2);
+    const px0 = panelLeft;
+    const py0 = 108;
+    const px1 = panelLeft + 1188;
+    const py1 = 628;
+    chrome.fillStyle(0xffd166, 0.95);
+    chrome.fillRect(px0 - 1, py0 - 1, 28, 3);
+    chrome.fillRect(px0 - 1, py0 - 1, 3, 28);
+    chrome.fillRect(px1 - 27, py1 - 2, 28, 3);
+    chrome.fillRect(px1 - 2, py1 - 27, 3, 28);
+    chrome.fillStyle(PALETTE.coralHex, 0.9);
+    chrome.fillRect(px1 - 27, py0 - 1, 28, 3);
+    chrome.fillRect(px1 - 2, py0 - 1, 3, 28);
+    chrome.fillRect(px0 - 1, py1 - 2, 28, 3);
+    chrome.fillRect(px0 - 1, py1 - 27, 3, 28);
 
     this.contentContainer = this.add.container(0, 0).setDepth(5);
     this.previewGraphics = this.add.graphics().setDepth(8);
@@ -219,16 +246,16 @@ export class OptionsHubScene extends BaseScene {
     const c = this.contentContainer!;
     this.addHeading('SELECT WORLD & LEVEL', '4 handcrafted worlds × 100 levels each (400 levels total).');
 
-    // Pagination strip: 10 crisp rectangle+text pills (1-10 .. 91-100).
-    const pageStartX = 656;
+    // Pagination strip: sharp tactical flat pills (1-10 .. 91-100).
+    const pageStartX = 696;
     for (let p = 0; p < 10; p += 1) {
       const selected = this.levelPage === p;
       const from = p * 10 + 1;
       const to = from + 9;
-      const px = pageStartX + p * 54;
+      const px = pageStartX + p * 53;
       const bg = this.add
-        .rectangle(px, 152, 49, 24, selected ? 0xffd166 : 0x2d233d, 1)
-        .setStrokeStyle(1.5, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 1 : 0.7)
+        .rectangle(px, 152, 48, 24, selected ? 0x3b2b45 : 0x24172b, 0.96)
+        .setStrokeStyle(selected ? 1.5 : 1, selected ? 0xffd166 : 0x5c4c68, selected ? 1 : 0.75)
         .setInteractive({ useHandCursor: true });
       bg.on('pointerup', () => {
         soundFX.click();
@@ -236,13 +263,16 @@ export class OptionsHubScene extends BaseScene {
         this.renderActiveTab();
       });
       c.add(bg);
+      if (selected) {
+        c.add(this.add.rectangle(px, 163, 48, 2, 0xffd166, 1));
+      }
       c.add(
         this.add
           .text(px, 152, `${from}-${to}`, {
             fontFamily: FONT_FAMILY,
             fontSize: '10px',
             fontStyle: 'bold',
-            color: selected ? '#181126' : PALETTE.textPrimary,
+            color: selected ? '#ffd166' : '#d5c6d8',
           })
           .setOrigin(0.5),
       );
@@ -263,11 +293,11 @@ export class OptionsHubScene extends BaseScene {
 
       c.add(
         this.add
-          .rectangle(cx, cy, 536, 174, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.65)
-          .setStrokeStyle(2, accentInt, unlocked ? 0.95 : 0.35),
+          .rectangle(cx, cy, 536, 174, unlocked ? 0x24172b : 0x1b1221, unlocked ? 0.96 : 0.78)
+          .setStrokeStyle(unlocked ? 1.5 : 1, unlocked ? accentInt : 0x4b3f57, unlocked ? 0.9 : 0.55),
       );
-      c.add(this.add.rectangle(cx - 260, cy, 10, 158, world.theme.sunHex));
-      c.add(this.add.rectangle(cx - 250, cy, 10, 158, world.theme.skyWarm));
+      c.add(this.add.rectangle(cx - 265, cy, 5, 174, unlocked ? accentInt : 0x5c4c68));
+      c.add(this.add.rectangle(cx + 266, cy, 2, 136, unlocked ? 0xffd166 : 0x4b3f57, 0.5));
 
       c.add(
         this.add.text(cx - 224, cy - 72, `WORLD 0${world.index}  ·  ${world.difficulty}  ·  ${pct}% (${world.levels.length} LVL)`, {
@@ -306,12 +336,12 @@ export class OptionsHubScene extends BaseScene {
         const levelDef = world.levels[lvl - 1];
         const rec = playerDataManager.getLevelRecord(levelDef.id);
         const lvlUnlocked = playerDataManager.isLevelUnlocked(world.id, lvl);
-        const fill = rec.completed ? 0x38d9a9 : lvlUnlocked ? 0x3d3152 : 0x1d1629;
-        const stroke = rec.completed ? 0x9bf6ff : lvlUnlocked ? accentInt : 0x3f355c;
+        const fill = rec.completed ? 0x2b5a4d : lvlUnlocked ? 0x3b2b45 : 0x18101e;
+        const stroke = rec.completed ? 0x38d9a9 : lvlUnlocked ? 0xffd166 : 0x40334b;
 
         const btnBg = this.add
-          .rectangle(lx, ly, 58, 28, fill, lvlUnlocked ? 0.96 : 0.72)
-          .setStrokeStyle(1.5, stroke, lvlUnlocked ? 0.9 : 0.45);
+          .rectangle(lx, ly, 58, 28, fill, lvlUnlocked ? 0.96 : 0.78)
+          .setStrokeStyle(lvlUnlocked ? 1.5 : 1, stroke, lvlUnlocked ? 0.95 : 0.5);
         if (lvlUnlocked) {
           btnBg.setInteractive({ useHandCursor: true });
           btnBg.on('pointerup', () => {
@@ -325,13 +355,16 @@ export class OptionsHubScene extends BaseScene {
           });
         }
         c.add(btnBg);
+        if (lvlUnlocked) {
+          c.add(this.add.rectangle(lx - 27, ly, 3, 28, rec.completed ? 0x38d9a9 : 0xffd166));
+        }
         c.add(
           this.add
-            .text(lx, ly, rec.completed ? `L${lvl}✓` : lvlUnlocked ? `L${lvl}` : `🔒${lvl}`, {
+            .text(lx + (lvlUnlocked ? 2 : 0), ly, rec.completed ? `L${lvl}✓` : lvlUnlocked ? `L${lvl}` : `🔒${lvl}`, {
               fontFamily: FONT_FAMILY,
               fontSize: lvl >= 100 ? '9px' : '10px',
               fontStyle: 'bold',
-              color: rec.completed ? '#160f24' : lvlUnlocked ? PALETTE.textPrimary : PALETTE.textMuted,
+              color: rec.completed ? '#e6fff7' : lvlUnlocked ? '#ffd166' : '#85748c',
             })
             .setOrigin(0.5),
         );
@@ -343,11 +376,12 @@ export class OptionsHubScene extends BaseScene {
             x: cx + 198,
             y: cy + 34,
             width: 112,
-            height: 60,
-            label: `PLAY L${highestUnlocked}`,
+            height: 52,
+            label: `› PLAY L${highestUnlocked}`,
             fontSize: '12px',
-            letterSpacing: 1.5,
-            accentHex: accentInt,
+            letterSpacing: 1.4,
+            accentHex: 0xffd166,
+            selected: true,
             onClick: () => {
               soundFX.click();
               save.profile.lastWorldId = world.id;
