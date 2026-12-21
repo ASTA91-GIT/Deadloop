@@ -2,7 +2,9 @@ export interface PlayerProfile {
   readonly id: string;
   readonly username: string;
   readonly isAuthenticated: boolean;
-  readonly source: 'guest' | 'crazygames';
+  readonly source: 'guest' | 'crazygames' | 'firebase';
+  readonly email?: string;
+  readonly photoUrl?: string;
 }
 
 export const GUEST_PROFILE: PlayerProfile = {

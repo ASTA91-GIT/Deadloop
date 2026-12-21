@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
+import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { resetTransientGameState } from '../core/GameState';
 import { playerDataManager } from '../core/PlayerDataManager';
@@ -39,6 +40,8 @@ export class MenuScene extends BaseScene {
   private heroGraphics?: Phaser.GameObjects.Graphics;
   private heroSprite?: Phaser.GameObjects.Sprite;
   private hoverHighlight?: Phaser.GameObjects.Graphics;
+  private accountPillText?: Phaser.GameObjects.Text;
+  private accountDot?: Phaser.GameObjects.Arc;
   private motes: SpotlightMote[] = [];
   private elapsedSec = 0;
 
@@ -107,6 +110,7 @@ export class MenuScene extends BaseScene {
     this.hoverHighlight = this.add.graphics().setDepth(6);
     this.bindMenuHitboxes();
     this.drawLiveProgressOverlay();
+    this.buildAccountStatusBadge();
 
     // 5. Audio.
     soundFX.silenceLoops();
@@ -337,6 +341,57 @@ export class MenuScene extends BaseScene {
       .setDepth(8);
   }
 
+  /** Compact, non-intrusive account & cloud sync badge tucked cleanly in top-right corner. */
+  private buildAccountStatusBadge(): void {
+    const px = 1170;
+    const py = 28;
+    const pill = this.add
+      .rectangle(px, py, 196, 28, 0x1a1020, 0.86)
+      .setStrokeStyle(1, 0x6f5e78, 0.85)
+      .setDepth(9)
+      .setInteractive({ useHandCursor: true });
+
+    this.accountDot = this.add.circle(px - 82, py, 4, 0xffbe0b, 1).setDepth(10);
+    this.accountPillText = this.add
+      .text(px - 70, py, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#fff6e9',
+        letterSpacing: 1,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(10);
+
+    const refresh = (): void => {
+      if (!this.accountPillText || !this.accountDot) return;
+      const prof = cloudSync.currentProfile;
+      const st = cloudSync.syncStatus;
+      const dotCol =
+        st === 'synced'
+          ? 0x38d9a9
+          : st === 'syncing'
+            ? 0x3a86ff
+            : st === 'offline' || st === 'error'
+              ? 0xff4d6d
+              : st === 'crazygames'
+                ? 0x9bf6ff
+                : 0xffbe0b;
+      this.accountDot.setFillStyle(dotCol, 1);
+      this.accountPillText.setText(
+        prof.isAuthenticated ? prof.username.slice(0, 14).toUpperCase() : cloudSync.statusLabel(),
+      );
+    };
+    refresh();
+
+    pill.on('pointerover', () => pill.setStrokeStyle(1.5, 0xffd166, 1));
+    pill.on('pointerout', () => pill.setStrokeStyle(1, 0x6f5e78, 0.85));
+    pill.on('pointerup', () => this.openHub('profile'));
+
+    const unsub = cloudSync.subscribe(refresh);
+    this.trackCleanup(unsub);
+  }
+
   private openHub(tab: HubTabId): void {
     soundFX.click();
     this.scene.start(SceneKeys.OPTIONS_HUB, { tab });
@@ -355,6 +410,8 @@ export class MenuScene extends BaseScene {
     this.heroGraphics = undefined;
     this.heroSprite = undefined;
     this.hoverHighlight = undefined;
+    this.accountPillText = undefined;
+    this.accountDot = undefined;
     this.motes = [];
   }
 }

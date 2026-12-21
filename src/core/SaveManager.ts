@@ -182,6 +182,7 @@ function mergeSave(parsed: unknown): SaveDataV1 {
 
 class SaveManagerImpl {
   private data: SaveDataV1;
+  private changeListener?: (immediate: boolean) => void;
 
   constructor() {
     this.data = this.load();
@@ -189,6 +190,30 @@ class SaveManagerImpl {
 
   get current(): SaveDataV1 {
     return this.data;
+  }
+
+  setChangeListener(fn: (immediate: boolean) => void): void {
+    this.changeListener = fn;
+  }
+
+  exportSnapshot(): SaveDataV1 {
+    return JSON.parse(JSON.stringify(this.data)) as SaveDataV1;
+  }
+
+  applySnapshot(snapshot: SaveDataV1): void {
+    this.data = mergeSave(snapshot);
+    this.saveLocalOnly();
+  }
+
+  private saveLocalOnly(): { ok: boolean; error?: string } {
+    const storage = getStorage();
+    if (!storage) return { ok: true };
+    try {
+      storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(this.data));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Browser storage error.' };
+    }
   }
 
   load(): SaveDataV1 {
@@ -203,15 +228,10 @@ class SaveManagerImpl {
     }
   }
 
-  save(): { ok: boolean; error?: string } {
-    const storage = getStorage();
-    if (!storage) return { ok: true };
-    try {
-      storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(this.data));
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Browser storage error.' };
-    }
+  save(immediate = false): { ok: boolean; error?: string } {
+    const res = this.saveLocalOnly();
+    this.changeListener?.(immediate);
+    return res;
   }
 
   getActiveCharacter(): CharacterEntry {
@@ -307,7 +327,7 @@ class SaveManagerImpl {
     const keepSettings = this.data.settings;
     this.data = createDefaultSave();
     this.data.settings = keepSettings;
-    this.save();
+    this.save(true);
   }
 }
 

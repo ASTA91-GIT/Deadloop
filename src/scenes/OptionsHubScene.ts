@@ -10,6 +10,7 @@ import {
   ROSTER_SKINS,
 } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
+import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
@@ -23,7 +24,6 @@ import {
   MEMORY_SHARDS,
   WORLD_NARRATIVES,
 } from '../narrative/StoryLore';
-import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 
@@ -50,6 +50,7 @@ export class OptionsHubScene extends BaseScene {
   private rosterFilter: RosterFilter = 'all';
   private previewCharacterId?: string;
   private lockNoticeText?: Phaser.GameObjects.Text;
+  private profileUnsub?: () => void;
   private archiveView: ArchiveView = 'shards';
   private levelPage = 0; // 0..9 -> L1..L10 through L91..L100
   private previewTimer = 0;
@@ -965,64 +966,164 @@ export class OptionsHubScene extends BaseScene {
   // ---- PROFILE ----
   private buildProfileTab(): void {
     const c = this.contentContainer!;
-    const sdkLabel = crazyGames.isAvailable ? 'CrazyGames Cloud Sync active.' : 'Guest Mode — localStorage fallback (outside CrazyGames portal).';
-    this.addHeading('PLAYER PROFILE', sdkLabel);
+    const prof = cloudSync.currentProfile;
+    const status = cloudSync.syncStatus;
+    const statusText = cloudSync.statusLabel();
+    const isGoogle = prof.isAuthenticated && prof.source === 'firebase';
+    const sub = cloudSync.isCrazyGamesPortal
+      ? 'CrazyGames Portal Account active — third-party Google Sign-In disabled.'
+      : isGoogle
+        ? `Signed in with Google (${prof.email ?? prof.username}) — auto-syncing to players/${prof.id.slice(0, 8)}…`
+        : cloudSync.canUseGoogleAuth
+          ? 'Playing in Guest Mode — sign in with Google to sync progress across devices.'
+          : 'Playing in Guest Mode — add VITE_FIREBASE_* keys to enable Google Cloud Sync.';
+    this.addHeading('PLAYER PROFILE', sub);
 
     const save = saveManager.current;
     const p = playerDataManager.current;
     const clearedLevels = Object.values(p.levelRecords).filter((r) => r.completed).length;
     const unlockedAch = new Set([...save.achievements, ...p.achievements]).size;
+    const syncTimeLabel =
+      cloudSync.lastSyncedAt > 0
+        ? new Date(cloudSync.lastSyncedAt).toLocaleTimeString()
+        : '—';
 
     c.add(
-      this.add.rectangle(DISPLAY.WIDTH / 2, 344, 880, 290, PALETTE.deepSteelHex, 0.94)
-        .setStrokeStyle(2, PALETTE.coralHex, 0.8),
+      this.add.rectangle(DISPLAY.WIDTH / 2, 344, 960, 304, 0x24172b, 0.94)
+        .setStrokeStyle(1.5, isGoogle ? 0x38d9a9 : PALETTE.coralHex, 0.9),
     );
+    c.add(this.add.rectangle(DISPLAY.WIDTH / 2 - 477, 344, 5, 304, isGoogle ? 0x38d9a9 : PALETTE.coralHex));
 
+    const uidDisplay = isGoogle
+      ? prof.id.length > 22 ? `${prof.id.slice(0, 22)}…` : prof.id
+      : prof.id.toUpperCase();
     const rows = [
+      ['ACCOUNT STATUS', statusText],
+      ['PLAYER UID', uidDisplay],
       ['RUNNER NAME', save.profile.displayName],
-      ['ACTIVE RUNNER', saveManager.getActiveSkinDisplayName()],
-      ['STORAGE MODE', crazyGames.isAvailable ? 'CRAZYGAMES SDK v3' : 'LOCAL GUEST FALLBACK'],
-      ['LEVELS CLEARED', `${clearedLevels} / 400`],
-      ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}`],
-      ['MALE / FEMALE TIME', `${p.characterUsage.male.toFixed(1)}s / ${p.characterUsage.female.toFixed(1)}s`],
-      ['ACHIEVEMENTS', `${unlockedAch} / 12`],
+      ['ACCOUNT EMAIL', prof.email ?? (cloudSync.isCrazyGamesPortal ? 'CRAZYGAMES USER' : 'LOCAL GUEST')],
+      ['LEVELS / SHARDS', `${clearedLevels} / 400   ·   ${playerDataManager.getTotalShards()} / 420 SHARDS`],
+      ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}   ·   ACHIEVEMENTS ${unlockedAch} / 12`],
+      ['LAST CLOUD SYNC', `${syncTimeLabel}${cloudSync.errorMessage ? `  (${cloudSync.errorMessage.slice(0, 34)})` : ''}`],
     ];
 
     rows.forEach(([k, v], i) => {
-      const y = 228 + i * 35;
+      const y = 216 + i * 35;
       c.add(
-        this.add.text(250, y, k, {
+        this.add.text(200, y, k, {
           fontFamily: FONT_FAMILY,
-          fontSize: '12px',
+          fontSize: '11px',
           fontStyle: 'bold',
-          color: PALETTE.textMuted,
-          letterSpacing: 2,
+          color: '#ffd166',
+          letterSpacing: 1.8,
         }),
       );
+      const valColor =
+        i === 0
+          ? status === 'synced'
+            ? '#38d9a9'
+            : status === 'offline' || status === 'error'
+              ? '#ff4d6d'
+              : '#9bf6ff'
+          : PALETTE.textPrimary;
       c.add(
-        this.add.text(550, y, v, {
+        this.add.text(440, y, v, {
           fontFamily: FONT_FAMILY,
-          fontSize: '14px',
+          fontSize: '13px',
           fontStyle: 'bold',
-          color: PALETTE.textPrimary,
+          color: valColor,
         }),
       );
     });
 
+    // Primary account action buttons.
+    if (!cloudSync.isCrazyGamesPortal) {
+      if (isGoogle) {
+        c.add(
+          new IndustrialButton(this, {
+            x: 290,
+            y: 544,
+            width: 190,
+            height: 44,
+            label: 'SYNC NOW',
+            fontSize: '12px',
+            letterSpacing: 1.6,
+            accentHex: 0x38d9a9,
+            selected: true,
+            onClick: () => {
+              soundFX.click();
+              void cloudSync.syncWithCloud(true).then(() => {
+                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
+                  this.renderActiveTab();
+                }
+              });
+            },
+          }),
+        );
+        c.add(
+          new IndustrialButton(this, {
+            x: 500,
+            y: 544,
+            width: 190,
+            height: 44,
+            label: 'SIGN OUT',
+            fontSize: '12px',
+            letterSpacing: 1.6,
+            accentHex: PALETTE.coralHex,
+            onClick: () => {
+              soundFX.click();
+              void cloudSync.signOut().then(() => {
+                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
+                  this.renderActiveTab();
+                }
+              });
+            },
+          }),
+        );
+      } else {
+        c.add(
+          new IndustrialButton(this, {
+            x: 395,
+            y: 544,
+            width: 280,
+            height: 44,
+            label: 'SIGN IN WITH GOOGLE',
+            fontSize: '12px',
+            letterSpacing: 1.5,
+            accentHex: 0x3a86ff,
+            selected: cloudSync.canUseGoogleAuth,
+            onClick: () => {
+              soundFX.click();
+              void cloudSync.signInWithGoogle().then(() => {
+                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
+                  this.renderActiveTab();
+                }
+              });
+            },
+          }),
+        );
+      }
+    }
+
     c.add(
       new IndustrialButton(this, {
-        x: 490,
-        y: 540,
-        width: 240,
-        height: 46,
+        x: 720,
+        y: 544,
+        width: 190,
+        height: 44,
         label: 'RENAME RUNNER',
+        fontSize: '12px',
+        letterSpacing: 1.5,
         accentHex: PALETTE.amberHex,
         onClick: () => {
           soundFX.click();
           const next = window.prompt('Enter runner display name (max 18 chars):', save.profile.displayName);
           if (next && next.trim()) {
-            save.profile.displayName = next.trim().slice(0, 18).toUpperCase();
-            saveManager.save();
+            const clean = next.trim().slice(0, 18).toUpperCase();
+            save.profile.displayName = clean;
+            playerDataManager.current.displayName = clean;
+            saveManager.save(true);
+            playerDataManager.save(true);
             this.renderActiveTab();
           }
         },
@@ -1031,15 +1132,17 @@ export class OptionsHubScene extends BaseScene {
 
     c.add(
       new IndustrialButton(this, {
-        x: 780,
-        y: 540,
-        width: 240,
-        height: 46,
+        x: 930,
+        y: 544,
+        width: 190,
+        height: 44,
         label: 'RESET PROGRESS',
+        fontSize: '12px',
+        letterSpacing: 1.5,
         accentHex: PALETTE.magentaHex,
         onClick: () => {
           soundFX.click();
-          const confirmed = window.confirm('Reset all 400-level records, stats, achievements, and unlocks? (Settings are kept.)');
+          const confirmed = window.confirm('Reset all 400-level records, stats, achievements, and unlocks? (Settings are kept. Synced to cloud if signed in.)');
           if (confirmed) {
             saveManager.resetAllProgress();
             playerDataManager.resetAll();
@@ -1048,6 +1151,14 @@ export class OptionsHubScene extends BaseScene {
         },
       }),
     );
+
+    // Keep Profile status live while syncing or auth changes (single active subscription).
+    this.profileUnsub?.();
+    this.profileUnsub = cloudSync.subscribe(() => {
+      if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
+        this.renderActiveTab();
+      }
+    });
   }
 
   // ---- ACHIEVEMENTS ----
@@ -1406,6 +1517,8 @@ export class OptionsHubScene extends BaseScene {
   }
 
   protected override onBeforeCleanup(): void {
+    this.profileUnsub?.();
+    this.profileUnsub = undefined;
     this.contentContainer = undefined;
     this.previewGraphics = undefined;
     this.previewSprite = undefined;

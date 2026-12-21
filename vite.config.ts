@@ -19,6 +19,9 @@ export default defineConfig({
           if (id.includes('node_modules/phaser')) {
             return 'phaser';
           }
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+            return 'firebase';
+          }
           return undefined;
         },
       },

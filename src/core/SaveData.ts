@@ -30,6 +30,7 @@ export interface SaveDataV3 {
   unlockedEndings: string[];
   chosenEnding: string | null;
   seenWorldIntros: string[];
+  resetAtMs?: number;
   updatedAt: string;
 }
 
@@ -59,6 +60,7 @@ export function createEmptySaveData(): SaveDataV3 {
     unlockedEndings: [],
     chosenEnding: null,
     seenWorldIntros: [],
+    resetAtMs: 0,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -113,6 +115,10 @@ export function sanitizeSaveData(raw: unknown): SaveDataV3 {
     unlockedEndings: cleanStringList(obj.unlockedEndings),
     chosenEnding: typeof obj.chosenEnding === 'string' ? obj.chosenEnding : null,
     seenWorldIntros: cleanStringList(obj.seenWorldIntros),
+    resetAtMs:
+      typeof obj.resetAtMs === 'number' && Number.isFinite(obj.resetAtMs) && obj.resetAtMs >= 0
+        ? Math.floor(obj.resetAtMs)
+        : 0,
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : base.updatedAt,
   };
 }

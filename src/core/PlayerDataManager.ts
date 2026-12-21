@@ -19,6 +19,7 @@ const LOCKED_CHARACTER_ORDER: ReadonlyArray<string> = ALL_CHARACTERS
 export class PlayerDataManager {
   private data: SaveDataV3;
   private dirty = false;
+  private changeListener?: (immediate: boolean) => void;
 
   constructor() {
     this.data = this.load();
@@ -26,6 +27,20 @@ export class PlayerDataManager {
 
   get current(): SaveDataV3 {
     return this.data;
+  }
+
+  setChangeListener(fn: (immediate: boolean) => void): void {
+    this.changeListener = fn;
+  }
+
+  exportSnapshot(): SaveDataV3 {
+    return JSON.parse(JSON.stringify(this.data)) as SaveDataV3;
+  }
+
+  applySnapshot(snapshot: SaveDataV3): void {
+    this.data = sanitizeSaveData(snapshot);
+    this.dirty = false;
+    crazyGames.writeData(SAVE_V3_KEY, JSON.stringify(this.data));
   }
 
   load(): SaveDataV3 {
@@ -38,10 +53,11 @@ export class PlayerDataManager {
     }
   }
 
-  save(): boolean {
+  save(immediate = false): boolean {
     this.data.updatedAt = new Date().toISOString();
     const ok = crazyGames.writeData(SAVE_V3_KEY, JSON.stringify(this.data));
     if (ok) this.dirty = false;
+    this.changeListener?.(immediate);
     return ok;
   }
 
@@ -197,7 +213,7 @@ export class PlayerDataManager {
       if (this.unlockAchievement('impossible-survivor')) unlocked.push('impossible-survivor');
     }
 
-    this.save();
+    this.save(true);
     return { isNewBest, unlockedAchievements: unlocked };
   }
 
@@ -213,7 +229,7 @@ export class PlayerDataManager {
     if (this.data.collectedShards.length >= 6) {
       this.unlockAchievement('memory-seeker');
     }
-    this.save();
+    this.save(true);
     return true;
   }
 
@@ -223,14 +239,14 @@ export class PlayerDataManager {
     if (this.data.watchedStories.length >= 22) {
       this.unlockAchievement('all-voices');
     }
-    this.save();
+    this.save(true);
     return true;
   }
 
   recordBossDefeat(bossId: string): boolean {
     if (this.data.defeatedBosses.includes(bossId)) return false;
     this.data.defeatedBosses.push(bossId);
-    this.save();
+    this.save(true);
     return true;
   }
 
@@ -247,14 +263,17 @@ export class PlayerDataManager {
     if (isNew) {
       this.data.unlockedEndings.push(endingId);
     }
-    this.save();
+    this.save(true);
     return isNew;
   }
 
   resetAll(): void {
+    const keepPlayerId = this.data.playerId;
     this.data = createEmptySaveData();
+    this.data.playerId = keepPlayerId;
+    this.data.resetAtMs = Date.now();
     this.dirty = false;
-    this.save();
+    this.save(true);
   }
 }
 
