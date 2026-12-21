@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { soundFX } from '../audio/SoundFX';
+import { BUILTIN_SKINS } from '../characters/SkinFormat';
 import { BaseScene } from './BaseScene';
 import {
   DISPLAY,
@@ -10,23 +12,23 @@ import {
   PALETTE,
 } from '../core/GameConfig';
 import { resetTransientGameState } from '../core/GameState';
-import { SceneKeys } from '../core/SceneKeys';
+import { saveManager } from '../core/SaveManager';
+import { HubTabId, SceneKeys } from '../core/SceneKeys';
+import { ensureSpriteSheetTexture } from '../entities/Player';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { drawSunburstBackdrop, BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
+import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
+import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
-const UPCOMING_MENU_ITEMS = [
-  'CONTINUE',
-  'SELECT WORLD',
-  'CHARACTERS',
-  'PROFILE',
-  'ACHIEVEMENTS',
-  'STATISTICS',
-  'SETTINGS',
-  'CREDITS',
-] as const;
+interface MenuOptionItem {
+  label: string;
+  accentHex: number;
+  action: () => void;
+}
 
 export class MenuScene extends BaseScene {
-  private heroSilhouette?: Phaser.GameObjects.Graphics;
+  private heroGraphics?: Phaser.GameObjects.Graphics;
+  private heroSprite?: Phaser.GameObjects.Image;
+  private heroSpriteKey: string | null = null;
   private elapsedSec = 0;
 
   constructor() {
@@ -40,6 +42,7 @@ export class MenuScene extends BaseScene {
     resetTransientGameState();
 
     this.elapsedSec = 0;
+    this.heroSpriteKey = null;
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
 
     drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 360, sunRadius: 150 });
@@ -48,9 +51,21 @@ export class MenuScene extends BaseScene {
     this.buildActions();
     this.buildFooter();
 
+    const activeSkin = saveManager.getActiveSkin();
+    if (activeSkin.type === 'spritesheet') {
+      ensureSpriteSheetTexture(this, activeSkin, (key) => {
+        if (!this.heroSprite) return;
+        this.heroSpriteKey = key;
+        this.heroSprite.setTexture(key, 0);
+        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 74);
+        this.heroSprite.setScale(2.1);
+        this.heroSprite.setVisible(true);
+      });
+    }
+
     const kb = this.input.keyboard;
     if (kb) {
-      const startGame = (): void => this.enterGame();
+      const startGame = (): void => this.enterGame(saveManager.current.profile.lastWorldId);
       const enter = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       const space = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       enter.once('down', startGame);
@@ -62,24 +77,21 @@ export class MenuScene extends BaseScene {
 
   override update(_time: number, delta: number): void {
     this.elapsedSec += Math.min(delta, 50) / 1000;
-    this.drawMenuHeroScarf();
+    this.drawMenuHero();
   }
 
   private drawForegroundArt(): void {
     const g = this.add.graphics();
-    // Crisp architectural rooftop foreground ledge extending seamlessly edge-to-edge.
     g.fillStyle(PALETTE.deepSteelHex, 1);
     g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 74 + BACKDROP_PAD_Y);
     g.fillStyle(PALETTE.concreteTopHex, 1);
     g.fillRect(-BACKDROP_PAD_X, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 5);
 
-    // Painted gold hazard blocks on rooftop curb edge-to-edge.
     g.fillStyle(PALETTE.amberHex, 0.95);
     for (let x = -BACKDROP_PAD_X; x < DISPLAY.WIDTH + BACKDROP_PAD_X; x += 48) {
       g.fillRect(x, DISPLAY.HEIGHT - 69, 24, 6);
     }
 
-    // Playful bold diagonal frame corners inside safe playfield.
     g.fillStyle(PALETTE.wallGripHex, 1);
     g.fillRect(28, 28, 56, 6);
     g.fillRect(28, 28, 6, 56);
@@ -88,69 +100,33 @@ export class MenuScene extends BaseScene {
     g.fillRect(DISPLAY.WIDTH - 84, 28, 56, 6);
     g.fillRect(DISPLAY.WIDTH - 34, 28, 6, 56);
 
-    this.heroSilhouette = this.add.graphics();
+    this.heroGraphics = this.add.graphics();
+    this.heroSprite = this.add.image(148, DISPLAY.HEIGHT - 74, '__DEFAULT').setOrigin(0.5, 1).setVisible(false);
   }
 
-  private drawMenuHeroScarf(): void {
-    const g = this.heroSilhouette;
+  private drawMenuHero(): void {
+    const g = this.heroGraphics;
     if (!g) return;
     g.clear();
 
-    // Small expressive animated protagonist standing on the lower-left rooftop.
-    const x = 148;
-    const y = DISPLAY.HEIGHT - 74;
-    const wave = Math.sin(this.elapsedSec * 5.2);
-    const wave2 = Math.cos(this.elapsedSec * 4.4);
-    const bob = Math.sin(this.elapsedSec * 3.1) * 1.5;
-
-    // Flowing golden scarf ribbon waving in the dusk wind.
-    const pts = [
-      [x - 6, y - 28 + bob],
-      [x - 24, y - 29 + wave * 4],
-      [x - 44, y - 25 + wave2 * 7],
-      [x - 66, y - 28 + wave * 10],
-      [x - 86, y - 23 + wave2 * 12],
-    ];
-    for (let i = 0; i < pts.length - 1; i += 1) {
-      g.lineStyle(11 - i * 1.5, 0x160f24, 1);
-      g.beginPath();
-      g.moveTo(pts[i][0], pts[i][1]);
-      g.lineTo(pts[i + 1][0], pts[i + 1][1]);
-      g.strokePath();
-      g.lineStyle(7.5 - i * 1.2, i % 2 === 0 ? PALETTE.heroScarfHex : PALETTE.heroScarfDarkHex, 1);
-      g.beginPath();
-      g.moveTo(pts[i][0], pts[i][1]);
-      g.lineTo(pts[i + 1][0], pts[i + 1][1]);
-      g.strokePath();
+    const activeSkin = saveManager.getActiveSkin();
+    if (activeSkin.type === 'spritesheet') {
+      if (this.heroSpriteKey && this.heroSprite) {
+        const frame = Math.floor(this.elapsedSec * 2) % Math.max(1, activeSkin.frameCount);
+        this.heroSprite.setFrame(frame);
+      }
+      return;
     }
 
-    const scale = 1.65;
-    const r = (lx: number, ly: number, lw: number, lh: number, col: number): void => {
-      g.fillStyle(0x160f24, 1);
-      g.fillRect(x + lx * scale - 1.5, y + (ly + bob) * scale - 1.5, lw * scale + 3, lh * scale + 3);
-      g.fillStyle(col, 1);
-      g.fillRect(x + lx * scale, y + (ly + bob) * scale, lw * scale, lh * scale);
-    };
-
-    r(-4, -8, 4.5, 8, PALETTE.heroPantsHex);
-    r(1, -8, 4.5, 8, PALETTE.heroPantsHex);
-    r(-4, -2, 5.5, 3, PALETTE.heroHairHex);
-    r(1, -2, 5.5, 3, PALETTE.heroHairHex);
-    r(-5.5, -19, 11, 12, PALETTE.heroCoatHex);
-    r(-5.5, -19, 11, 3.2, PALETTE.cyanHex);
-    r(-6, -20.5, 12, 3.6, PALETTE.heroScarfHex);
-    r(-5.5, -30, 11, 10, PALETTE.heroSkinHex);
-    r(-7, -33, 13, 6, PALETTE.heroHairHex);
-    r(-10, -31.5, 5, 4, PALETTE.heroHairLightHex);
-    r(4, -34, 5, 3.5, PALETTE.heroHairLightHex);
-    r(2, -26.5, 6, 3.2, 0x72efdd);
+    const skinToDraw = activeSkin.type === 'palette' ? activeSkin : BUILTIN_SKINS.male;
+    drawPaletteSkinPreview(g, skinToDraw, 148, DISPLAY.HEIGHT - 74, 1.65, this.elapsedSec);
   }
 
   private buildHeader(): void {
     const cx = DISPLAY.WIDTH / 2;
 
     this.add
-      .text(cx, 116, `SUNBURST SECTOR  //  ${GAME_BUILD_LABEL}`, {
+      .text(cx, 114, `SUNBURST SECTOR  //  ${GAME_BUILD_LABEL}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '12px',
         fontStyle: 'bold',
@@ -159,9 +135,8 @@ export class MenuScene extends BaseScene {
       })
       .setOrigin(0.5);
 
-    // Bold comic/arcade layered shadow wordmark.
     this.add
-      .text(cx + 6, 198, GAME_TITLE, {
+      .text(cx + 6, 196, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
         fontSize: '86px',
         fontStyle: 'bold',
@@ -171,7 +146,7 @@ export class MenuScene extends BaseScene {
       .setOrigin(0.5);
 
     this.add
-      .text(cx + 3, 195, GAME_TITLE, {
+      .text(cx + 3, 193, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
         fontSize: '86px',
         fontStyle: 'bold',
@@ -181,7 +156,7 @@ export class MenuScene extends BaseScene {
       .setOrigin(0.5);
 
     this.add
-      .text(cx, 192, GAME_TITLE, {
+      .text(cx, 190, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
         fontSize: '86px',
         fontStyle: 'bold',
@@ -190,17 +165,16 @@ export class MenuScene extends BaseScene {
       })
       .setOrigin(0.5);
 
-    // Vibrant tricolor accent stripe.
     const rule = this.add.graphics();
     rule.fillStyle(PALETTE.cyanHex, 1);
-    rule.fillRect(cx - 210, 248, 140, 5);
+    rule.fillRect(cx - 210, 246, 140, 5);
     rule.fillStyle(PALETTE.amberHex, 1);
-    rule.fillRect(cx - 70, 248, 140, 5);
+    rule.fillRect(cx - 70, 246, 140, 5);
     rule.fillStyle(PALETTE.magentaHex, 1);
-    rule.fillRect(cx + 70, 248, 140, 5);
+    rule.fillRect(cx + 70, 246, 140, 5);
 
     this.add
-      .text(cx, 282, GAME_TAGLINE, {
+      .text(cx, 280, GAME_TAGLINE, {
         fontFamily: FONT_FAMILY,
         fontSize: '16px',
         fontStyle: 'bold',
@@ -210,56 +184,67 @@ export class MenuScene extends BaseScene {
       .setOrigin(0.5);
   }
 
+  private openHub(tab: HubTabId): void {
+    soundFX.click();
+    this.scene.start(SceneKeys.OPTIONS_HUB, { tab });
+  }
+
   private buildActions(): void {
     const cx = DISPLAY.WIDTH / 2;
 
     const playBtn = new IndustrialButton(this, {
       x: cx,
-      y: 368,
+      y: 362,
       width: 280,
       height: 58,
       label: 'PLAY',
       accentHex: PALETTE.amberHex,
-      onClick: () => this.enterGame(),
+      onClick: () => this.enterGame('world-01'),
     });
     this.add.existing(playBtn);
 
-    // Upcoming menu destinations rendered honestly as disabled slots.
-    const gridStartY = 470;
+    const items: MenuOptionItem[] = [
+      { label: 'CONTINUE', accentHex: PALETTE.thinDeckHex, action: () => this.enterGame(saveManager.current.profile.lastWorldId) },
+      { label: 'SELECT WORLD', accentHex: PALETTE.amberHex, action: () => this.openHub('worlds') },
+      { label: 'CHARACTERS', accentHex: PALETTE.cyanHex, action: () => this.openHub('characters') },
+      { label: 'PROFILE', accentHex: PALETTE.coralHex, action: () => this.openHub('profile') },
+      { label: 'ACHIEVEMENTS', accentHex: PALETTE.magentaHex, action: () => this.openHub('achievements') },
+      { label: 'STATISTICS', accentHex: PALETTE.thinDeckHex, action: () => this.openHub('statistics') },
+      { label: 'SETTINGS', accentHex: PALETTE.amberHex, action: () => this.openHub('settings') },
+      { label: 'CREDITS', accentHex: PALETTE.edgeHex, action: () => this.openHub('credits') },
+    ];
+
+    const gridStartY = 466;
     const cols = 4;
-    const cellW = 196;
-    const cellH = 42;
+    const cellW = 216;
+    const cellH = 56;
     const startX = cx - ((cols - 1) * cellW) / 2;
 
-    UPCOMING_MENU_ITEMS.forEach((label, index) => {
+    items.forEach((item, index) => {
       const col = index % cols;
       const row = Math.floor(index / cols);
-      const x = startX + col * cellW;
-      const y = gridStartY + row * cellH;
-
-      this.add
-        .rectangle(x, y, 180, 30, PALETTE.concreteShadowHex, 0.55)
-        .setStrokeStyle(1, PALETTE.concreteTopHex, 0.25);
-
-      this.add
-        .text(x, y, label, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '11px',
-          color: PALETTE.textSecondary,
-          letterSpacing: 2,
-        })
-        .setOrigin(0.5)
-        .setAlpha(0.65);
+      const btn = new IndustrialButton(this, {
+        x: startX + col * cellW,
+        y: gridStartY + row * cellH,
+        width: 198,
+        height: 42,
+        label: item.label,
+        accentHex: item.accentHex,
+        onClick: item.action,
+      });
+      this.add.existing(btn);
     });
 
+    const activeSkin = saveManager.getActiveSkin();
     this.add
-      .text(cx, 558, 'Secondary menus unlock in Milestones 7–8.', {
+      .text(cx, 578, `RUNNER: ${saveManager.current.profile.displayName}  ·  SKIN: ${activeSkin.name}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
-        color: PALETTE.textSecondary,
+        fontStyle: 'bold',
+        color: '#ffe4b8',
+        letterSpacing: 2,
       })
-      .setOrigin(0.5)
-      .setAlpha(0.8);
+      .setOrigin(0.5);
   }
 
   private buildFooter(): void {
@@ -283,7 +268,6 @@ export class MenuScene extends BaseScene {
       })
       .setOrigin(1, 0.5);
 
-    // Fullscreen toggle button (native monitor fullscreen).
     const fsBtn = this.add
       .text(DISPLAY.WIDTH - 52, 54, this.scale.isFullscreen ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]', {
         fontFamily: FONT_FAMILY,
@@ -300,6 +284,7 @@ export class MenuScene extends BaseScene {
     fsBtn.on('pointerover', () => fsBtn.setColor('#ffd166'));
     fsBtn.on('pointerout', () => fsBtn.setColor(PALETTE.textPrimary));
     fsBtn.on('pointerup', () => {
+      soundFX.click();
       if (this.scale.isFullscreen) {
         this.scale.stopFullscreen();
       } else {
@@ -318,11 +303,15 @@ export class MenuScene extends BaseScene {
     });
   }
 
-  private enterGame(): void {
-    this.scene.start(SceneKeys.PHYSICS_TEST);
+  private enterGame(worldId: string): void {
+    soundFX.click();
+    saveManager.current.profile.lastWorldId = worldId;
+    saveManager.save();
+    this.scene.start(SceneKeys.PHYSICS_TEST, { worldId });
   }
 
   protected override onBeforeCleanup(): void {
-    this.heroSilhouette = undefined;
+    this.heroGraphics = undefined;
+    this.heroSprite = undefined;
   }
 }

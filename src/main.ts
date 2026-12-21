@@ -3,6 +3,7 @@ import { createPhaserConfig } from './core/GameConfig';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
+import { OptionsHubScene } from './scenes/OptionsHubScene';
 import { PauseScene } from './scenes/PauseScene';
 import { PhysicsTestScene } from './scenes/PhysicsTestScene';
 import { PreloadScene } from './scenes/PreloadScene';
@@ -20,6 +21,7 @@ function bootstrap(): Phaser.Game {
     BootScene,
     PreloadScene,
     MenuScene,
+    OptionsHubScene,
     GameScene,
     PhysicsTestScene,
     PauseScene,
