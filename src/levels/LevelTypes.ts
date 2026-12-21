@@ -1,12 +1,19 @@
 import {
   CheckpointDef,
+  ConduitLink,
+  ConveyorBeltDef,
+  FallingHazardDef,
   GravityZone,
   LaserHazard,
   LinkedDoor,
+  MovingHazardDef,
   MovingPlatformDef,
   PhaseBarrier,
   PressureSwitch,
+  RotatingHazardDef,
   SpikeHazard,
+  StatePlatformDef,
+  TimedHazardDef,
 } from '../entities/Mechanisms';
 import { SolidRect } from '../physics/CollisionTypes';
 
@@ -32,4 +39,12 @@ export interface LevelDefinition {
   readonly phaseBarriers: PhaseBarrier[];
   readonly checkpoints: CheckpointDef[];
   readonly gravityZones: GravityZone[];
+  // ---- World-Specific Environmental Obstacles (optional for backwards compat) ----
+  readonly timedHazards?: TimedHazardDef[];
+  readonly movingHazards?: MovingHazardDef[];
+  readonly fallingHazards?: FallingHazardDef[];
+  readonly rotatingHazards?: RotatingHazardDef[];
+  readonly statePlatforms?: StatePlatformDef[];
+  readonly conveyors?: ConveyorBeltDef[];
+  readonly conduits?: ConduitLink[];
 }

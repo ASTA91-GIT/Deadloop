@@ -18,9 +18,14 @@ import { GameSceneInitData, SceneKeys } from '../core/SceneKeys';
 import {
   buildActiveSolids,
   createMechanismState,
+  ExtraObstacleDefs,
+  getConveyorPushSpeed,
   MechanismState,
+  playerHitsHazardRect,
+  playerHitsRotatingHazard,
   playerHitsSpike,
   rectsOverlap,
+  resetTransientObstacles,
   stepMechanisms,
 } from '../entities/Mechanisms';
 import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W, Player } from '../entities/Player';
@@ -36,6 +41,7 @@ import { PlayerPhysicsInput } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { EchoManager } from '../systems/EchoManager';
+import { renderLevelObstacles } from '../systems/ObstacleRenderer';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 import { TouchControls } from '../ui/TouchControls';
@@ -153,6 +159,7 @@ export class PhysicsTestScene extends BaseScene {
       this.level.spawnX,
       this.level.spawnY,
       this.level.movingPlatforms,
+      this.getExtraObstacleDefs(),
     );
 
     gameState.paused = false;
@@ -447,6 +454,7 @@ export class PhysicsTestScene extends BaseScene {
     if (this.respawnTimer > 0) {
       this.respawnTimer = Math.max(0, this.respawnTimer - dtSec);
       if (this.respawnTimer <= 0) {
+        resetTransientObstacles(this.mechState, true);
         this.player.reset(
           this.level.solids,
           this.mechState.activeRespawnX,
@@ -472,6 +480,7 @@ export class PhysicsTestScene extends BaseScene {
     }
 
     this.echoManager.stepAll();
+    const extras = this.getExtraObstacleDefs();
     const mechEvents = stepMechanisms(
       this.mechState,
       dtSec,
@@ -481,7 +490,32 @@ export class PhysicsTestScene extends BaseScene {
       this.level.switches,
       this.level.doors,
       this.level.checkpoints,
+      extras,
     );
+    if (mechEvents.slabFell && saveManager.current.settings.screenShake) {
+      this.cameras.main.shake(90, 0.005);
+    }
+    if (mechEvents.platformCrumbled) {
+      soundFX.hurt();
+    }
+
+    // Apply IRONWOMB conveyor belt horizontal push cleanly without altering PlayerPhysics tuning.
+    const convSpeed = getConveyorPushSpeed(pBox, s.grounded, this.level.conveyors ?? []);
+    if (convSpeed !== 0) {
+      const dx = convSpeed * dtSec;
+      const cand = { x: s.x + dx, y: s.y, width: s.width, height: s.height };
+      let blocked = false;
+      for (let j = 0; j < this.level.solids.length; j += 1) {
+        if (rectsOverlap(cand, this.level.solids[j])) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        this.player.physics.translate(dx, 0);
+        pBox.x = cand.x;
+      }
+    }
 
     // Carry grounded player cleanly along moving platforms without clipping into static solids.
     if (s.grounded && mpCount > 0) {
@@ -548,13 +582,14 @@ export class PhysicsTestScene extends BaseScene {
       }
     }
 
-    // Build solid list dynamically (includes moving platforms, closed doors, solid phase barriers).
+    // Build solid list dynamically (includes conveyors, moving/state platforms, closed doors, active phase barriers).
     const activeSolids = buildActiveSolids(
       this.level.solids,
       this.mechState,
       this.level.doors,
       this.level.phaseBarriers,
       this.abilityState.canCrossPhaseBarrier,
+      this.level.conveyors ?? [],
     );
 
     const abilityVel = this.abilityState.active
@@ -600,6 +635,43 @@ export class PhysicsTestScene extends BaseScene {
       if (this.mechState.lasersActive[l.id] && rectsOverlap(updatedBox, l)) {
         this.triggerDeath();
         return;
+      }
+    }
+    // Check world-specific timed hazards (electrical arcs, steam vents, cutting beams, timeline fractures, energy gates/columns).
+    const timedList = this.level.timedHazards;
+    if (timedList) {
+      for (let i = 0; i < timedList.length; i += 1) {
+        const th = timedList[i];
+        if (this.mechState.timedHazardPhases[th.id] === 'active' && playerHitsHazardRect(updatedBox, th, 3)) {
+          this.triggerDeath();
+          return;
+        }
+      }
+    }
+    // Check moving hazards (hydraulic pistons, swinging steel beams).
+    for (let i = 0; i < this.mechState.movingHazards.length; i += 1) {
+      const mh = this.mechState.movingHazards[i];
+      if (playerHitsHazardRect(updatedBox, { x: mh.x, y: mh.y, width: mh.def.width, height: mh.def.height }, 3)) {
+        this.triggerDeath();
+        return;
+      }
+    }
+    // Check falling slabs & debris (lethal while falling).
+    for (let i = 0; i < this.mechState.fallingHazards.length; i += 1) {
+      const fh = this.mechState.fallingHazards[i];
+      if (fh.phase === 'falling' && playerHitsHazardRect(updatedBox, { x: fh.x, y: fh.y, width: fh.def.width, height: fh.def.height }, 3)) {
+        this.triggerDeath();
+        return;
+      }
+    }
+    // Check rotating hazards (vent fans, industrial gears, solar energy rings, geometric blades).
+    const rotList = this.level.rotatingHazards;
+    if (rotList) {
+      for (let i = 0; i < rotList.length; i += 1) {
+        if (playerHitsRotatingHazard(updatedBox, rotList[i], this.mechState.elapsedSec)) {
+          this.triggerDeath();
+          return;
+        }
       }
     }
 
@@ -850,6 +922,7 @@ export class PhysicsTestScene extends BaseScene {
       this.level.spawnX,
       this.level.spawnY,
       this.level.movingPlatforms,
+      this.getExtraObstacleDefs(),
     );
     gameState.simulationTick = 0;
     soundFX.reset();
@@ -1113,29 +1186,24 @@ export class PhysicsTestScene extends BaseScene {
       .setDepth(4);
   }
 
+  private getExtraObstacleDefs(): ExtraObstacleDefs {
+    return {
+      timedHazards: this.level.timedHazards,
+      movingHazards: this.level.movingHazards,
+      fallingHazards: this.level.fallingHazards,
+      statePlatforms: this.level.statePlatforms,
+      conveyors: this.level.conveyors,
+      phaseBarriers: this.level.phaseBarriers,
+    };
+  }
+
   private renderDynamicMechanisms(): void {
     const g = this.dynamicGraphics;
     if (!g) return;
     g.clear();
 
-    // Moving platforms.
-    for (const mp of this.mechState.movingPlatforms) {
-      g.fillStyle(0x2ec4b6, 1);
-      g.fillRect(mp.x, mp.y, mp.def.width, mp.def.height);
-      g.fillStyle(0x9bf6ff, 1);
-      g.fillRect(mp.x + 2, mp.y, mp.def.width - 4, 3);
-      g.lineStyle(1.5, 0x160f24, 0.9);
-      g.strokeRect(mp.x, mp.y, mp.def.width, mp.def.height);
-    }
-
-    // Phase barriers (translucent glowing magenta/violet energy field).
-    for (const pb of this.level.phaseBarriers) {
-      const phasing = this.abilityState.canCrossPhaseBarrier;
-      g.fillStyle(0xff2e97, phasing ? 0.14 : 0.42);
-      g.fillRect(pb.x, pb.y, pb.width, pb.height);
-      g.lineStyle(2, phasing ? 0x9bf6ff : 0xff8fa3, 0.85);
-      g.strokeRect(pb.x, pb.y, pb.width, pb.height);
-    }
+    // Render all world-specific environmental obstacles (ASHFALL / IRONWOMB / GLITCHBONE / ZERO-PULSE).
+    renderLevelObstacles(g, this.level, this.mechState, this.abilityState.canCrossPhaseBarrier);
 
     // Pressure switches.
     for (const sw of this.level.switches) {
