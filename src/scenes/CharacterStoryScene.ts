@@ -82,9 +82,9 @@ export class CharacterStoryScene extends BaseScene {
       sunRadius: 155,
     });
 
-    // Dynamic mood overlay tinted per chapter beat.
+    // Dynamic mood overlay tinted per chapter beat (light enough to keep sunset & skyline vivid!).
     this.tintOverlay = this.add
-      .rectangle(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2, this.story.beats[0].skyTint, 0.42)
+      .rectangle(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2, this.story.beats[0].skyTint, 0.28)
       .setDepth(2);
 
     // Ambient floating embers.
@@ -102,13 +102,14 @@ export class CharacterStoryScene extends BaseScene {
 
     this.fxGraphics = this.add.graphics().setDepth(4);
 
-    // Letterbox cinema bars bleeding across ultrawide/tall screens.
+    // Letterbox cinema bars bleeding outward only (NEVER covering the stage window y = 68..504!).
     this.add
-      .rectangle(DISPLAY.WIDTH / 2, 26, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 68 + BACKDROP_PAD_Y, 0x110b1f, 0.96)
-      .setOrigin(0.5, 0.5)
+      .rectangle(DISPLAY.WIDTH / 2, 68, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 68 + BACKDROP_PAD_Y, 0x110b1f, 0.96)
+      .setOrigin(0.5, 1)
       .setDepth(12);
     this.add
-      .rectangle(DISPLAY.WIDTH / 2, 616, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 224 + BACKDROP_PAD_Y, 0x110b1f, 0.97)
+      .rectangle(DISPLAY.WIDTH / 2, 504, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 224 + BACKDROP_PAD_Y, 0x110b1f, 0.97)
+      .setOrigin(0.5, 0)
       .setDepth(12);
     this.add
       .rectangle(DISPLAY.WIDTH / 2, 504, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 4, this.character.accentHex, 0.9)
@@ -286,9 +287,9 @@ export class CharacterStoryScene extends BaseScene {
 
     this.add.existing(
       new IndustrialButton(this, {
-        x: DISPLAY.WIDTH - 148,
+        x: DISPLAY.WIDTH - 154,
         y: 678,
-        width: 170,
+        width: 196,
         height: 36,
         label: `PLAY AS ${this.character.name} →`,
         fontSize: '11px',
@@ -352,7 +353,7 @@ export class CharacterStoryScene extends BaseScene {
 
     const beat = this.story.beats[this.beatIndex];
     this.actLabelText?.setText(`${beat.label}   (${this.beatIndex + 1} / 4)`);
-    this.tintOverlay?.setFillStyle(beat.skyTint, 0.44);
+    this.tintOverlay?.setFillStyle(beat.skyTint, 0.28);
     this.wallProp?.setVisible(beat.action === 'slide');
 
     this.beatDots.forEach((dot, i) => {
