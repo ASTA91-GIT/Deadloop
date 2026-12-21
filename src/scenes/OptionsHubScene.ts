@@ -20,7 +20,7 @@ import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
 import { ACHIEVEMENTS, saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
-import { ensureSpriteSheetTexture } from '../entities/Player';
+import { ensureSpriteSheetTexture, getBuiltinHeroTextureKey } from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
@@ -303,8 +303,8 @@ export class OptionsHubScene extends BaseScene {
     );
 
     const builtins: Array<{ id: 'male' | 'female'; skin: SkinDefinition; role: string }> = [
-      { id: 'male', skin: BUILTIN_SKINS.male, role: 'Cobalt · Amber Scarf' },
-      { id: 'female', skin: BUILTIN_SKINS.female, role: 'Coral · Ivory Scarf' },
+      { id: 'male', skin: BUILTIN_SKINS.male, role: 'Cyber Armor · Electric Cyan' },
+      { id: 'female', skin: BUILTIN_SKINS.female, role: 'Cyber Armor · Coral Rose' },
     ];
 
     builtins.forEach((b, idx) => {
@@ -432,14 +432,30 @@ export class OptionsHubScene extends BaseScene {
       }).setOrigin(0.5),
     );
     c.add(
-      this.add.text(594, 492, activeSkin.type === 'spritesheet' ? 'TYPE: PNG SPRITESHEET (32×32)' : `TYPE: PALETTE JSON · SCARF ${activeSkin.scarfLength}`, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '10px',
-        color: PALETTE.textSecondary,
-      }).setOrigin(0.5),
+      this.add.text(
+        594,
+        492,
+        getBuiltinHeroTextureKey(activeSkin.id)
+          ? 'TYPE: BUILT-IN PIXEL ARMOR SPRITE'
+          : activeSkin.type === 'spritesheet'
+            ? 'TYPE: PNG SPRITESHEET (32×32)'
+            : `TYPE: PALETTE JSON · SCARF ${activeSkin.scarfLength}`,
+        {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          color: PALETTE.textSecondary,
+        },
+      ).setOrigin(0.5),
     );
 
-    if (activeSkin.type === 'spritesheet') {
+    const builtinPreviewKey = getBuiltinHeroTextureKey(activeSkin.id);
+    if (builtinPreviewKey && this.textures.exists(builtinPreviewKey) && this.previewSprite) {
+      this.previewSpriteKey = builtinPreviewKey;
+      this.previewSprite.setTexture(builtinPreviewKey);
+      this.previewSprite.setPosition(594, 420);
+      this.previewSprite.setDisplaySize(164 * (93 / 234), 164);
+      this.previewSprite.setVisible(true);
+    } else if (activeSkin.type === 'spritesheet') {
       ensureSpriteSheetTexture(this, activeSkin, (key) => {
         if (this.activeTab !== 'characters' || !this.previewSprite) return;
         this.previewSpriteKey = key;
@@ -570,7 +586,13 @@ export class OptionsHubScene extends BaseScene {
     if (this.activeTab !== 'characters') return;
 
     const skin = saveManager.getActiveSkin();
-    if (skin.type === 'palette') {
+    const builtinKey = getBuiltinHeroTextureKey(skin.id);
+    if (builtinKey && this.previewSpriteKey && this.previewSprite) {
+      const breath = 1 + Math.sin(this.previewTimer * 3.1) * 0.028;
+      this.previewSprite.setDisplaySize(164 * (93 / 234), 164 * breath);
+      g.fillStyle(skin.id === BUILTIN_SKINS.female.id ? 0xff4d6d : 0x22e8ff, 0.16);
+      g.fillCircle(594, 336, 56 + Math.sin(this.previewTimer * 2.4) * 5);
+    } else if (skin.type === 'palette') {
       drawPaletteSkinPreview(g, skin, 594, 418, 2.75, this.previewTimer);
     } else if (this.previewSpriteKey && this.previewSprite) {
       const frame = Math.floor(this.previewTimer * 3) % Math.max(1, skin.frameCount);

@@ -14,7 +14,7 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import { ensureSpriteSheetTexture } from '../entities/Player';
+import { ensureSpriteSheetTexture, getBuiltinHeroTextureKey } from '../entities/Player';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
@@ -52,7 +52,14 @@ export class MenuScene extends BaseScene {
     this.buildFooter();
 
     const activeSkin = saveManager.getActiveSkin();
-    if (activeSkin.type === 'spritesheet') {
+    const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
+    if (builtinKey && this.textures.exists(builtinKey)) {
+      this.heroSpriteKey = builtinKey;
+      this.heroSprite?.setTexture(builtinKey);
+      this.heroSprite?.setDisplaySize(112 * (93 / 234), 112);
+      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 74);
+      this.heroSprite?.setVisible(true);
+    } else if (activeSkin.type === 'spritesheet') {
       ensureSpriteSheetTexture(this, activeSkin, (key) => {
         if (!this.heroSprite) return;
         this.heroSpriteKey = key;
@@ -110,6 +117,15 @@ export class MenuScene extends BaseScene {
     g.clear();
 
     const activeSkin = saveManager.getActiveSkin();
+    const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
+    if (builtinKey && this.heroSpriteKey && this.heroSprite) {
+      const breath = 1 + Math.sin(this.elapsedSec * 3.2) * 0.025;
+      this.heroSprite.setDisplaySize(112 * (93 / 234), 112 * breath);
+      g.fillStyle(activeSkin.id === BUILTIN_SKINS.female.id ? 0xff4d6d : 0x22e8ff, 0.16);
+      g.fillCircle(148, DISPLAY.HEIGHT - 132, 42 + Math.sin(this.elapsedSec * 2.5) * 4);
+      return;
+    }
+
     if (activeSkin.type === 'spritesheet') {
       if (this.heroSpriteKey && this.heroSprite) {
         const frame = Math.floor(this.elapsedSec * 2) % Math.max(1, activeSkin.frameCount);

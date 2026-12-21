@@ -12,6 +12,11 @@ import { PlayerPhysicsInput, PlayerPhysicsState, SolidRect } from '../physics/Co
 import { DEFAULT_PHYSICS_CONFIG, PhysicsConfig } from '../physics/PhysicsConfig';
 import { PlayerPhysics } from '../physics/PlayerPhysics';
 
+export const HERO_CYBER_TEXTURE = 'hero-cyber';
+export const HERO_NOVA_TEXTURE = 'hero-cyber-nova';
+const HERO_SPRITE_HEIGHT = 50;
+const HERO_SPRITE_ASPECT = 93 / 234;
+
 interface ScarfNode {
   x: number;
   y: number;
@@ -27,6 +32,19 @@ interface DustParticle {
   life: number;
   maxLife: number;
   color: number;
+}
+
+interface GhostFrame {
+  active: boolean;
+  x: number;
+  y: number;
+  flipX: boolean;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  life: number;
+  maxLife: number;
+  sprite: Phaser.GameObjects.Image;
 }
 
 interface ResolvedColors {
@@ -52,6 +70,7 @@ export interface PlayerEventHooks {
 }
 
 const MAX_PARTICLES = 28;
+const MAX_GHOSTS = 5;
 
 function resolvePalette(def: PaletteSkinDefinition): ResolvedColors {
   const c = def.colors;
@@ -70,6 +89,12 @@ function resolvePalette(def: PaletteSkinDefinition): ResolvedColors {
     visor: hexStringToInt(c.visor),
     particle: hexStringToInt(c.particle),
   };
+}
+
+export function getBuiltinHeroTextureKey(skinId: string): string | null {
+  if (skinId === BUILTIN_SKINS.male.id) return HERO_CYBER_TEXTURE;
+  if (skinId === BUILTIN_SKINS.female.id) return HERO_NOVA_TEXTURE;
+  return null;
 }
 
 export function ensureSpriteSheetTexture(
@@ -97,18 +122,31 @@ export function ensureSpriteSheetTexture(
   img.src = skin.imageDataUrl;
 }
 
+/**
+ * Player entity rendering:
+ *  - Built-in KAI / NOVA: crisp pixel-art cyber armor sprites with lean, bob,
+ *    squash/stretch, glowing energy afterimages, and matching dust sparks.
+ *  - Custom JSON palette skins: articulated scarf hero recolored to user hexes.
+ *  - Custom PNG spritesheets: 6-frame 32x32 pixel-art animation.
+ */
 export class Player {
   readonly physics: PlayerPhysics;
   private readonly scene: Phaser.Scene;
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly debugGraphics: Phaser.GameObjects.Graphics;
+  private readonly heroSprite: Phaser.GameObjects.Image;
   private readonly customSprite: Phaser.GameObjects.Image;
+  private readonly ghosts: GhostFrame[] = [];
+  private ghostCursor = 0;
+  private ghostSpawnTimer = 0;
+
   private readonly spawnX: number;
   private readonly spawnY: number;
   private readonly hooks: PlayerEventHooks;
 
   private activeSkin: SkinDefinition = BUILTIN_SKINS.male;
   private colors: ResolvedColors = resolvePalette(BUILTIN_SKINS.male);
+  private builtinTextureKey: string | null = null;
   private customTextureKey: string | null = null;
   private scarf: ScarfNode[] = [];
   private readonly particles: DustParticle[] = [];
@@ -118,6 +156,7 @@ export class Player {
   private stridePhase = 0;
   private scaleX = 1;
   private scaleY = 1;
+  private tiltRad = 0;
   private wasGrounded = false;
   private slideDustTimer = 0;
   private runDustTimer = 0;
@@ -140,6 +179,31 @@ export class Player {
     this.graphics.setDepth(12);
     this.debugGraphics = scene.add.graphics();
     this.debugGraphics.setDepth(24);
+
+    // Pooled translucent energy afterimages behind hero sprite.
+    for (let i = 0; i < MAX_GHOSTS; i += 1) {
+      const sp = scene.add.image(spawnX, spawnY, HERO_CYBER_TEXTURE);
+      sp.setOrigin(0.5, 1);
+      sp.setDepth(11);
+      sp.setVisible(false);
+      this.ghosts.push({
+        active: false,
+        x: spawnX,
+        y: spawnY,
+        flipX: false,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        life: 0,
+        maxLife: 0.18,
+        sprite: sp,
+      });
+    }
+
+    this.heroSprite = scene.add.image(spawnX, spawnY, HERO_CYBER_TEXTURE);
+    this.heroSprite.setOrigin(0.5, 1);
+    this.heroSprite.setDepth(13);
+    this.heroSprite.setVisible(false);
 
     this.customSprite = scene.add.image(spawnX, spawnY, '__DEFAULT');
     this.customSprite.setOrigin(0.5, 1);
@@ -168,10 +232,34 @@ export class Player {
     return this.physics.state;
   }
 
+  private getAccentColor(): number {
+    if (this.activeSkin.id === BUILTIN_SKINS.female.id) return 0xff4d6d;
+    if (this.activeSkin.id === BUILTIN_SKINS.male.id) return 0x22e8ff;
+    return this.colors.particle;
+  }
+
   applySkin(skin: SkinDefinition): void {
     this.activeSkin = skin;
     this.customTextureKey = null;
+    this.builtinTextureKey = null;
     this.customSprite.setVisible(false);
+    this.heroSprite.setVisible(false);
+
+    for (const gh of this.ghosts) {
+      gh.active = false;
+      gh.sprite.setVisible(false);
+    }
+
+    const builtinKey = getBuiltinHeroTextureKey(skin.id);
+    if (builtinKey && this.scene.textures.exists(builtinKey)) {
+      this.builtinTextureKey = builtinKey;
+      this.heroSprite.setTexture(builtinKey);
+      this.heroSprite.setDisplaySize(HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT, HERO_SPRITE_HEIGHT);
+      this.heroSprite.setVisible(true);
+      this.colors = resolvePalette(skin as PaletteSkinDefinition);
+      this.rebuildScarf(0, this.physics.state.x, this.physics.state.y);
+      return;
+    }
 
     if (skin.type === 'palette') {
       this.colors = resolvePalette(skin);
@@ -202,10 +290,16 @@ export class Player {
     this.stridePhase = 0;
     this.scaleX = 1;
     this.scaleY = 1;
+    this.tiltRad = 0;
     this.wasGrounded = this.physics.state.grounded;
     this.slideDustTimer = 0;
     this.runDustTimer = 0;
+    this.ghostSpawnTimer = 0;
 
+    for (const gh of this.ghosts) {
+      gh.active = false;
+      gh.sprite.setVisible(false);
+    }
     for (let i = 0; i < this.scarf.length; i += 1) {
       this.scarf[i].x = x + 11 - i * 4;
       this.scarf[i].y = y + 13;
@@ -227,45 +321,46 @@ export class Player {
     this.animTime += dtSec;
 
     const particlesOn = saveManager.current.settings.particlesEnabled;
+    const accent = this.getAccentColor();
 
     if (prevGrounded && !s.grounded && s.vy < -150) {
-      this.scaleX = 0.78;
-      this.scaleY = 1.24;
+      this.scaleX = 0.8;
+      this.scaleY = 1.2;
       this.hooks.onJump?.();
       if (particlesOn) {
-        this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 5, this.colors.particle, 1.0);
+        this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, accent, 1.05);
       }
     } else if (!this.wasGrounded && s.grounded) {
       const impact = Math.min(1, Math.abs(prevVy) / 520);
-      this.scaleX = 1 + 0.28 * impact;
-      this.scaleY = 1 - 0.24 * impact;
+      this.scaleX = 1 + 0.24 * impact;
+      this.scaleY = 1 - 0.2 * impact;
       this.hooks.onLand?.(impact);
       if (particlesOn) {
-        this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, this.colors.particle, 0.8 + impact * 0.6);
+        this.emitBurst(s.x + s.width * 0.5, s.y + s.height, 6, accent, 0.75 + impact * 0.6);
       }
     } else if (prevState !== 'wall-jump' && s.movementState === 'wall-jump') {
-      this.scaleX = 0.76;
-      this.scaleY = 1.22;
+      this.scaleX = 0.78;
+      this.scaleY = 1.2;
       this.hooks.onWallJump?.();
       if (particlesOn) {
         const wallX = s.vx > 0 ? s.x : s.x + s.width;
-        this.emitBurst(wallX, s.y + s.height * 0.55, 6, PALETTE.amberHex, 1.15);
+        this.emitBurst(wallX, s.y + s.height * 0.55, 7, accent, 1.2);
       }
     }
 
     if (particlesOn && s.wallSliding) {
       this.slideDustTimer += dtSec;
-      if (this.slideDustTimer >= 0.055) {
+      if (this.slideDustTimer >= 0.05) {
         this.slideDustTimer = 0;
         const wallX = s.touchingWallLeft ? s.x : s.x + s.width;
         this.spawnParticle(
           wallX,
           s.y + 8 + ((this.animTime * 197) % 14),
-          -s.wallContactSide * 26,
-          -35,
+          -s.wallContactSide * 30,
+          -40,
           3,
           0.26,
-          PALETTE.amberHex,
+          accent,
         );
       }
     } else {
@@ -274,16 +369,16 @@ export class Player {
 
     if (particlesOn && s.grounded && Math.abs(s.vx) > 150) {
       this.runDustTimer += dtSec;
-      if (this.runDustTimer >= 0.11) {
+      if (this.runDustTimer >= 0.1) {
         this.runDustTimer = 0;
         this.spawnParticle(
           s.x + s.width * 0.5 - s.facing * 5,
           s.y + s.height - 1,
-          -s.facing * 32,
-          -20,
+          -s.facing * 36,
+          -22,
           3,
-          0.24,
-          this.colors.particle,
+          0.22,
+          accent,
         );
       }
     } else {
@@ -296,6 +391,31 @@ export class Player {
       this.stridePhase = 0;
     }
 
+    // Dynamic lean angle for expressive cyber-armor motion.
+    let targetTilt = 0;
+    if (s.wallSliding) {
+      targetTilt = s.wallContactSide * -0.14;
+    } else if (!s.grounded) {
+      targetTilt = (s.vx / 280) * 0.16;
+    } else if (Math.abs(s.vx) > 15) {
+      targetTilt = (s.vx / 280) * 0.12;
+    }
+    this.tiltRad += (targetTilt - this.tiltRad) * Math.min(1, dtSec * 14);
+
+    // Spawn sleek cyan/coral afterimages when airborne or moving swiftly.
+    if (this.builtinTextureKey && particlesOn) {
+      const fast = Math.hypot(s.vx, s.vy) > 240 || s.movementState === 'wall-jump';
+      if (fast) {
+        this.ghostSpawnTimer += dtSec;
+        if (this.ghostSpawnTimer >= 0.045) {
+          this.ghostSpawnTimer = 0;
+          this.spawnGhost(accent);
+        }
+      } else {
+        this.ghostSpawnTimer = 0;
+      }
+    }
+
     const recover = Math.min(1, dtSec * 14);
     this.scaleX += (1 - this.scaleX) * recover;
     this.scaleY += (1 - this.scaleY) * recover;
@@ -303,6 +423,47 @@ export class Player {
     this.wasGrounded = s.grounded;
     this.updateScarf(dtSec);
     this.updateParticles(dtSec);
+    this.updateGhosts(dtSec);
+  }
+
+  private spawnGhost(tint: number): void {
+    if (!this.builtinTextureKey) return;
+    const gh = this.ghosts[this.ghostCursor];
+    this.ghostCursor = (this.ghostCursor + 1) % MAX_GHOSTS;
+    const s = this.physics.state;
+    gh.active = true;
+    gh.x = s.x + s.width * 0.5;
+    gh.y = s.y + s.height + 1;
+    gh.flipX = s.facing < 0;
+    gh.rotation = this.tiltRad;
+    gh.scaleX = this.scaleX;
+    gh.scaleY = this.scaleY;
+    gh.life = gh.maxLife;
+    gh.sprite.setTexture(this.builtinTextureKey);
+    gh.sprite.setTint(tint);
+    gh.sprite.setDisplaySize(
+      HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT * gh.scaleX,
+      HERO_SPRITE_HEIGHT * gh.scaleY,
+    );
+    gh.sprite.setPosition(gh.x, gh.y);
+    gh.sprite.setFlipX(gh.flipX);
+    gh.sprite.setRotation(gh.rotation);
+    gh.sprite.setAlpha(0.38);
+    gh.sprite.setVisible(true);
+  }
+
+  private updateGhosts(dtSec: number): void {
+    for (let i = 0; i < this.ghosts.length; i += 1) {
+      const gh = this.ghosts[i];
+      if (!gh.active) continue;
+      gh.life -= dtSec;
+      if (gh.life <= 0) {
+        gh.active = false;
+        gh.sprite.setVisible(false);
+        continue;
+      }
+      gh.sprite.setAlpha((gh.life / gh.maxLife) * 0.34);
+    }
   }
 
   private updateScarf(dtSec: number): void {
@@ -399,16 +560,39 @@ export class Player {
       if (!p.active) continue;
       const ratio = p.life / p.maxLife;
       const sz = Math.max(1, p.size * ratio);
-      g.fillStyle(p.color, ratio * 0.9);
+      g.fillStyle(p.color, ratio * 0.92);
       g.fillRect(p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
     }
 
     if (s.grounded) {
-      g.fillStyle(this.colors.outline, 0.35);
-      g.fillEllipse(rx + s.width * 0.5, ry + s.height + 1, 20, 5);
+      g.fillStyle(0x0b0814, 0.42);
+      g.fillEllipse(rx + s.width * 0.5, ry + s.height + 1, 22, 5);
     }
 
-    if (this.activeSkin.type === 'spritesheet' && this.customTextureKey) {
+    // 1. Built-in uploaded cyber-armor pixel sprite (KAI / NOVA).
+    if (this.builtinTextureKey) {
+      this.customSprite.setVisible(false);
+      this.heroSprite.setVisible(true);
+
+      const isRunning = s.grounded && Math.abs(s.vx) > 12;
+      const idleBreath = s.grounded && !isRunning ? 1 + Math.sin(this.animTime * 4) * 0.025 : 1;
+      const strideBob = isRunning ? Math.abs(Math.sin(this.stridePhase)) * -3.5 : 0;
+
+      const baseW = HERO_SPRITE_HEIGHT * HERO_SPRITE_ASPECT;
+      const baseH = HERO_SPRITE_HEIGHT;
+      this.heroSprite.setDisplaySize(
+        baseW * this.scaleX,
+        baseH * this.scaleY * idleBreath,
+      );
+      this.heroSprite.setPosition(rx + s.width * 0.5, ry + s.height + 1 + strideBob);
+      this.heroSprite.setFlipX(s.facing < 0);
+      this.heroSprite.setRotation(this.tiltRad);
+
+      // Subtle glowing aura halo around torso/visor.
+      g.fillStyle(this.getAccentColor(), 0.14);
+      g.fillCircle(rx + s.width * 0.5, ry + s.height - 32 + strideBob, 16);
+    } else if (this.activeSkin.type === 'spritesheet' && this.customTextureKey) {
+      this.heroSprite.setVisible(false);
       let frameIdx = 0;
       if (s.wallSliding) {
         frameIdx = 5;
@@ -424,6 +608,7 @@ export class Player {
       this.customSprite.setFlipX(s.facing < 0);
       this.customSprite.setScale(this.scaleX, this.scaleY);
     } else {
+      this.heroSprite.setVisible(false);
       this.customSprite.setVisible(false);
       this.renderPaletteHero(g, rx, ry);
     }
@@ -566,6 +751,10 @@ export class Player {
   destroy(): void {
     this.graphics.destroy();
     this.debugGraphics.destroy();
+    this.heroSprite.destroy();
     this.customSprite.destroy();
+    for (const gh of this.ghosts) {
+      gh.sprite.destroy();
+    }
   }
 }

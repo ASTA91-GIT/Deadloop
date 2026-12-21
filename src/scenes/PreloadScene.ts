@@ -35,7 +35,8 @@ export class PreloadScene extends BaseScene {
       this.drawProgress(1);
     });
 
-    this.drawProgress(1);
+    this.load.image('hero-cyber', './assets/characters/hero-cyber.png');
+    this.load.image('hero-cyber-nova', './assets/characters/hero-cyber-nova.png');
   }
 
   create(): void {
