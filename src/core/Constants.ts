@@ -1,7 +1,7 @@
 export const GAME_TITLE = 'DEADLOOP';
 export const GAME_TAGLINE = 'Every failure brings you closer to the truth.';
-export const GAME_VERSION = '0.2.0';
-export const GAME_BUILD_LABEL = 'M2 PHYSICS';
+export const GAME_VERSION = '1.0.0';
+export const GAME_BUILD_LABEL = 'THE LAST RESET';
 
 export const DISPLAY = {
   WIDTH: 1280,
@@ -94,4 +94,4 @@ export const PALETTE = {
   textMuted: '#c2a6c9',
 } as const;
 
-export const FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+export const FONT_FAMILY = '"Chakra Petch", "Segoe UI", system-ui, -apple-system, sans-serif';
