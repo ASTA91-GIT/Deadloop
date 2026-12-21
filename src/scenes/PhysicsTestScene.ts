@@ -44,7 +44,7 @@ import { EchoManager } from '../systems/EchoManager';
 import { renderLevelObstacles } from '../systems/ObstacleRenderer';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
-import { TouchControls } from '../ui/TouchControls';
+import { isTouchDevice, TouchControls } from '../ui/TouchControls';
 
 /**
  * Full DEADLOOP Campaign Scene powering ALL 40 levels across 4 Worlds:
@@ -1032,6 +1032,7 @@ export class PhysicsTestScene extends BaseScene {
     const echoLabel = this.echoManager.isRecording
       ? '● REC ECHO'
       : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;
+    this.touchControls?.updateActionLabel(this.abilityState.kind === 'phase');
     const streakLabel = PhysicsTestScene.flowStreak >= 2 ? `  ·  🔥 ×${PhysicsTestScene.flowStreak}` : '';
     this.statusText.setText(`${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${streakLabel}`);
   }
@@ -1170,20 +1171,22 @@ export class PhysicsTestScene extends BaseScene {
     g.closePath();
     g.fillPath();
 
-    this.add
-      .text(
-        DISPLAY.WIDTH / 2,
-        674,
-        'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET · F3: DEBUG',
-        {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
-          color: PALETTE.textMuted,
-          letterSpacing: 1.2,
-        },
-      )
-      .setOrigin(0.5)
-      .setDepth(4);
+    if (!isTouchDevice()) {
+      this.add
+        .text(
+          DISPLAY.WIDTH / 2,
+          674,
+          'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET · F3: DEBUG',
+          {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            color: PALETTE.textMuted,
+            letterSpacing: 1.2,
+          },
+        )
+        .setOrigin(0.5)
+        .setDepth(4);
+    }
   }
 
   private getExtraObstacleDefs(): ExtraObstacleDefs {

@@ -7,6 +7,10 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="description" content="DEADLOOP — Every failure brings you closer to the truth." />
+    <meta name="theme-color" content="#1f1425" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>DEADLOOP</title>
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
     <style>
@@ -23,19 +27,71 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background-color: #05080d;
+        background-color: #1f1425;
         color: #fff6e9;
         font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
         -webkit-user-select: none;
         user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
         touch-action: none;
       }
 
       #game-root {
+        position: fixed;
+        inset: 0;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         overflow: hidden;
-        background-color: #21183b;
+        background-color: #1f1425;
+      }
+
+      #rotate-hint {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(20, 12, 26, 0.94);
+        color: #fff6e9;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+        padding: 24px;
+      }
+
+      #rotate-hint .icon {
+        font-size: 40px;
+        color: #ffd166;
+        animation: deadloop-tilt 1.8s ease-in-out infinite;
+      }
+
+      #rotate-hint button {
+        margin-top: 6px;
+        background: #3b2b45;
+        color: #ffd166;
+        border: 1.5px solid #ffd166;
+        padding: 8px 18px;
+        font-family: inherit;
+        font-weight: 700;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        cursor: pointer;
+      }
+
+      @keyframes deadloop-tilt {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-90deg); }
+      }
+
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate-hint:not(.dismissed) {
+          display: flex;
+        }
       }
 
       #game-root canvas {
@@ -58,6 +114,12 @@
   </head>
   <body>
     <div id="game-root" aria-label="DEADLOOP game viewport"></div>
+    <div id="rotate-hint" role="dialog" aria-label="Rotate device to landscape">
+      <div class="icon">⟳</div>
+      <div style="font-size:18px;font-weight:700;letter-spacing:0.14em;color:#ffd166;">ROTATE FOR BEST PLAY</div>
+      <div style="font-size:13px;color:#e6d8e8;max-width:280px;">DEADLOOP plays best in landscape mode with dual-thumb controls.</div>
+      <button type="button" onclick="this.parentElement.classList.add('dismissed')">PLAY IN PORTRAIT</button>
+    </div>
     <noscript>DEADLOOP requires JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

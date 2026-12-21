@@ -47,9 +47,12 @@ export function createPhaserConfig(
       },
     },
     input: {
+      activePointers: 5,
       keyboard: true,
       mouse: true,
-      touch: true,
+      touch: {
+        capture: true,
+      },
       gamepad: false,
     },
     disableContextMenu: true,
