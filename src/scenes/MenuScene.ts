@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { BaseScene } from './BaseScene';
 import {
@@ -47,22 +48,18 @@ export class MenuScene extends BaseScene {
     this.buildActions();
     this.buildFooter();
 
+    soundFX.silenceLoops();
+    musicEngine.play('menu');
+
     const active = saveManager.getActiveCharacter();
     if (this.heroSprite && this.textures.exists(active.textureKey)) {
+      ensureHeroAnimations(this, active.textureKey);
       this.heroSprite.stop();
-      if (active.kind === 'animated') {
-        ensureHeroAnimations(this, active.textureKey);
-        this.heroSprite.setTexture(active.textureKey, 0);
-        this.heroSprite.setDisplaySize(128 * (80 / 92), 128);
-        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 70);
-        this.heroSprite.setVisible(true);
-        this.heroSprite.play(`${active.textureKey}-idle`, true);
-      } else {
-        this.heroSprite.setTexture(active.textureKey);
-        this.heroSprite.setDisplaySize(124 * (active.width / active.height), 124);
-        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 74);
-        this.heroSprite.setVisible(true);
-      }
+      this.heroSprite.setTexture(active.textureKey, 0);
+      this.heroSprite.setDisplaySize(138 * (80 / 74), 138);
+      this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 68);
+      this.heroSprite.setVisible(true);
+      this.heroSprite.play(`${active.textureKey}-idle`, true);
     }
 
     const kb = this.input.keyboard;
@@ -114,11 +111,6 @@ export class MenuScene extends BaseScene {
     const active = saveManager.getActiveCharacter();
     g.fillStyle(active.accentHex, 0.18);
     g.fillCircle(148, DISPLAY.HEIGHT - 134, 44 + Math.sin(this.elapsedSec * 2.5) * 4);
-
-    if (active.kind === 'roster' && this.heroSprite) {
-      const breath = 1 + Math.sin(this.elapsedSec * 3.1) * 0.025;
-      this.heroSprite.setDisplaySize(124 * (active.width / active.height), 124 * breath);
-    }
   }
 
   private buildHeader(): void {

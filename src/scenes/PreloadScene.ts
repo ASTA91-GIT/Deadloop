@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ROSTER_SKINS } from '../characters/RosterCatalog';
+import { ALL_CHARACTERS } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import {
   DISPLAY,
@@ -36,19 +36,12 @@ export class PreloadScene extends BaseScene {
       this.drawProgress(1);
     });
 
-    this.load.image('hero-cyber', './assets/characters/hero-cyber.png');
-    this.load.image('hero-cyber-nova', './assets/characters/hero-cyber-nova.png');
-    this.load.spritesheet('hero-cyber-sheet', './assets/characters/hero-cyber-sheet.png', {
-      frameWidth: 80,
-      frameHeight: 92,
-    });
-    this.load.spritesheet('hero-cyber-nova-sheet', './assets/characters/hero-cyber-nova-sheet.png', {
-      frameWidth: 80,
-      frameHeight: 92,
-    });
-
-    for (const skin of ROSTER_SKINS) {
-      this.load.image(skin.textureKey, skin.path);
+    for (const char of ALL_CHARACTERS) {
+      this.load.image(char.previewTextureKey, char.path);
+      this.load.spritesheet(char.textureKey, char.sheetPath, {
+        frameWidth: 80,
+        frameHeight: 74,
+      });
     }
   }
 

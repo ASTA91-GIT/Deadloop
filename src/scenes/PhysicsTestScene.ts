@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { BaseScene } from './BaseScene';
 import { gameEvents } from '../core/EventBus';
@@ -79,6 +80,8 @@ export class PhysicsTestScene extends BaseScene {
     saveManager.save();
 
     this.cameras.main.setBackgroundColor(this.world.theme.skyTop);
+    musicEngine.play(this.world.id);
+    soundFX.silenceLoops();
     drawSunburstBackdrop(this, {
       showSkyline: true,
       sunX: 960,
@@ -105,10 +108,19 @@ export class PhysicsTestScene extends BaseScene {
           soundFX.wallJump();
           if (saveManager.recordWallJump()) this.showToast('ACHIEVEMENT: WALL RUNNER');
         },
+        onFootstep: (running) => {
+          soundFX.footstep(running);
+        },
         onLand: (impact) => {
-          soundFX.land();
+          soundFX.land(impact);
           if (saveManager.current.settings.screenShake && impact > 0.72) {
             this.cameras.main.shake(90, 0.004 * impact);
+          }
+        },
+        onFlatSplat: () => {
+          soundFX.flatSplat();
+          if (saveManager.current.settings.screenShake) {
+            this.cameras.main.shake(210, 0.014);
           }
         },
         onHurt: () => {
@@ -155,11 +167,14 @@ export class PhysicsTestScene extends BaseScene {
       gameEvents.on('window:blur', () => {
         this.inputManager?.resetAll();
         this.latchedJumpPress = false;
+        soundFX.silenceLoops();
+        musicEngine.setPaused(true);
       }),
     );
     this.trackCleanup(
       gameEvents.on('window:focus', () => {
         this.timestep.flushAccumulator();
+        if (!gameState.paused) musicEngine.setPaused(false);
       }),
     );
 
@@ -168,6 +183,7 @@ export class PhysicsTestScene extends BaseScene {
       this.timestep.flushAccumulator();
       this.inputManager?.resetAll();
       this.latchedJumpPress = false;
+      musicEngine.setPaused(false);
       gameEvents.emit('game:paused', { paused: false });
       this.emitTelemetry(this.timestep.alpha);
     };
@@ -210,6 +226,8 @@ export class PhysicsTestScene extends BaseScene {
     });
 
     this.player.render(result.alpha, gameState.debugOverlay);
+    soundFX.updateFallWind(this.player.fallWindIntensity);
+    soundFX.updateWallSlide(this.player.state.wallSliding);
     this.timerText?.setText(`${this.runTimeSec.toFixed(2)}s`);
 
     this.telemetryTimerMs += delta;
@@ -376,6 +394,8 @@ export class PhysicsTestScene extends BaseScene {
     gameState.paused = true;
     this.inputManager?.resetAll();
     this.latchedJumpPress = false;
+    soundFX.silenceLoops();
+    musicEngine.setPaused(true);
     gameEvents.emit('game:paused', { paused: true });
     this.emitTelemetry(this.timestep.alpha);
 
@@ -592,7 +612,7 @@ export class PhysicsTestScene extends BaseScene {
 
   private buildDebugOverlay(): void {
     const bg = this.add
-      .rectangle(0, 0, 278, 166, PALETTE.concreteShadowHex, 0.9)
+      .rectangle(0, 0, 290, 186, PALETTE.concreteShadowHex, 0.9)
       .setOrigin(0, 0)
       .setStrokeStyle(2, PALETTE.amberHex, 0.9);
 
@@ -626,12 +646,14 @@ export class PhysicsTestScene extends BaseScene {
       `GROUNDED ${s.grounded ? 'TRUE' : 'FALSE'}`,
       `WALL     ${wallLabel}${s.wallSliding ? ' (SLIDE)' : ''}`,
       `STATE    ${s.movementState.toUpperCase()} (${this.player.animationState.toUpperCase()})`,
+      `FLAT     ${this.player.isFlattened ? this.player.flatRemainingSec.toFixed(2) + 's' : 'OFF'}`,
       `BUFFER   ${(s.jumpBufferTimer * 1000).toFixed(0)} ms`,
       `COYOTE   ${(s.coyoteTimer * 1000).toFixed(0)} ms`,
     ]);
   }
 
   protected override onBeforeCleanup(): void {
+    soundFX.silenceLoops();
     this.inputManager?.destroy();
     this.inputManager = undefined;
     this.player?.destroy();

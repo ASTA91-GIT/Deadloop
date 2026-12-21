@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import {
   ALL_CHARACTERS,
@@ -50,6 +51,8 @@ export class OptionsHubScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    musicEngine.play('menu');
+    soundFX.silenceLoops();
     drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 380, sunRadius: 140 });
 
     const floor = this.add.graphics();
@@ -409,67 +412,63 @@ export class OptionsHubScene extends BaseScene {
     c.add(
       this.add.text(
         stageX,
-        478,
-        active.kind === 'animated'
-          ? '24-FRAME ANIMATED CYBER ARMOR'
-          : `ROSTER ${active.group.toUpperCase()}  ·  COLOR ${active.tag}`,
+        476,
+        `24-FRAME ANIMATED  ·  ${active.group.toUpperCase()}  ·  ${active.tag}`,
         {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
           fontStyle: 'bold',
           color: active.accent,
-          letterSpacing: 1.5,
+          letterSpacing: 1.2,
         },
       ).setOrigin(0.5),
     );
 
     if (this.previewSprite && this.textures.exists(active.textureKey)) {
-      if (active.kind === 'animated') {
-        ensureHeroAnimations(this, active.textureKey);
-        this.previewSprite.setTexture(active.textureKey, 0);
-        this.previewSprite.setPosition(stageX, 418);
-        this.previewSprite.setDisplaySize(172 * (80 / 92), 172);
-        this.previewSprite.setVisible(true);
-        this.previewSprite.play(`${active.textureKey}-${this.previewAnim}`, true);
+      ensureHeroAnimations(this, active.textureKey);
+      this.previewSprite.stop();
+      this.previewSprite.setTexture(active.textureKey, 0);
+      this.previewSprite.setPosition(stageX, 418);
+      this.previewSprite.setDisplaySize(188 * (80 / 74), 188);
+      this.previewSprite.setVisible(true);
+      this.previewSprite.play(`${active.textureKey}-${this.previewAnim}`, true);
 
-        const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt'];
-        previewClips.forEach((clip, i) => {
-          const bx = stageX - 96 + (i % 3) * 96;
-          const by = 508 + Math.floor(i / 3) * 28;
-          const selected = this.previewAnim === clip;
-          const pill = this.add
-            .text(bx, by, clip.toUpperCase(), {
-              fontFamily: FONT_FAMILY,
-              fontSize: '10px',
-              fontStyle: 'bold',
-              color: selected ? '#181126' : PALETTE.textPrimary,
-              backgroundColor: selected ? '#ffd166' : '#3d3152',
-              padding: { x: 10, y: 4 },
-            })
-            .setOrigin(0.5)
-            .setInteractive({ useHandCursor: true });
-          pill.on('pointerup', () => {
-            soundFX.click();
-            this.previewAnim = clip;
-            this.renderActiveTab();
-          });
-          c.add(pill);
+      // Show ALL 7 preview clip buttons for EVERY SINGLE ONE of the 22 characters!
+      const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt', 'flat'];
+      previewClips.forEach((clip, i) => {
+        const isLast = i === previewClips.length - 1;
+        const bx = isLast ? stageX : stageX - 96 + (i % 3) * 96;
+        const by = isLast ? 554 : 502 + Math.floor(i / 3) * 26;
+        const selected = this.previewAnim === clip;
+        const pill = this.add
+          .text(bx, by, isLast ? 'FLAT (0.5s SPLAT)' : clip.toUpperCase(), {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: selected ? '#181126' : PALETTE.textPrimary,
+            backgroundColor: selected ? (clip === 'flat' ? '#ff6b4a' : '#ffd166') : '#3d3152',
+            padding: { x: 10, y: 3 },
+          })
+          .setOrigin(0.5)
+          .setInteractive({ useHandCursor: true });
+        pill.on('pointerup', () => {
+          if (clip === 'flat') soundFX.flatSplat();
+          else if (clip === 'hurt') soundFX.hurt();
+          else if (clip === 'jump') soundFX.jump();
+          else soundFX.click();
+          this.previewAnim = clip;
+          this.renderActiveTab();
         });
-      } else {
-        this.previewSprite.stop();
-        this.previewSprite.setTexture(active.textureKey);
-        this.previewSprite.setPosition(stageX, 418);
-        this.previewSprite.setDisplaySize(164 * (active.width / active.height), 164);
-        this.previewSprite.setVisible(true);
-      }
+        c.add(pill);
+      });
     }
 
     c.add(
       new IndustrialButton(this, {
         x: stageX,
-        y: 572,
+        y: 590,
         width: 248,
-        height: 44,
+        height: 40,
         label: 'PLAY AS ' + active.name,
         fontSize: '13px',
         letterSpacing: 2,
@@ -492,16 +491,14 @@ export class OptionsHubScene extends BaseScene {
 
     const active = saveManager.getActiveCharacter();
     const glowHex =
-      active.kind === 'animated' && this.previewAnim === 'hurt'
+      this.previewAnim === 'hurt'
         ? 0xff4d6d
-        : active.accentHex;
+        : this.previewAnim === 'flat'
+          ? PALETTE.amberHex
+          : active.accentHex;
+    const glowY = this.previewAnim === 'flat' ? 396 : 336;
     g.fillStyle(glowHex, 0.2);
-    g.fillCircle(992, 336, 62 + Math.sin(this.previewTimer * 2.4) * 5);
-
-    if (active.kind === 'roster' && this.previewSprite) {
-      const breath = 1 + Math.sin(this.previewTimer * 3.1) * 0.025;
-      this.previewSprite.setDisplaySize(164 * (active.width / active.height), 164 * breath);
-    }
+    g.fillCircle(992, glowY, this.previewAnim === 'flat' ? 48 : 62 + Math.sin(this.previewTimer * 2.4) * 5);
   }
 
   // ---- PROFILE ----
@@ -704,9 +701,20 @@ export class OptionsHubScene extends BaseScene {
     const st = saveManager.current.settings;
     const toggles: Array<{ label: string; value: boolean; onToggle: () => void }> = [
       {
-        label: 'SOUND EFFECTS (WEB AUDIO)',
+        label: 'BACKGROUND MUSIC (OST)',
+        value: st.musicEnabled,
+        onToggle: () => {
+          st.musicEnabled = !st.musicEnabled;
+          musicEngine.updateVolume();
+        },
+      },
+      {
+        label: 'SOUND EFFECTS (FALL, STEPS, SPLAT)',
         value: st.sfxEnabled,
-        onToggle: () => { st.sfxEnabled = !st.sfxEnabled; },
+        onToggle: () => {
+          st.sfxEnabled = !st.sfxEnabled;
+          if (!st.sfxEnabled) soundFX.silenceLoops();
+        },
       },
       {
         label: 'DUST & SPARK PARTICLES',
@@ -714,7 +722,7 @@ export class OptionsHubScene extends BaseScene {
         onToggle: () => { st.particlesEnabled = !st.particlesEnabled; },
       },
       {
-        label: 'LANDING & CLEAR SCREEN SHAKE',
+        label: 'LANDING & SPLAT SCREEN SHAKE',
         value: st.screenShake,
         onToggle: () => { st.screenShake = !st.screenShake; },
       },
@@ -726,15 +734,15 @@ export class OptionsHubScene extends BaseScene {
     ];
 
     toggles.forEach((item, idx) => {
-      const y = 238 + idx * 62;
+      const y = 226 + idx * 54;
       c.add(
-        this.add.rectangle(460, y, 740, 48, PALETTE.deepSteelHex, 0.94)
+        this.add.rectangle(460, y, 740, 44, PALETTE.deepSteelHex, 0.94)
           .setStrokeStyle(1.5, PALETTE.edgeHex, 0.8),
       );
       c.add(
         this.add.text(114, y, item.label, {
           fontFamily: FONT_FAMILY,
-          fontSize: '13px',
+          fontSize: '12px',
           fontStyle: 'bold',
           color: PALETTE.textPrimary,
           letterSpacing: 1.5,
@@ -744,8 +752,8 @@ export class OptionsHubScene extends BaseScene {
         new IndustrialButton(this, {
           x: 750,
           y,
-          width: 120,
-          height: 34,
+          width: 112,
+          height: 32,
           label: item.value ? 'ON' : 'OFF',
           accentHex: item.value ? PALETTE.thinDeckHex : PALETTE.edgeHex,
           onClick: () => {
@@ -758,26 +766,66 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
-    const vy = 238 + 4 * 62;
+    const vy = 226 + 5 * 54;
     c.add(
-      this.add.rectangle(460, vy, 740, 48, PALETTE.deepSteelHex, 0.94)
+      this.add.rectangle(460, vy, 740, 44, PALETTE.deepSteelHex, 0.94)
         .setStrokeStyle(1.5, PALETTE.edgeHex, 0.8),
     );
     c.add(
-      this.add.text(114, vy, `SFX VOLUME: ${Math.round(st.sfxVolume * 100)}%`, {
+      this.add.text(114, vy, `MUSIC VOL: ${Math.round(st.musicVolume * 100)}%   |   SFX VOL: ${Math.round(st.sfxVolume * 100)}%`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
       }).setOrigin(0, 0.5),
     );
     c.add(
       new IndustrialButton(this, {
-        x: 686,
+        x: 618,
         y: vy,
-        width: 56,
-        height: 34,
-        label: '−',
+        width: 48,
+        height: 30,
+        label: 'M−',
+        fontSize: '11px',
+        letterSpacing: 0,
+        accentHex: PALETTE.cyanHex,
+        onClick: () => {
+          st.musicVolume = Math.max(0, Number((st.musicVolume - 0.1).toFixed(1)));
+          saveManager.save();
+          musicEngine.updateVolume();
+          soundFX.click();
+          this.renderActiveTab();
+        },
+      }),
+    );
+    c.add(
+      new IndustrialButton(this, {
+        x: 672,
+        y: vy,
+        width: 48,
+        height: 30,
+        label: 'M+',
+        fontSize: '11px',
+        letterSpacing: 0,
+        accentHex: PALETTE.cyanHex,
+        onClick: () => {
+          st.musicVolume = Math.min(1, Number((st.musicVolume + 0.1).toFixed(1)));
+          saveManager.save();
+          musicEngine.updateVolume();
+          soundFX.click();
+          this.renderActiveTab();
+        },
+      }),
+    );
+    c.add(
+      new IndustrialButton(this, {
+        x: 734,
+        y: vy,
+        width: 48,
+        height: 30,
+        label: 'S−',
+        fontSize: '11px',
+        letterSpacing: 0,
         accentHex: PALETTE.amberHex,
         onClick: () => {
           st.sfxVolume = Math.max(0, Number((st.sfxVolume - 0.1).toFixed(1)));
@@ -789,11 +837,13 @@ export class OptionsHubScene extends BaseScene {
     );
     c.add(
       new IndustrialButton(this, {
-        x: 762,
+        x: 788,
         y: vy,
-        width: 56,
-        height: 34,
-        label: '+',
+        width: 48,
+        height: 30,
+        label: 'S+',
+        fontSize: '11px',
+        letterSpacing: 0,
         accentHex: PALETTE.amberHex,
         onClick: () => {
           st.sfxVolume = Math.min(1, Number((st.sfxVolume + 0.1).toFixed(1)));

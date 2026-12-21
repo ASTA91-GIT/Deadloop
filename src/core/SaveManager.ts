@@ -11,6 +11,8 @@ export const SAVE_VERSION = 1;
 export interface GameSettings {
   sfxEnabled: boolean;
   sfxVolume: number; // 0..1
+  musicEnabled: boolean;
+  musicVolume: number; // 0..1
   particlesEnabled: boolean;
   screenShake: boolean;
   debugOverlayDefault: boolean;
@@ -85,6 +87,8 @@ export function createDefaultSave(): SaveDataV1 {
     settings: {
       sfxEnabled: true,
       sfxVolume: 0.55,
+      musicEnabled: true,
+      musicVolume: 0.35,
       particlesEnabled: true,
       screenShake: true,
       debugOverlayDefault: false,
@@ -156,6 +160,12 @@ function mergeSave(parsed: unknown): SaveDataV1 {
         typeof p.settings?.sfxVolume === 'number' && Number.isFinite(p.settings.sfxVolume)
           ? Math.max(0, Math.min(1, p.settings.sfxVolume))
           : def.settings.sfxVolume,
+      musicEnabled:
+        typeof p.settings?.musicEnabled === 'boolean' ? p.settings.musicEnabled : def.settings.musicEnabled,
+      musicVolume:
+        typeof p.settings?.musicVolume === 'number' && Number.isFinite(p.settings.musicVolume)
+          ? Math.max(0, Math.min(1, p.settings.musicVolume))
+          : def.settings.musicVolume,
       particlesEnabled:
         typeof p.settings?.particlesEnabled === 'boolean'
           ? p.settings.particlesEnabled

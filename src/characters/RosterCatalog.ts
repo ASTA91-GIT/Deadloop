@@ -8,39 +8,69 @@ export interface CharacterEntry {
   readonly kind: RunnerKind;
   readonly accent: string;
   readonly accentHex: number;
+  /** Unified 24-frame spritesheet key (80x74 px cells, frames 0..23). */
   readonly textureKey: string;
-  readonly previewTextureKey?: string;
+  readonly sheetPath: string;
+  /** Crisp single-frame portrait thumbnail texture key for cards. */
+  readonly previewTextureKey: string;
   readonly path: string;
   readonly width: number;
   readonly height: number;
 }
 
-/** 20 pixel-art roster runners imported from the character pack. */
-export const ROSTER_SKINS: ReadonlyArray<CharacterEntry> = [
-  { id: 'roster-01', name: 'NYX', tag: 'CYAN', group: 'male', kind: 'roster', accent: '#00e5ff', accentHex: 0x00e5ff, textureKey: 'roster-01', path: './assets/characters/roster/01_nyx_cyan.png', width: 55, height: 128 },
-  { id: 'roster-02', name: 'VEX', tag: 'BLUE', group: 'male', kind: 'roster', accent: '#3a86ff', accentHex: 0x3a86ff, textureKey: 'roster-02', path: './assets/characters/roster/02_vex_blue.png', width: 46, height: 128 },
-  { id: 'roster-03', name: 'RIVEN', tag: 'CRIMSON', group: 'male', kind: 'roster', accent: '#ff4d6d', accentHex: 0xff4d6d, textureKey: 'roster-03', path: './assets/characters/roster/03_riven_crimson.png', width: 59, height: 128 },
-  { id: 'roster-04', name: 'KAIRO', tag: 'VIOLET', group: 'male', kind: 'roster', accent: '#8338ec', accentHex: 0x8338ec, textureKey: 'roster-04', path: './assets/characters/roster/04_kairo_violet.png', width: 55, height: 128 },
-  { id: 'roster-05', name: 'AXIOM', tag: 'AMBER', group: 'male', kind: 'roster', accent: '#ffbe0b', accentHex: 0xffbe0b, textureKey: 'roster-05', path: './assets/characters/roster/05_axiom_amber.png', width: 48, height: 128 },
-  { id: 'roster-06', name: 'GHOST', tag: 'OBSIDIAN', group: 'male', kind: 'roster', accent: '#c0cad8', accentHex: 0xc0cad8, textureKey: 'roster-06', path: './assets/characters/roster/06_ghost_obsidian.png', width: 57, height: 128 },
-  { id: 'roster-07', name: 'ZENITH', tag: 'CYAN', group: 'male', kind: 'roster', accent: '#2ec4b6', accentHex: 0x2ec4b6, textureKey: 'roster-07', path: './assets/characters/roster/07_zenith_cyan.png', width: 55, height: 128 },
-  { id: 'roster-08', name: 'VOLT', tag: 'LIME', group: 'male', kind: 'roster', accent: '#a8e600', accentHex: 0xa8e600, textureKey: 'roster-08', path: './assets/characters/roster/08_volt_lime.png', width: 45, height: 128 },
-  { id: 'roster-09', name: 'PHANTOM', tag: 'PURPLE', group: 'male', kind: 'roster', accent: '#9b5de5', accentHex: 0x9b5de5, textureKey: 'roster-09', path: './assets/characters/roster/09_phantom_purple.png', width: 46, height: 128 },
-  { id: 'roster-10', name: 'ATLAS', tag: 'ICE', group: 'male', kind: 'roster', accent: '#9bf6ff', accentHex: 0x9bf6ff, textureKey: 'roster-10', path: './assets/characters/roster/10_atlas_ice.png', width: 54, height: 128 },
+function makeRoster(
+  num: string,
+  slug: string,
+  name: string,
+  tag: string,
+  group: 'male' | 'female',
+  accent: string,
+  width: number,
+): CharacterEntry {
+  const base = `${num}_${slug}`;
+  return {
+    id: `roster-${num}`,
+    name,
+    tag,
+    group,
+    kind: 'roster',
+    accent,
+    accentHex: Number.parseInt(accent.slice(1), 16),
+    textureKey: `sheet-roster-${num}`,
+    sheetPath: `./assets/characters/sheets/${base}-sheet.png`,
+    previewTextureKey: `roster-${num}`,
+    path: `./assets/characters/roster/${base}.png`,
+    width,
+    height: 128,
+  };
+}
 
-  { id: 'roster-11', name: 'NOVA', tag: 'CYAN', group: 'female', kind: 'roster', accent: '#00e5ff', accentHex: 0x00e5ff, textureKey: 'roster-11', path: './assets/characters/roster/11_nova_cyan.png', width: 60, height: 128 },
-  { id: 'roster-12', name: 'ASTRA', tag: 'ICE', group: 'female', kind: 'roster', accent: '#9bf6ff', accentHex: 0x9bf6ff, textureKey: 'roster-12', path: './assets/characters/roster/12_astra_ice.png', width: 55, height: 128 },
-  { id: 'roster-13', name: 'ROGUE', tag: 'CRIMSON', group: 'female', kind: 'roster', accent: '#ff4d6d', accentHex: 0xff4d6d, textureKey: 'roster-13', path: './assets/characters/roster/13_rogue_crimson.png', width: 51, height: 128 },
-  { id: 'roster-14', name: 'WRAITH', tag: 'VIOLET', group: 'female', kind: 'roster', accent: '#8338ec', accentHex: 0x8338ec, textureKey: 'roster-14', path: './assets/characters/roster/14_wraith_violet.png', width: 56, height: 128 },
-  { id: 'roster-15', name: 'LYRA', tag: 'MAGENTA', group: 'female', kind: 'roster', accent: '#ff2e97', accentHex: 0xff2e97, textureKey: 'roster-15', path: './assets/characters/roster/15_lyra_magenta.png', width: 50, height: 128 },
-  { id: 'roster-16', name: 'ONYX', tag: 'AMBER', group: 'female', kind: 'roster', accent: '#ffbe0b', accentHex: 0xffbe0b, textureKey: 'roster-16', path: './assets/characters/roster/16_onyx_amber.png', width: 49, height: 128 },
-  { id: 'roster-17', name: 'ARIA', tag: 'BLUE', group: 'female', kind: 'roster', accent: '#3a86ff', accentHex: 0x3a86ff, textureKey: 'roster-17', path: './assets/characters/roster/17_aria_blue.png', width: 49, height: 128 },
-  { id: 'roster-18', name: 'ECHO', tag: 'LIME', group: 'female', kind: 'roster', accent: '#a8e600', accentHex: 0xa8e600, textureKey: 'roster-18', path: './assets/characters/roster/18_echo_lime.png', width: 49, height: 128 },
-  { id: 'roster-19', name: 'SABLE', tag: 'PURPLE', group: 'female', kind: 'roster', accent: '#9b5de5', accentHex: 0x9b5de5, textureKey: 'roster-19', path: './assets/characters/roster/19_sable_purple.png', width: 51, height: 128 },
-  { id: 'roster-20', name: 'KIRA', tag: 'ROSE', group: 'female', kind: 'roster', accent: '#ff758f', accentHex: 0xff758f, textureKey: 'roster-20', path: './assets/characters/roster/20_kira_rose.png', width: 63, height: 128 },
+/** 20 pixel-art roster runners — all with full 24-frame animated sheets (incl. FLAT). */
+export const ROSTER_SKINS: ReadonlyArray<CharacterEntry> = [
+  makeRoster('01', 'nyx_cyan', 'NYX', 'CYAN', 'male', '#00e5ff', 55),
+  makeRoster('02', 'vex_blue', 'VEX', 'BLUE', 'male', '#3a86ff', 46),
+  makeRoster('03', 'riven_crimson', 'RIVEN', 'CRIMSON', 'male', '#ff4d6d', 59),
+  makeRoster('04', 'kairo_violet', 'KAIRO', 'VIOLET', 'male', '#8338ec', 55),
+  makeRoster('05', 'axiom_amber', 'AXIOM', 'AMBER', 'male', '#ffbe0b', 48),
+  makeRoster('06', 'ghost_obsidian', 'GHOST', 'OBSIDIAN', 'male', '#c0cad8', 57),
+  makeRoster('07', 'zenith_cyan', 'ZENITH', 'CYAN', 'male', '#2ec4b6', 55),
+  makeRoster('08', 'volt_lime', 'VOLT', 'LIME', 'male', '#a8e600', 45),
+  makeRoster('09', 'phantom_purple', 'PHANTOM', 'PURPLE', 'male', '#9b5de5', 46),
+  makeRoster('10', 'atlas_ice', 'ATLAS', 'ICE', 'male', '#9bf6ff', 54),
+
+  makeRoster('11', 'nova_cyan', 'NOVA', 'CYAN', 'female', '#00e5ff', 60),
+  makeRoster('12', 'astra_ice', 'ASTRA', 'ICE', 'female', '#9bf6ff', 55),
+  makeRoster('13', 'rogue_crimson', 'ROGUE', 'CRIMSON', 'female', '#ff4d6d', 51),
+  makeRoster('14', 'wraith_violet', 'WRAITH', 'VIOLET', 'female', '#8338ec', 56),
+  makeRoster('15', 'lyra_magenta', 'LYRA', 'MAGENTA', 'female', '#ff2e97', 50),
+  makeRoster('16', 'onyx_amber', 'ONYX', 'AMBER', 'female', '#ffbe0b', 49),
+  makeRoster('17', 'aria_blue', 'ARIA', 'BLUE', 'female', '#3a86ff', 49),
+  makeRoster('18', 'echo_lime', 'ECHO', 'LIME', 'female', '#a8e600', 49),
+  makeRoster('19', 'sable_purple', 'SABLE', 'PURPLE', 'female', '#9b5de5', 51),
+  makeRoster('20', 'kira_rose', 'KIRA', 'ROSE', 'female', '#ff758f', 63),
 ];
 
-/** 2 built-in 24-frame articulated cyber-armor suits. */
+/** 2 cyber-armor suits — unified 24-frame animated sheets (incl. FLAT). */
 export const ANIMATED_SUITS: ReadonlyArray<CharacterEntry> = [
   {
     id: 'builtin-kai',
@@ -50,7 +80,8 @@ export const ANIMATED_SUITS: ReadonlyArray<CharacterEntry> = [
     kind: 'animated',
     accent: '#22e8ff',
     accentHex: 0x22e8ff,
-    textureKey: 'hero-cyber-sheet',
+    textureKey: 'sheet-builtin-kai',
+    sheetPath: './assets/characters/sheets/builtin-kai-sheet.png',
     previewTextureKey: 'hero-cyber',
     path: './assets/characters/hero-cyber.png',
     width: 93,
@@ -64,7 +95,8 @@ export const ANIMATED_SUITS: ReadonlyArray<CharacterEntry> = [
     kind: 'animated',
     accent: '#ff4d6d',
     accentHex: 0xff4d6d,
-    textureKey: 'hero-cyber-nova-sheet',
+    textureKey: 'sheet-builtin-nova',
+    sheetPath: './assets/characters/sheets/builtin-nova-sheet.png',
     previewTextureKey: 'hero-cyber-nova',
     path: './assets/characters/hero-cyber-nova.png',
     width: 93,
