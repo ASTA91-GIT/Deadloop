@@ -12,7 +12,7 @@ export interface IndustrialButtonOptions {
 }
 
 /**
- * Reusable geometric button component matching DEADLOOP's industrial UI direction.
+ * Bold arcade-print button component matching the Sunburst Industrial visual identity.
  */
 export class IndustrialButton extends Phaser.GameObjects.Container {
   private readonly bg: Phaser.GameObjects.Graphics;
@@ -34,7 +34,7 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
     this.textObj = scene.add
       .text(0, 0, options.label, {
         fontFamily: FONT_FAMILY,
-        fontSize: '14px',
+        fontSize: '15px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 4,
@@ -75,26 +75,38 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
     const h = this.btnHeight;
     const hw = w / 2;
     const hh = h / 2;
+    const pressOffset = this.pressed ? 3 : 0;
 
     this.bg.clear();
-    const fillHex = this.pressed
-      ? PALETTE.structureHex
-      : this.hovered
-        ? 0x162130
-        : PALETTE.deepSteelHex;
-    const strokeHex = this.hovered || this.pressed ? this.accentHex : PALETTE.edgeHex;
 
-    this.bg.fillStyle(fillHex, 0.96);
-    this.bg.fillRect(-hw, -hh, w, h);
+    // Chunky hard drop shadow (print / arcade pop feel).
+    if (!this.pressed) {
+      this.bg.fillStyle(PALETTE.concreteShadowHex, 0.9);
+      this.bg.fillRoundedRect(-hw + 4, -hh + 5, w, h, 6);
+    }
 
-    this.bg.lineStyle(1, strokeHex, this.hovered ? 1 : 0.85);
-    this.bg.strokeRect(-hw, -hh, w, h);
+    // Main button plate.
+    const fillHex = this.hovered ? this.accentHex : PALETTE.structureHex;
+    const borderHex = this.hovered ? PALETTE.concreteTopHex : this.accentHex;
 
-    // Accent bar on left edge for visual crispness.
-    this.bg.fillStyle(this.accentHex, this.hovered || this.pressed ? 1 : 0.7);
-    this.bg.fillRect(-hw, -hh, 4, h);
+    this.bg.fillStyle(fillHex, 1);
+    this.bg.fillRoundedRect(-hw, -hh + pressOffset, w, h, 6);
 
-    this.textObj.setColor(this.hovered ? '#ffffff' : PALETTE.textPrimary);
-    this.setScale(this.pressed ? 0.985 : 1);
+    // Subtle top glossy highlight stripe.
+    this.bg.fillStyle(0xffffff, this.hovered ? 0.25 : 0.08);
+    this.bg.fillRoundedRect(-hw + 4, -hh + 3 + pressOffset, w - 8, 6, 3);
+
+    // Crisp colored accent stripe along left edge.
+    if (!this.hovered) {
+      this.bg.fillStyle(this.accentHex, 1);
+      this.bg.fillRoundedRect(-hw, -hh + pressOffset, 8, h, { tl: 6, bl: 6, tr: 0, br: 0 });
+    }
+
+    // Outer ink border.
+    this.bg.lineStyle(2, borderHex, 1);
+    this.bg.strokeRoundedRect(-hw, -hh + pressOffset, w, h, 6);
+
+    this.textObj.y = pressOffset;
+    this.textObj.setColor(this.hovered ? '#181126' : PALETTE.textPrimary);
   }
 }

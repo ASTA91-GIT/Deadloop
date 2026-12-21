@@ -8,12 +8,8 @@ import {
   PALETTE,
 } from '../core/GameConfig';
 import { SceneKeys } from '../core/SceneKeys';
+import { drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
-/**
- * Manifest-driven asset loader.
- * Currently establishes the loading pipeline and visual identity;
- * sprite sheets, audio, and Tiled JSON maps register here in later milestones.
- */
 export class PreloadScene extends BaseScene {
   private progressBar?: Phaser.GameObjects.Graphics;
   private statusText?: Phaser.GameObjects.Text;
@@ -27,6 +23,7 @@ export class PreloadScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    drawSunburstBackdrop(this, { showSkyline: false, sunX: DISPLAY.WIDTH / 2, sunY: DISPLAY.HEIGHT / 2 + 40, sunRadius: 130 });
     this.buildLoadingVisuals();
 
     this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
@@ -37,12 +34,10 @@ export class PreloadScene extends BaseScene {
       this.drawProgress(1);
     });
 
-    // Register milestone assets here as they are produced.
     this.drawProgress(1);
   }
 
   create(): void {
-    // Brief intentional hold so boot transition reads cleanly without feeling sluggish.
     this.time.delayedCall(220, () => {
       this.scene.start(SceneKeys.MENU);
     });
@@ -52,14 +47,20 @@ export class PreloadScene extends BaseScene {
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
 
-    const frame = this.add.graphics();
-    frame.lineStyle(1, PALETTE.edgeHex, 0.55);
-    frame.strokeRect(48, 48, DISPLAY.WIDTH - 96, DISPLAY.HEIGHT - 96);
+    this.add
+      .text(cx + 4, cy - 48, GAME_TITLE, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '48px',
+        fontStyle: 'bold',
+        color: '#160f24',
+        letterSpacing: 12,
+      })
+      .setOrigin(0.5);
 
     this.add
       .text(cx, cy - 52, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
-        fontSize: '42px',
+        fontSize: '48px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 12,
@@ -70,7 +71,8 @@ export class PreloadScene extends BaseScene {
       .text(cx, cy + 44, `INITIALIZING // ${GAME_BUILD_LABEL}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '12px',
-        color: PALETTE.textMuted,
+        fontStyle: 'bold',
+        color: PALETTE.textSecondary,
         letterSpacing: 3,
       })
       .setOrigin(0.5);
@@ -90,21 +92,23 @@ export class PreloadScene extends BaseScene {
 
     if (!this.progressBar) return;
     const width = 360;
-    const height = 4;
+    const height = 10;
     const x = DISPLAY.WIDTH / 2 - width / 2;
     const y = DISPLAY.HEIGHT / 2 + 12;
 
     this.progressBar.clear();
-    this.progressBar.fillStyle(PALETTE.structureHex, 1);
-    this.progressBar.fillRect(x, y, width, height);
+    this.progressBar.fillStyle(PALETTE.concreteShadowHex, 0.9);
+    this.progressBar.fillRoundedRect(x - 2, y - 2, width + 4, height + 4, 5);
 
     const fillW = width * clamped;
-    const half = fillW / 2;
     if (fillW > 0) {
+      const seg = fillW / 3;
       this.progressBar.fillStyle(PALETTE.cyanHex, 1);
-      this.progressBar.fillRect(x, y, half, height);
+      this.progressBar.fillRect(x, y, seg, height);
+      this.progressBar.fillStyle(PALETTE.amberHex, 1);
+      this.progressBar.fillRect(x + seg, y, seg, height);
       this.progressBar.fillStyle(PALETTE.magentaHex, 1);
-      this.progressBar.fillRect(x + half, y, fillW - half, height);
+      this.progressBar.fillRect(x + seg * 2, y, fillW - seg * 2, height);
     }
   }
 

@@ -22,12 +22,15 @@ export class PauseScene extends BaseScene {
     const cy = DISPLAY.HEIGHT / 2;
 
     this.add
-      .rectangle(cx, cy, DISPLAY.WIDTH, DISPLAY.HEIGHT, PALETTE.bgVoidHex, 0.72)
+      .rectangle(cx, cy, DISPLAY.WIDTH, DISPLAY.HEIGHT, PALETTE.concreteShadowHex, 0.68)
       .setInteractive();
 
     this.add
-      .rectangle(cx, cy, 380, 320, PALETTE.deepSteelHex, 0.96)
-      .setStrokeStyle(1, PALETTE.edgeHex, 0.95);
+      .rectangle(cx + 6, cy + 7, 384, 326, PALETTE.concreteShadowHex, 0.85);
+
+    this.add
+      .rectangle(cx, cy, 380, 322, PALETTE.deepSteelHex, 0.98)
+      .setStrokeStyle(2, PALETTE.concreteTopHex, 0.85);
 
     this.add
       .text(cx, cy - 116, 'PAUSED', {
@@ -40,10 +43,12 @@ export class PauseScene extends BaseScene {
       .setOrigin(0.5);
 
     const rule = this.add.graphics();
-    rule.fillStyle(PALETTE.cyanHex, 0.85);
-    rule.fillRect(cx - 80, cy - 82, 80, 2);
-    rule.fillStyle(PALETTE.magentaHex, 0.85);
-    rule.fillRect(cx, cy - 82, 80, 2);
+    rule.fillStyle(PALETTE.cyanHex, 1);
+    rule.fillRect(cx - 84, cy - 82, 56, 4);
+    rule.fillStyle(PALETTE.amberHex, 1);
+    rule.fillRect(cx - 28, cy - 82, 56, 4);
+    rule.fillStyle(PALETTE.magentaHex, 1);
+    rule.fillRect(cx + 28, cy - 82, 56, 4);
 
     this.add.existing(
       new IndustrialButton(this, {
@@ -52,7 +57,7 @@ export class PauseScene extends BaseScene {
         width: 240,
         height: 44,
         label: 'RESUME',
-        accentHex: PALETTE.cyanHex,
+        accentHex: PALETTE.thinDeckHex,
         onClick: () => this.resumeParent(),
       }),
     );
@@ -76,7 +81,7 @@ export class PauseScene extends BaseScene {
         width: 240,
         height: 44,
         label: 'RETURN TO MENU',
-        accentHex: PALETTE.magentaHex,
+        accentHex: PALETTE.wallGripHex,
         onClick: () => this.returnToMenu(),
       }),
     );

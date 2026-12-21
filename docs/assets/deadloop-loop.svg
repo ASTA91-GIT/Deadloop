@@ -1,14 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="DEADLOOP precision movement loop">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="DEADLOOP Sunburst movement preview">
   <defs>
-    <pattern id="g2" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#152030" stroke-width="1"/>
-    </pattern>
+    <linearGradient id="sky2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#21183b"/>
+      <stop offset="55%" stop-color="#6b345c"/>
+      <stop offset="100%" stop-color="#ee8561"/>
+    </linearGradient>
     <style>
       .lbl {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 10px;
+        font-weight: 700;
         letter-spacing: 2px;
-        fill: #64748b;
+        fill: #ffe4b8;
       }
       @keyframes runner {
         0%   { transform: translate(78px, 148px); }
@@ -24,69 +27,78 @@
       }
       @keyframes echo {
         0%   { transform: translate(78px, 148px); opacity: 0; }
-        12%  { opacity: 0.45; }
-        18%  { transform: translate(232px, 148px); opacity: 0.45; }
-        28%  { transform: translate(310px, 92px); opacity: 0.45; }
-        38%  { transform: translate(388px, 118px); opacity: 0.45; }
-        50%  { transform: translate(516px, 78px); opacity: 0.45; }
-        60%  { transform: translate(598px, 132px); opacity: 0.45; }
-        70%  { transform: translate(674px, 54px); opacity: 0.45; }
-        82%  { transform: translate(792px, 54px); opacity: 0.4; }
-        92%  { transform: translate(868px, 148px); opacity: 0.15; }
+        12%  { opacity: 0.42; }
+        18%  { transform: translate(232px, 148px); opacity: 0.42; }
+        28%  { transform: translate(310px, 92px); opacity: 0.42; }
+        38%  { transform: translate(388px, 118px); opacity: 0.42; }
+        50%  { transform: translate(516px, 78px); opacity: 0.42; }
+        60%  { transform: translate(598px, 132px); opacity: 0.42; }
+        70%  { transform: translate(674px, 54px); opacity: 0.42; }
+        82%  { transform: translate(792px, 54px); opacity: 0.35; }
+        92%  { transform: translate(868px, 148px); opacity: 0.12; }
         100% { transform: translate(78px, 148px); opacity: 0; }
-      }
-      @keyframes pulseExit {
-        0%, 100% { opacity: 0.35; }
-        50% { opacity: 1; }
       }
       .p-main { animation: runner 5.4s cubic-bezier(0.35, 0, 0.25, 1) infinite; }
       .p-echo { animation: echo 5.4s cubic-bezier(0.35, 0, 0.25, 1) -0.45s infinite; }
-      .exit { animation: pulseExit 1.8s ease-in-out infinite; }
     </style>
   </defs>
 
-  <rect width="960" height="220" rx="8" fill="#080b10"/>
-  <rect x="1" y="1" width="958" height="218" rx="8" fill="url(#g2)" opacity="0.65" stroke="#2c3a4f" stroke-width="1"/>
+  <rect width="960" height="220" rx="10" fill="url(#sky2)" stroke="#ffe4b8" stroke-width="1.5" opacity="0.98"/>
+  <circle cx="804" cy="116" r="56" fill="#ffd166" opacity="0.32"/>
 
-  <!-- Floor & platforms -->
-  <rect x="0" y="178" width="960" height="42" fill="#0f151e"/>
-  <line x1="0" y1="178" x2="960" y2="178" stroke="#2c3a4f" stroke-width="2"/>
+  <!-- Warm concrete floor & gold hazard curb -->
+  <rect x="0" y="178" width="960" height="42" rx="0" fill="#2d233d"/>
+  <rect x="0" y="178" width="960" height="4" fill="#ffe4b8"/>
+  <g fill="#ffbe0b" opacity="0.9">
+    <rect x="30" y="182" width="18" height="4"/>
+    <rect x="74" y="182" width="18" height="4"/>
+    <rect x="118" y="182" width="18" height="4"/>
+    <rect x="250" y="182" width="18" height="4"/>
+    <rect x="740" y="182" width="18" height="4"/>
+    <rect x="784" y="182" width="18" height="4"/>
+  </g>
 
-  <!-- Step / thin deck -->
-  <rect x="352" y="148" width="76" height="8" fill="#223044" stroke="#00e5ff" stroke-width="1"/>
+  <!-- Emerald thin deck -->
+  <rect x="352" y="148" width="76" height="8" fill="#2ec4b6" stroke="#160f24" stroke-width="1.5"/>
+  <rect x="354" y="149" width="72" height="2" fill="#9bf6ff"/>
+  <rect x="352" y="148" width="4" height="8" fill="#ffbe0b"/>
+  <rect x="424" y="148" width="4" height="8" fill="#ffbe0b"/>
 
-  <!-- Wall shaft -->
-  <rect x="500" y="42" width="18" height="106" fill="#0f151e" stroke="#2c3a4f" stroke-width="1.5"/>
-  <rect x="618" y="64" width="18" height="114" fill="#0f151e" stroke="#2c3a4f" stroke-width="1.5"/>
+  <!-- Coral traction grip wall shaft -->
+  <rect x="500" y="42" width="18" height="106" fill="#3d3152" stroke="#160f24" stroke-width="1.8"/>
+  <rect x="512" y="44" width="6" height="102" fill="#ff6b4a"/>
+  <rect x="618" y="64" width="18" height="114" fill="#3d3152" stroke="#160f24" stroke-width="1.8"/>
+  <rect x="618" y="66" width="6" height="110" fill="#ff6b4a"/>
 
-  <!-- Goal ledge -->
-  <rect x="668" y="84" width="144" height="12" fill="#0f151e" stroke="#2c3a4f" stroke-width="1.5"/>
-  <rect x="668" y="84" width="144" height="2" fill="#ff2e97" opacity="0.7"/>
+  <!-- Gold goal ledge + coral flag -->
+  <rect x="668" y="84" width="144" height="12" fill="#3d3152" stroke="#160f24" stroke-width="1.8"/>
+  <rect x="668" y="84" width="144" height="4" fill="#ffbe0b"/>
+  <rect x="782" y="54" width="3" height="30" fill="#ffe4b8"/>
+  <polygon points="785,54 806,61 785,68" fill="#ff4d6d"/>
 
-  <!-- Spawn / exit pads -->
-  <rect x="68" y="174" width="42" height="4" fill="#00e5ff" opacity="0.6"/>
-  <rect class="exit" x="858" y="174" width="42" height="4" fill="#ff2e97"/>
-
-  <!-- Dashed trajectory guide -->
+  <!-- Arc trail -->
   <path d="M 89 163 L 243 163 Q 275 88 321 107 Q 355 122 399 133 Q 458 76 527 93 L 609 147 Q 642 66 685 69 L 803 69 Q 842 104 879 163"
-        fill="none" stroke="#2c3a4f" stroke-width="1.2" stroke-dasharray="5 6" opacity="0.7"/>
+        fill="none" stroke="#ffe4b8" stroke-width="1.4" stroke-dasharray="5 6" opacity="0.5"/>
 
-  <!-- Echo ghost (magenta) -->
+  <!-- Echo ghost (coral) -->
   <g class="p-echo">
-    <rect x="0" y="0" width="22" height="30" fill="#ff2e97" fill-opacity="0.18" stroke="#ff2e97" stroke-width="1.5" stroke-dasharray="3 2"/>
-    <rect x="13" y="7" width="5" height="4" fill="#ff2e97"/>
+    <rect x="0" y="0" width="22" height="30" fill="#ff4d6d" fill-opacity="0.22" stroke="#ff4d6d" stroke-width="1.6" stroke-dasharray="3 2"/>
   </g>
 
-  <!-- Active player (cyan) -->
+  <!-- Active hero silhouette with flowing golden scarf -->
   <g class="p-main">
-    <rect x="0" y="0" width="22" height="30" fill="#0f151e" stroke="#00e5ff" stroke-width="2"/>
-    <rect x="3" y="3" width="16" height="24" fill="#00e5ff" fill-opacity="0.26"/>
-    <rect x="13" y="7" width="6" height="4" fill="#ffffff"/>
+    <path d="M 4 13 Q -8 10 -16 15" fill="none" stroke="#ffbe0b" stroke-width="4" stroke-linecap="round"/>
+    <rect x="4" y="21" width="5" height="9" fill="#2b2d42" stroke="#160f24" stroke-width="1.2"/>
+    <rect x="12" y="21" width="5" height="9" fill="#2b2d42" stroke="#160f24" stroke-width="1.2"/>
+    <rect x="4" y="11" width="14" height="12" fill="#fff3e0" stroke="#160f24" stroke-width="1.5"/>
+    <rect x="4" y="11" width="14" height="3" fill="#3a86ff"/>
+    <rect x="4" y="1" width="14" height="10" fill="#ffd7ba" stroke="#160f24" stroke-width="1.5"/>
+    <rect x="2" y="-1" width="16" height="5" fill="#ff595e" stroke="#160f24" stroke-width="1.2"/>
+    <rect x="11" y="4" width="6" height="3" fill="#72efdd"/>
   </g>
 
-  <!-- Minimal captions -->
-  <text x="68" y="201" class="lbl">SPAWN</text>
-  <text x="348" y="201" class="lbl">THIN DECK</text>
-  <text x="530" y="201" class="lbl">WALL JUMP</text>
-  <text x="858" y="201" class="lbl">LOOP</text>
+  <text x="68" y="204" class="lbl">SPAWN</text>
+  <text x="348" y="204" class="lbl" fill="#9bf6ff">THIN DECK</text>
+  <text x="530" y="204" class="lbl" fill="#ff9e7d">GRIP WALL</text>
+  <text x="854" y="204" class="lbl" fill="#ffd166">LOOP</text>
 </svg>

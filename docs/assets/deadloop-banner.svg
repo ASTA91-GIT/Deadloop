@@ -1,127 +1,133 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="DEADLOOP">
   <defs>
-    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#152030" stroke-width="1"/>
-    </pattern>
-    <radialGradient id="glowCyan" cx="28%" cy="50%" r="42%">
-      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowMagenta" cx="72%" cy="50%" r="42%">
-      <stop offset="0%" stop-color="#ff2e97" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#ff2e97" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="splitRule" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
-      <stop offset="25%" stop-color="#00e5ff" stop-opacity="1"/>
-      <stop offset="50%" stop-color="#00e5ff" stop-opacity="1"/>
-      <stop offset="50%" stop-color="#ff2e97" stop-opacity="1"/>
-      <stop offset="75%" stop-color="#ff2e97" stop-opacity="1"/>
-      <stop offset="100%" stop-color="#ff2e97" stop-opacity="0"/>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1f163b"/>
+      <stop offset="40%" stop-color="#4b285a"/>
+      <stop offset="72%" stop-color="#b94d58"/>
+      <stop offset="100%" stop-color="#f4976c"/>
     </linearGradient>
-    <linearGradient id="scan" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#00e5ff" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    <linearGradient id="sun" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe8a3"/>
+      <stop offset="100%" stop-color="#ff9f5a"/>
     </linearGradient>
     <clipPath id="frame">
-      <rect x="20" y="20" width="1160" height="280" rx="8"/>
+      <rect x="16" y="16" width="1168" height="288" rx="10"/>
     </clipPath>
     <style>
       .title {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-weight: 800;
+        font-weight: 900;
         font-size: 92px;
-        letter-spacing: 18px;
+        letter-spacing: 16px;
       }
       .sub {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 16px;
+        font-weight: 700;
         letter-spacing: 3px;
-        fill: #9fb0c7;
+        fill: #fff6e9;
       }
       .meta {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 11px;
-        letter-spacing: 4px;
-        fill: #64748b;
+        font-weight: 700;
+        letter-spacing: 3px;
+        fill: #ffe4b8;
       }
-      @keyframes scanMove {
-        0% { transform: translateY(-40px); }
-        100% { transform: translateY(330px); }
+      @keyframes sunPulse {
+        0%, 100% { transform: scale(1); opacity: 0.25; }
+        50% { transform: scale(1.06); opacity: 0.38; }
       }
-      @keyframes glitchCyan {
-        0%, 86%, 100% { transform: translate(-3px, 0); opacity: 0.25; }
-        88% { transform: translate(-9px, -2px); opacity: 0.7; }
-        90% { transform: translate(2px, 1px); opacity: 0.45; }
-        92% { transform: translate(-4px, 0); opacity: 0.3; }
-      }
-      @keyframes glitchMag {
-        0%, 86%, 100% { transform: translate(3px, 0); opacity: 0.25; }
-        89% { transform: translate(9px, 2px); opacity: 0.7; }
-        91% { transform: translate(-2px, -1px); opacity: 0.45; }
-        93% { transform: translate(4px, 0); opacity: 0.3; }
-      }
-      @keyframes pulse {
-        0%, 100% { opacity: 0.45; }
-        50% { opacity: 1; }
+      @keyframes scarfWave {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
       }
       @keyframes blink {
         0%, 49% { opacity: 1; }
-        50%, 100% { opacity: 0.15; }
+        50%, 100% { opacity: 0.2; }
       }
-      .scanline { animation: scanMove 4.5s linear infinite; }
-      .gc { animation: glitchCyan 4.2s infinite; }
-      .gm { animation: glitchMag 4.2s infinite; }
-      .pulse { animation: pulse 2.6s ease-in-out infinite; }
+      @keyframes cloudDrift {
+        0% { transform: translateX(-20px); }
+        50% { transform: translateX(20px); }
+        100% { transform: translateX(-20px); }
+      }
+      .sun-glow { transform-origin: 600px 210px; animation: sunPulse 4.5s ease-in-out infinite; }
+      .scarf { animation: scarfWave 1.8s ease-in-out infinite; }
       .blink { animation: blink 1.4s steps(1) infinite; }
+      .drift { animation: cloudDrift 10s ease-in-out infinite; }
     </style>
   </defs>
 
-  <!-- Outer background -->
-  <rect width="1200" height="320" fill="#080b10"/>
+  <rect width="1200" height="320" fill="#181126"/>
 
-  <!-- Clipped inner canvas -->
   <g clip-path="url(#frame)">
-    <rect x="20" y="20" width="1160" height="280" fill="#080b10"/>
-    <rect x="20" y="20" width="1160" height="280" fill="url(#grid)" opacity="0.75"/>
-    <rect x="20" y="20" width="1160" height="280" fill="url(#glowCyan)"/>
-    <rect x="20" y="20" width="1160" height="280" fill="url(#glowMagenta)"/>
+    <rect x="16" y="16" width="1168" height="288" fill="url(#sky)"/>
 
-    <!-- Moving scanline -->
-    <rect class="scanline" x="20" y="0" width="1160" height="32" fill="url(#scan)"/>
+    <!-- Retro sunset sun -->
+    <circle class="sun-glow" cx="600" cy="210" r="168" fill="#ffd166"/>
+    <circle cx="600" cy="210" r="120" fill="url(#sun)"/>
+    <rect x="470" y="232" width="260" height="8" fill="#c9545a" opacity="0.55"/>
+    <rect x="470" y="250" width="260" height="12" fill="#b94d58" opacity="0.65"/>
 
-    <!-- Subtle top telemetry line -->
-    <circle class="blink" cx="56" cy="52" r="3.5" fill="#00e5ff"/>
-    <text x="70" y="56" class="meta">SIM 60 HZ // ONLINE</text>
-    <text x="1144" y="56" class="meta" text-anchor="end">PHASER 3 · TS · VITE</text>
-
-    <!-- Pulsing side nodes -->
-    <g class="pulse">
-      <rect x="148" y="140" width="10" height="10" fill="none" stroke="#00e5ff" stroke-width="1.5"/>
-      <rect x="151" y="143" width="4" height="4" fill="#00e5ff"/>
-      <rect x="1042" y="140" width="10" height="10" fill="none" stroke="#ff2e97" stroke-width="1.5"/>
-      <rect x="1045" y="143" width="4" height="4" fill="#ff2e97"/>
+    <!-- Subtle parallax industrial silhouette -->
+    <g class="drift" fill="#2d233d" opacity="0.88">
+      <rect x="0" y="236" width="130" height="84"/>
+      <rect x="108" y="188" width="60" height="132"/>
+      <rect x="210" y="246" width="150" height="74"/>
+      <rect x="820" y="238" width="160" height="82"/>
+      <rect x="960" y="176" width="56" height="144"/>
+      <rect x="1040" y="228" width="180" height="92"/>
+      <line x1="168" y1="188" x2="260" y2="152" stroke="#2d233d" stroke-width="5"/>
+      <line x1="960" y1="176" x2="862" y2="148" stroke="#2d233d" stroke-width="5"/>
     </g>
 
-    <!-- Chromatic wordmark -->
-    <text x="609" y="176" text-anchor="middle" class="title gc" fill="#00e5ff">DEADLOOP</text>
-    <text x="609" y="176" text-anchor="middle" class="title gm" fill="#ff2e97">DEADLOOP</text>
-    <text x="609" y="176" text-anchor="middle" class="title" fill="#e6edf7">DEADLOOP</text>
+    <!-- Foreground concrete ledge with hazard stripe -->
+    <rect x="16" y="276" width="1168" height="28" fill="#2d233d"/>
+    <rect x="16" y="276" width="1168" height="4" fill="#ffe4b8"/>
+    <g fill="#ffbe0b">
+      <rect x="44" y="280" width="22" height="5"/>
+      <rect x="92" y="280" width="22" height="5"/>
+      <rect x="140" y="280" width="22" height="5"/>
+      <rect x="1038" y="280" width="22" height="5"/>
+      <rect x="1086" y="280" width="22" height="5"/>
+      <rect x="1134" y="280" width="22" height="5"/>
+    </g>
 
-    <!-- Split divider -->
-    <rect x="310" y="200" width="580" height="2.5" fill="url(#splitRule)"/>
+    <!-- Small hero silhouette with waving golden scarf -->
+    <g transform="translate(226, 276)">
+      <path class="scarf" d="M -6 -28 Q -28 -34 -50 -24 T -84 -28" fill="none" stroke="#160f24" stroke-width="11" stroke-linecap="round"/>
+      <path class="scarf" d="M -6 -28 Q -28 -34 -50 -24 T -84 -28" fill="none" stroke="#ffbe0b" stroke-width="6.5" stroke-linecap="round"/>
+      <rect x="-7" y="-12" width="6" height="12" fill="#2b2d42" stroke="#160f24" stroke-width="1.8"/>
+      <rect x="2" y="-12" width="6" height="12" fill="#2b2d42" stroke="#160f24" stroke-width="1.8"/>
+      <rect x="-9" y="-29" width="19" height="18" fill="#fff3e0" stroke="#160f24" stroke-width="2"/>
+      <rect x="-9" y="-29" width="19" height="5" fill="#3a86ff"/>
+      <rect x="-10" y="-31" width="21" height="5" fill="#ffbe0b" stroke="#160f24" stroke-width="1.5"/>
+      <rect x="-9" y="-44" width="18" height="14" fill="#ffd7ba" stroke="#160f24" stroke-width="2"/>
+      <path d="M -12 -46 H 11 V -39 H -12 Z" fill="#ff595e" stroke="#160f24" stroke-width="1.8"/>
+      <rect x="1" y="-39" width="9" height="5" fill="#72efdd" stroke="#160f24" stroke-width="1.4"/>
+    </g>
+
+    <!-- Status top bar -->
+    <circle class="blink" cx="48" cy="46" r="4" fill="#38d9a9"/>
+    <text x="62" y="50" class="meta">SUNBURST BUILD // 60 HZ</text>
+    <text x="1152" y="50" class="meta" text-anchor="end">PHASER 3 · TS · VITE</text>
+
+    <!-- Bold layered comic-arcade title -->
+    <text x="606" y="158" text-anchor="middle" class="title" fill="#160f24">DEADLOOP</text>
+    <text x="603" y="155" text-anchor="middle" class="title" fill="#ff6b4a">DEADLOOP</text>
+    <text x="600" y="152" text-anchor="middle" class="title" fill="#fff6e9">DEADLOOP</text>
+
+    <!-- Tricolor stripe -->
+    <rect x="390" y="176" width="140" height="5" fill="#3a86ff"/>
+    <rect x="530" y="176" width="140" height="5" fill="#ffbe0b"/>
+    <rect x="670" y="176" width="140" height="5" fill="#ff4d6d"/>
 
     <!-- Tagline -->
-    <text x="600" y="238" text-anchor="middle" class="sub">Every failure brings you closer to the truth.</text>
-
-    <!-- Subtle bottom bars -->
-    <rect x="520" y="266" width="76" height="3" fill="#00e5ff" opacity="0.85"/>
-    <rect x="604" y="266" width="76" height="3" fill="#ff2e97" opacity="0.85"/>
+    <text x="600" y="214" text-anchor="middle" class="sub">Every failure brings you closer to the truth.</text>
   </g>
 
-  <!-- Industrial frame + accent brackets -->
-  <rect x="20" y="20" width="1160" height="280" rx="8" fill="none" stroke="#2c3a4f" stroke-width="1.2"/>
-  <path d="M20 74 V28 Q20 20 28 20 H74" fill="none" stroke="#00e5ff" stroke-width="2.5"/>
-  <path d="M1180 246 V292 Q1180 300 1172 300 H1126" fill="none" stroke="#ff2e97" stroke-width="2.5"/>
+  <!-- Bold outer frame -->
+  <rect x="16" y="16" width="1168" height="288" rx="10" fill="none" stroke="#ffe4b8" stroke-width="2" opacity="0.65"/>
+  <path d="M16 66 V26 Q16 16 26 16 H66" fill="none" stroke="#ff6b4a" stroke-width="4"/>
+  <path d="M1184 254 V294 Q1184 304 1174 304 H1134" fill="none" stroke="#2ec4b6" stroke-width="4"/>
 </svg>

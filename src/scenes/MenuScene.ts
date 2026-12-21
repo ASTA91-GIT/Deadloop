@@ -12,6 +12,7 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { SceneKeys } from '../core/SceneKeys';
 import { IndustrialButton } from '../ui/IndustrialButton';
+import { drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
 const UPCOMING_MENU_ITEMS = [
   'CONTINUE',
@@ -25,8 +26,7 @@ const UPCOMING_MENU_ITEMS = [
 ] as const;
 
 export class MenuScene extends BaseScene {
-  private scanline?: Phaser.GameObjects.Rectangle;
-  private pulseRing?: Phaser.GameObjects.Graphics;
+  private heroSilhouette?: Phaser.GameObjects.Graphics;
   private elapsedSec = 0;
 
   constructor() {
@@ -41,7 +41,8 @@ export class MenuScene extends BaseScene {
     this.elapsedSec = 0;
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
 
-    this.drawBackdrop();
+    drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 360, sunRadius: 150 });
+    this.drawForegroundArt();
     this.buildHeader();
     this.buildActions();
     this.buildFooter();
@@ -55,130 +56,155 @@ export class MenuScene extends BaseScene {
       space.once('down', startGame);
     }
 
-    this.cameras.main.fadeIn(220, 8, 11, 16);
+    this.cameras.main.fadeIn(220, 33, 24, 59);
   }
 
   override update(_time: number, delta: number): void {
     this.elapsedSec += Math.min(delta, 50) / 1000;
-
-    if (this.scanline) {
-      this.scanline.y = ((this.elapsedSec * 48) % (DISPLAY.HEIGHT + 40)) - 20;
-    }
-
-    if (this.pulseRing) {
-      const cx = DISPLAY.WIDTH / 2;
-      const cy = 228;
-      const t = (Math.sin(this.elapsedSec * 1.8) + 1) * 0.5;
-      this.pulseRing.clear();
-      this.pulseRing.lineStyle(1, PALETTE.cyanHex, 0.14 + t * 0.16);
-      this.pulseRing.strokeCircle(cx - 210, cy, 4 + t * 3);
-      this.pulseRing.lineStyle(1, PALETTE.magentaHex, 0.14 + (1 - t) * 0.16);
-      this.pulseRing.strokeCircle(cx + 210, cy, 4 + (1 - t) * 3);
-    }
+    this.drawMenuHeroScarf();
   }
 
-  private drawBackdrop(): void {
+  private drawForegroundArt(): void {
     const g = this.add.graphics();
+    // Crisp architectural rooftop foreground ledge framing the menu.
+    g.fillStyle(PALETTE.deepSteelHex, 1);
+    g.fillRect(0, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH, 74);
+    g.fillStyle(PALETTE.concreteTopHex, 1);
+    g.fillRect(0, DISPLAY.HEIGHT - 74, DISPLAY.WIDTH, 5);
 
-    // Subtle blueprint grid.
-    g.lineStyle(1, PALETTE.gridLineHex, 0.55);
-    const step = 64;
-    for (let x = step; x < DISPLAY.WIDTH; x += step) {
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x, DISPLAY.HEIGHT);
-      g.strokePath();
-    }
-    for (let y = step; y < DISPLAY.HEIGHT; y += step) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(DISPLAY.WIDTH, y);
-      g.strokePath();
+    // Painted gold hazard blocks on rooftop curb.
+    g.fillStyle(PALETTE.amberHex, 0.95);
+    for (let x = 24; x < DISPLAY.WIDTH - 40; x += 48) {
+      g.fillRect(x, DISPLAY.HEIGHT - 69, 24, 6);
     }
 
-    // Industrial structural diagonals & corner brackets.
-    g.lineStyle(1, PALETTE.edgeHex, 0.55);
-    g.strokeRect(36, 36, DISPLAY.WIDTH - 72, DISPLAY.HEIGHT - 72);
+    // Playful bold diagonal frame corners.
+    g.fillStyle(PALETTE.wallGripHex, 1);
+    g.fillRect(28, 28, 56, 6);
+    g.fillRect(28, 28, 6, 56);
 
-    g.lineStyle(2, PALETTE.cyanHex, 0.75);
-    g.beginPath();
-    g.moveTo(36, 84);
-    g.lineTo(36, 36);
-    g.lineTo(84, 36);
-    g.strokePath();
+    g.fillStyle(PALETTE.thinDeckHex, 1);
+    g.fillRect(DISPLAY.WIDTH - 84, 28, 56, 6);
+    g.fillRect(DISPLAY.WIDTH - 34, 28, 6, 56);
 
-    g.lineStyle(2, PALETTE.magentaHex, 0.75);
-    g.beginPath();
-    g.moveTo(DISPLAY.WIDTH - 84, DISPLAY.HEIGHT - 36);
-    g.lineTo(DISPLAY.WIDTH - 36, DISPLAY.HEIGHT - 36);
-    g.lineTo(DISPLAY.WIDTH - 36, DISPLAY.HEIGHT - 84);
-    g.strokePath();
+    this.heroSilhouette = this.add.graphics();
+  }
 
-    this.scanline = this.add
-      .rectangle(DISPLAY.WIDTH / 2, 0, DISPLAY.WIDTH - 72, 2, PALETTE.cyanHex, 0.08)
-      .setOrigin(0.5);
+  private drawMenuHeroScarf(): void {
+    const g = this.heroSilhouette;
+    if (!g) return;
+    g.clear();
 
-    this.pulseRing = this.add.graphics();
+    // Small expressive animated protagonist standing on the lower-left rooftop.
+    const x = 148;
+    const y = DISPLAY.HEIGHT - 74;
+    const wave = Math.sin(this.elapsedSec * 5.2);
+    const wave2 = Math.cos(this.elapsedSec * 4.4);
+    const bob = Math.sin(this.elapsedSec * 3.1) * 1.5;
+
+    // Flowing golden scarf ribbon waving in the dusk wind.
+    const pts = [
+      [x - 6, y - 28 + bob],
+      [x - 24, y - 29 + wave * 4],
+      [x - 44, y - 25 + wave2 * 7],
+      [x - 66, y - 28 + wave * 10],
+      [x - 86, y - 23 + wave2 * 12],
+    ];
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      g.lineStyle(11 - i * 1.5, 0x160f24, 1);
+      g.beginPath();
+      g.moveTo(pts[i][0], pts[i][1]);
+      g.lineTo(pts[i + 1][0], pts[i + 1][1]);
+      g.strokePath();
+      g.lineStyle(7.5 - i * 1.2, i % 2 === 0 ? PALETTE.heroScarfHex : PALETTE.heroScarfDarkHex, 1);
+      g.beginPath();
+      g.moveTo(pts[i][0], pts[i][1]);
+      g.lineTo(pts[i + 1][0], pts[i + 1][1]);
+      g.strokePath();
+    }
+
+    const scale = 1.65;
+    const r = (lx: number, ly: number, lw: number, lh: number, col: number): void => {
+      g.fillStyle(0x160f24, 1);
+      g.fillRect(x + lx * scale - 1.5, y + (ly + bob) * scale - 1.5, lw * scale + 3, lh * scale + 3);
+      g.fillStyle(col, 1);
+      g.fillRect(x + lx * scale, y + (ly + bob) * scale, lw * scale, lh * scale);
+    };
+
+    r(-4, -8, 4.5, 8, PALETTE.heroPantsHex);
+    r(1, -8, 4.5, 8, PALETTE.heroPantsHex);
+    r(-4, -2, 5.5, 3, PALETTE.heroHairHex);
+    r(1, -2, 5.5, 3, PALETTE.heroHairHex);
+    r(-5.5, -19, 11, 12, PALETTE.heroCoatHex);
+    r(-5.5, -19, 11, 3.2, PALETTE.cyanHex);
+    r(-6, -20.5, 12, 3.6, PALETTE.heroScarfHex);
+    r(-5.5, -30, 11, 10, PALETTE.heroSkinHex);
+    r(-7, -33, 13, 6, PALETTE.heroHairHex);
+    r(-10, -31.5, 5, 4, PALETTE.heroHairLightHex);
+    r(4, -34, 5, 3.5, PALETTE.heroHairLightHex);
+    r(2, -26.5, 6, 3.2, 0x72efdd);
   }
 
   private buildHeader(): void {
     const cx = DISPLAY.WIDTH / 2;
 
     this.add
-      .text(cx, 132, `SYSTEM ONLINE // ${GAME_BUILD_LABEL}`, {
+      .text(cx, 116, `SUNBURST SECTOR  //  ${GAME_BUILD_LABEL}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        color: PALETTE.textMuted,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffd166',
         letterSpacing: 4,
       })
       .setOrigin(0.5);
 
-    // Subtle dual-color chromatic edge behind the wordmark.
+    // Bold comic/arcade layered shadow wordmark.
     this.add
-      .text(cx - 3, 212, GAME_TITLE, {
+      .text(cx + 6, 198, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
-        fontSize: '78px',
+        fontSize: '86px',
         fontStyle: 'bold',
-        color: PALETTE.cyan,
+        color: '#160f24',
         letterSpacing: 14,
       })
-      .setOrigin(0.5)
-      .setAlpha(0.22);
+      .setOrigin(0.5);
 
     this.add
-      .text(cx + 3, 212, GAME_TITLE, {
+      .text(cx + 3, 195, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
-        fontSize: '78px',
+        fontSize: '86px',
         fontStyle: 'bold',
-        color: PALETTE.magenta,
+        color: '#ff6b4a',
         letterSpacing: 14,
       })
-      .setOrigin(0.5)
-      .setAlpha(0.22);
+      .setOrigin(0.5);
 
     this.add
-      .text(cx, 212, GAME_TITLE, {
+      .text(cx, 192, GAME_TITLE, {
         fontFamily: FONT_FAMILY,
-        fontSize: '78px',
+        fontSize: '86px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 14,
       })
       .setOrigin(0.5);
 
-    // Split divider rule.
+    // Vibrant tricolor accent stripe.
     const rule = this.add.graphics();
-    rule.fillStyle(PALETTE.cyanHex, 0.9);
-    rule.fillRect(cx - 190, 266, 190, 2);
-    rule.fillStyle(PALETTE.magentaHex, 0.9);
-    rule.fillRect(cx, 266, 190, 2);
+    rule.fillStyle(PALETTE.cyanHex, 1);
+    rule.fillRect(cx - 210, 248, 140, 5);
+    rule.fillStyle(PALETTE.amberHex, 1);
+    rule.fillRect(cx - 70, 248, 140, 5);
+    rule.fillStyle(PALETTE.magentaHex, 1);
+    rule.fillRect(cx + 70, 248, 140, 5);
 
     this.add
-      .text(cx, 294, GAME_TAGLINE, {
+      .text(cx, 282, GAME_TAGLINE, {
         fontFamily: FONT_FAMILY,
-        fontSize: '15px',
-        color: PALETTE.textSecondary,
-        letterSpacing: 1,
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: PALETTE.textPrimary,
+        letterSpacing: 1.5,
       })
       .setOrigin(0.5);
   }
@@ -188,17 +214,17 @@ export class MenuScene extends BaseScene {
 
     const playBtn = new IndustrialButton(this, {
       x: cx,
-      y: 378,
+      y: 368,
       width: 280,
-      height: 54,
+      height: 58,
       label: 'PLAY',
-      accentHex: PALETTE.cyanHex,
+      accentHex: PALETTE.amberHex,
       onClick: () => this.enterGame(),
     });
     this.add.existing(playBtn);
 
     // Upcoming menu destinations rendered honestly as disabled slots.
-    const gridStartY = 472;
+    const gridStartY = 470;
     const cols = 4;
     const cellW = 196;
     const cellH = 42;
@@ -211,14 +237,14 @@ export class MenuScene extends BaseScene {
       const y = gridStartY + row * cellH;
 
       this.add
-        .rectangle(x, y, 180, 30, PALETTE.deepSteelHex, 0.65)
-        .setStrokeStyle(1, PALETTE.edgeHex, 0.45);
+        .rectangle(x, y, 180, 30, PALETTE.concreteShadowHex, 0.55)
+        .setStrokeStyle(1, PALETTE.concreteTopHex, 0.25);
 
       this.add
         .text(x, y, label, {
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
-          color: PALETTE.textMuted,
+          color: PALETTE.textSecondary,
           letterSpacing: 2,
         })
         .setOrigin(0.5)
@@ -226,29 +252,32 @@ export class MenuScene extends BaseScene {
     });
 
     this.add
-      .text(cx, 558, 'Secondary menu screens are scheduled in Milestones 7–8 (not yet implemented).', {
+      .text(cx, 558, 'Secondary menus unlock in Milestones 7–8.', {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
-        color: PALETTE.textMuted,
+        color: PALETTE.textSecondary,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setAlpha(0.8);
   }
 
   private buildFooter(): void {
     this.add
-      .text(56, DISPLAY.HEIGHT - 56, `BUILD v${GAME_VERSION}`, {
+      .text(44, DISPLAY.HEIGHT - 34, `BUILD v${GAME_VERSION}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
-        color: PALETTE.textMuted,
+        fontStyle: 'bold',
+        color: PALETTE.textSecondary,
         letterSpacing: 2,
       })
       .setOrigin(0, 0.5);
 
     this.add
-      .text(DISPLAY.WIDTH - 56, DISPLAY.HEIGHT - 56, 'PRESS ENTER OR CLICK PLAY', {
+      .text(DISPLAY.WIDTH - 44, DISPLAY.HEIGHT - 34, 'ENTER OR CLICK PLAY', {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
-        color: PALETTE.textSecondary,
+        fontStyle: 'bold',
+        color: '#ffd166',
         letterSpacing: 2,
       })
       .setOrigin(1, 0.5);
@@ -259,7 +288,6 @@ export class MenuScene extends BaseScene {
   }
 
   protected override onBeforeCleanup(): void {
-    this.scanline = undefined;
-    this.pulseRing = undefined;
+    this.heroSilhouette = undefined;
   }
 }

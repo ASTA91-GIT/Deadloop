@@ -3,11 +3,11 @@
 
   <br />
 
-  <img src="https://img.shields.io/badge/Phaser-3.90-00e5ff?style=for-the-badge&labelColor=0f151e" alt="Phaser 3.90" />
-  <img src="https://img.shields.io/badge/TypeScript-Strict-00e5ff?style=for-the-badge&labelColor=0f151e" alt="TypeScript Strict" />
-  <img src="https://img.shields.io/badge/Vite-8-ff2e97?style=for-the-badge&labelColor=0f151e" alt="Vite" />
-  <img src="https://img.shields.io/badge/Tests-25%2F25%20Passing-2ee59d?style=for-the-badge&labelColor=0f151e" alt="Tests Passing" />
-  <img src="https://img.shields.io/badge/Milestone-2%20%2F%2010-ff2e97?style=for-the-badge&labelColor=0f151e" alt="Milestone 2 of 10" />
+  <img src="https://img.shields.io/badge/Phaser-3.90-3a86ff?style=for-the-badge&labelColor=21183b" alt="Phaser 3.90" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-ffbe0b?style=for-the-badge&labelColor=21183b" alt="TypeScript Strict" />
+  <img src="https://img.shields.io/badge/Vite-8-ff6b4a?style=for-the-badge&labelColor=21183b" alt="Vite" />
+  <img src="https://img.shields.io/badge/Tests-25%2F25%20Passing-2ec4b6?style=for-the-badge&labelColor=21183b" alt="Tests Passing" />
+  <img src="https://img.shields.io/badge/Milestone-2%20%2F%2010-ff4d6d?style=for-the-badge&labelColor=21183b" alt="Milestone 2 of 10" />
 
   <br /><br />
 
@@ -51,5 +51,5 @@ M10 CrazyGames SDK & QA       ░░░░░░░░░░
 ```
 
 <div align="center">
-  <sub>Built for <strong>CrazyGames</strong> · 60 Hz Deterministic Simulation · Swept AABB Collision</sub>
+  <sub>Built for <strong>CrazyGames</strong> · Sunburst Industrial · 60 Hz Swept AABB Physics</sub>
 </div>

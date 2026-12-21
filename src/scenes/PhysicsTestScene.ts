@@ -9,6 +9,7 @@ import { SceneKeys } from '../core/SceneKeys';
 import { Player } from '../entities/Player';
 import { PlayerPhysicsInput, SolidRect } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
+import { drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
 const SPAWN_X = 96;
 const SPAWN_Y = 582; // Rests flush on floor y=612 with player height=30.
@@ -106,6 +107,7 @@ export class PhysicsTestScene extends BaseScene {
     gameState.simulationTick = 0;
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    drawSunburstBackdrop(this, { showSkyline: true, sunX: 980, sunY: 420, sunRadius: 96 });
     this.renderChamberGeometry();
 
     this.inputManager = new InputManager(this);
@@ -156,7 +158,7 @@ export class PhysicsTestScene extends BaseScene {
     this.trackCleanup(() => this.events.off(Phaser.Scenes.Events.RESUME, onResume));
 
     this.emitTelemetry(0);
-    this.cameras.main.fadeIn(160, 8, 11, 16);
+    this.cameras.main.fadeIn(180, 33, 24, 59);
   }
 
   override update(_time: number, delta: number): void {
@@ -173,7 +175,6 @@ export class PhysicsTestScene extends BaseScene {
       return;
     }
 
-    // Latch jump edge press until a fixed tick consumes it.
     if (polled.jumpPressed) {
       this.latchedJumpPress = true;
     }
@@ -242,65 +243,177 @@ export class PhysicsTestScene extends BaseScene {
 
   private renderChamberGeometry(): void {
     const g = this.add.graphics();
-    const tile = DISPLAY.TILE_SIZE;
+    g.setDepth(2);
 
-    // Subtle background blueprint grid.
-    g.lineStyle(1, PALETTE.gridLineHex, 0.45);
-    for (let x = tile; x < DISPLAY.WIDTH; x += tile) {
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x, DISPLAY.HEIGHT);
-      g.strokePath();
-    }
-    for (let y = tile; y < DISPLAY.HEIGHT; y += tile) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(DISPLAY.WIDTH, y);
-      g.strokePath();
+    // Subtle floating dust motes / sunlit atmosphere.
+    g.fillStyle(PALETTE.skySunHex, 0.35);
+    for (let i = 0; i < 22; i += 1) {
+      const mx = 80 + ((i * 211) % (DISPLAY.WIDTH - 160));
+      const my = 80 + ((i * 97) % 500);
+      g.fillRect(mx, my, 3, 3);
     }
 
-    // Solid geometry blocks.
+    // Draw each surface with distinct material storytelling so affordances read instantaneously.
     for (let i = 0; i < this.solids.length; i += 1) {
       const s = this.solids[i];
+      const id = s.id ?? '';
       const isThin = s.height <= 8;
-      g.fillStyle(isThin ? 0x223044 : PALETTE.deepSteelHex, 1);
+      const isShaftWall = id === 'shaft-left' || id === 'shaft-right';
+      const isGoal = id === 'high-goal-deck';
+      const isPerimeter =
+        id === 'floor-main' ||
+        id === 'ceiling-main' ||
+        id === 'wall-left' ||
+        id === 'wall-right';
+
+      // Grounded drop shadow for floating platforms.
+      if (!isPerimeter) {
+        g.fillStyle(PALETTE.concreteShadowHex, 0.42);
+        g.fillRect(s.x + 5, s.y + 6, s.width, s.height);
+      }
+
+      if (isThin) {
+        // Vivid emerald-mint thin decks with bright top rim & steel brackets.
+        g.fillStyle(PALETTE.thinDeckDarkHex, 1);
+        g.fillRect(s.x, s.y, s.width, s.height);
+        g.fillStyle(PALETTE.thinDeckHex, 1);
+        g.fillRect(s.x, s.y, s.width, Math.max(3, s.height - 2));
+        g.fillStyle(PALETTE.thinDeckLightHex, 0.95);
+        g.fillRect(s.x + 2, s.y, s.width - 4, 2);
+        g.lineStyle(1, PALETTE.concreteShadowHex, 0.85);
+        g.strokeRect(s.x, s.y, s.width, s.height);
+        // End-cap caution pips.
+        g.fillStyle(PALETTE.amberHex, 1);
+        g.fillRect(s.x, s.y, 4, s.height);
+        g.fillRect(s.x + s.width - 4, s.y, 4, s.height);
+        continue;
+      }
+
+      if (isShaftWall) {
+        // Coral painted wall-jump grip panels with warm gold traction chevrons!
+        g.fillStyle(PALETTE.structureHex, 1);
+        g.fillRect(s.x, s.y, s.width, s.height);
+
+        const innerX = id === 'shaft-left' ? s.x + s.width - 8 : s.x;
+        const outerX = id === 'shaft-left' ? s.x : s.x + s.width - 8;
+        g.fillStyle(PALETTE.wallGripHex, 1);
+        g.fillRect(innerX, s.y + 4, 8, s.height - 8);
+        g.fillStyle(PALETTE.wallGripHex, 0.55);
+        g.fillRect(outerX, s.y + 4, 5, s.height - 8);
+
+        // Diagonal gold traction stripes along grip surface.
+        g.fillStyle(PALETTE.wallGripStripeHex, 0.92);
+        for (let sy = s.y + 12; sy < s.y + s.height - 16; sy += 22) {
+          g.fillRect(innerX + 1, sy, 6, 5);
+        }
+
+        // Cream top cap + ink border.
+        g.fillStyle(PALETTE.concreteTopHex, 1);
+        g.fillRect(s.x, s.y, s.width, 4);
+        g.lineStyle(2, PALETTE.concreteShadowHex, 1);
+        g.strokeRect(s.x, s.y, s.width, s.height);
+        continue;
+      }
+
+      if (isGoal) {
+        // Sun-gold beacon platform!
+        g.fillStyle(PALETTE.structureHex, 1);
+        g.fillRect(s.x, s.y, s.width, s.height);
+        g.fillStyle(PALETTE.amberHex, 1);
+        g.fillRect(s.x, s.y, s.width, 6);
+        g.lineStyle(2, PALETTE.concreteShadowHex, 1);
+        g.strokeRect(s.x, s.y, s.width, s.height);
+
+        // Painted hazard stripes along gold deck belly.
+        g.fillStyle(PALETTE.amberHex, 0.8);
+        for (let hx = s.x + 8; hx < s.x + s.width - 12; hx += 20) {
+          g.fillRect(hx, s.y + 10, 10, 5);
+        }
+
+        // Simple vibrant goal pennant flag.
+        const flagX = s.x + s.width - 36;
+        g.fillStyle(PALETTE.concreteTopHex, 1);
+        g.fillRect(flagX, s.y - 46, 3, 46);
+        g.fillStyle(PALETTE.magentaHex, 1);
+        g.beginPath();
+        g.moveTo(flagX + 3, s.y - 46);
+        g.lineTo(flagX + 30, s.y - 36);
+        g.lineTo(flagX + 3, s.y - 26);
+        g.closePath();
+        g.fillPath();
+        continue;
+      }
+
+      // Standard warm concrete/slate industrial blocks.
+      g.fillStyle(PALETTE.deepSteelHex, 1);
       g.fillRect(s.x, s.y, s.width, s.height);
 
-      g.lineStyle(1, isThin ? PALETTE.cyanHex : PALETTE.edgeHex, isThin ? 0.75 : 0.9);
-      g.strokeRect(s.x + 0.5, s.y + 0.5, s.width - 1, s.height - 1);
-
-      // Top highlight strip on playable platforms for crisp silhouette readability.
-      if (s.y > 48 && s.y < 612 && s.width >= 24) {
-        g.fillStyle(isThin ? PALETTE.cyanHex : PALETTE.edgeHex, isThin ? 0.65 : 0.55);
-        g.fillRect(s.x, s.y, s.width, 2);
+      // Painted inner panel bevel.
+      if (s.width >= 28 && s.height >= 16) {
+        g.fillStyle(PALETTE.structureHex, 0.9);
+        g.fillRect(s.x + 3, s.y + 5, s.width - 6, s.height - 8);
       }
+
+      // Warm cream top ledge highlight so walkable surfaces pop clearly!
+      if (id !== 'ceiling-main' && id !== 'wall-left' && id !== 'wall-right') {
+        g.fillStyle(PALETTE.concreteTopHex, 1);
+        g.fillRect(s.x, s.y, s.width, id === 'floor-main' ? 5 : 4);
+      }
+
+      // Painted yellow-gold industrial hazard stripe along main floor curb.
+      if (id === 'floor-main') {
+        g.fillStyle(PALETTE.amberHex, 0.9);
+        for (let hx = 48; hx < DISPLAY.WIDTH - 64; hx += 36) {
+          g.fillRect(hx, s.y + 5, 18, 5);
+        }
+        // Subtle architectural concrete seams.
+        g.lineStyle(1, PALETTE.concreteShadowHex, 0.45);
+        for (let sx = 96; sx < DISPLAY.WIDTH; sx += 96) {
+          g.beginPath();
+          g.moveTo(sx, s.y + 12);
+          g.lineTo(sx, DISPLAY.HEIGHT);
+          g.strokePath();
+        }
+      }
+
+      // Rivets on small platforms.
+      if (!isPerimeter && s.width >= 32 && s.height >= 16) {
+        g.fillStyle(PALETTE.edgeHex, 0.9);
+        g.fillRect(s.x + 6, s.y + s.height - 6, 3, 3);
+        g.fillRect(s.x + s.width - 9, s.y + s.height - 6, 3, 3);
+      }
+
+      g.lineStyle(2, PALETTE.concreteShadowHex, 0.95);
+      g.strokeRect(s.x, s.y, s.width, s.height);
     }
 
-    // Spawn marker pad.
-    g.fillStyle(PALETTE.cyanHex, 0.25);
+    // Vibrant spawn pad marker with upward chevron glow.
+    g.fillStyle(PALETTE.cyanHex, 0.95);
     g.fillRect(SPAWN_X - 8, 608, 38, 4);
+    g.fillStyle(PALETTE.heroScarfHex, 0.9);
+    g.fillRect(SPAWN_X - 8, 604, 10, 4);
 
-    // Subtle zone annotations.
+    // Subtle crisp zone labels on concrete surfaces.
     const labelStyle = {
       fontFamily: FONT_FAMILY,
       fontSize: '10px',
-      color: PALETTE.textMuted,
+      fontStyle: 'bold',
+      color: PALETTE.textSecondary,
       letterSpacing: 2,
     };
 
-    this.add.text(96, 636, 'SPAWN / OVERHANG', labelStyle);
-    this.add.text(320, 444, 'STEPS & HEIGHTS', labelStyle);
-    this.add.text(654, 588, 'WALL SHAFT', labelStyle);
-    this.add.text(858, 276, 'THIN DECKS (6-8px)', labelStyle);
-    this.add.text(1028, 560, 'NARROW GAPS', labelStyle);
-    this.add.text(140, 132, 'UPPER CEILING TEST', labelStyle);
+    this.add.text(96, 636, 'SPAWN / OVERHANG', labelStyle).setDepth(4);
+    this.add.text(320, 444, 'STEPS & HEIGHTS', labelStyle).setDepth(4);
+    this.add.text(654, 588, 'GRIP SHAFT', { ...labelStyle, color: '#ff9e7d' }).setDepth(4);
+    this.add.text(858, 274, 'THIN DECKS (6-8px)', { ...labelStyle, color: '#9bf6ff' }).setDepth(4);
+    this.add.text(1028, 560, 'NARROW GAPS', labelStyle).setDepth(4);
+    this.add.text(140, 130, 'CEILING TEST', labelStyle).setDepth(4);
 
-    // Controls reminder on bottom center.
     this.add
       .text(
         DISPLAY.WIDTH / 2,
-        668,
-        'A/D OR ARROWS: MOVE   ·   SPACE / W / UP: JUMP   ·   HOLD TOWARD WALL: SLIDE   ·   R: RESET   ·   F3: DEBUG',
+        674,
+        'A/D OR ARROWS: MOVE   ·   SPACE / W / UP: JUMP   ·   HOLD WALL: SLIDE   ·   R: RESET   ·   F3: DEBUG',
         {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
@@ -308,14 +421,15 @@ export class PhysicsTestScene extends BaseScene {
           letterSpacing: 1.5,
         },
       )
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(4);
   }
 
   private buildDebugOverlay(): void {
     const bg = this.add
-      .rectangle(0, 0, 278, 164, PALETTE.bgVoidHex, 0.86)
+      .rectangle(0, 0, 278, 166, PALETTE.concreteShadowHex, 0.9)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, PALETTE.cyanHex, 0.55);
+      .setStrokeStyle(2, PALETTE.amberHex, 0.9);
 
     this.debugText = this.add.text(12, 10, '', {
       fontFamily: FONT_FAMILY,

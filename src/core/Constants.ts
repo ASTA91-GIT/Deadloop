@@ -1,7 +1,7 @@
 export const GAME_TITLE = 'DEADLOOP';
 export const GAME_TAGLINE = 'Every failure brings you closer to the truth.';
-export const GAME_VERSION = '0.1.0';
-export const GAME_BUILD_LABEL = 'M1 FOUNDATION';
+export const GAME_VERSION = '0.2.0';
+export const GAME_BUILD_LABEL = 'M2 PHYSICS';
 
 export const DISPLAY = {
   WIDTH: 1280,
@@ -23,42 +23,75 @@ export const SIMULATION = {
   MAX_STEPS_PER_FRAME: 6,
 } as const;
 
+/**
+ * SUNBURST INDUSTRIAL palette.
+ * Warm twilight plum-to-apricot skies paired with cream concrete, coral grip walls,
+ * emerald thin decks, solar-gold accents, and bold ink outlines.
+ */
 export const PALETTE = {
-  bgVoid: '#080b10',
-  bgVoidHex: 0x080b10,
-  deepSteel: '#0f151e',
-  deepSteelHex: 0x0f151e,
-  structure: '#1b2432',
-  structureHex: 0x1b2432,
-  edge: '#2c3a4f',
-  edgeHex: 0x2c3a4f,
-  gridLine: '#152030',
-  gridLineHex: 0x152030,
+  // Sky & atmospheric backdrop.
+  bgVoid: '#21183b',
+  bgVoidHex: 0x21183b,
+  skyTopHex: 0x21183b,
+  skyMidHex: 0x4b285a,
+  skyWarmHex: 0xb94d58,
+  skyHorizonHex: 0xf4976c,
+  skySunHex: 0xffd166,
 
-  /** Male protagonist visual identity. */
-  cyan: '#00e5ff',
-  cyanHex: 0x00e5ff,
-  cyanDim: '#006d7d',
-  cyanDimHex: 0x006d7d,
+  // Solid architectural geometry (warm concrete & plum-slate).
+  deepSteel: '#2d233d',
+  deepSteelHex: 0x2d233d,
+  structure: '#3d3152',
+  structureHex: 0x3d3152,
+  concreteTopHex: 0xffe4b8,
+  concreteShadowHex: 0x181126,
+  edge: '#705882',
+  edgeHex: 0x705882,
+  gridLine: '#38224f',
+  gridLineHex: 0x38224f,
 
-  /** Female protagonist visual identity. */
-  magenta: '#ff2e97',
-  magentaHex: 0xff2e97,
-  magentaDim: '#7a194a',
-  magentaDimHex: 0x7a194a,
+  // Primary visual identities.
+  // Runner / Male: cobalt-sky jacket + warm cream + solar amber scarf.
+  cyan: '#3a86ff',
+  cyanHex: 0x3a86ff,
+  cyanDim: '#1e4b99',
+  cyanDimHex: 0x1e4b99,
+  heroHairHex: 0xff595e,
+  heroHairLightHex: 0xff924c,
+  heroCoatHex: 0xfff3e0,
+  heroCoatShadeHex: 0xdcc4a8,
+  heroScarfHex: 0xffbe0b,
+  heroScarfDarkHex: 0xfb8500,
+  heroPantsHex: 0x2b2d42,
+  heroSkinHex: 0xffd7ba,
 
-  /** Hazard & feedback accents. */
-  danger: '#ff3b4d',
-  dangerHex: 0xff3b4d,
-  amber: '#ffb020',
-  amberHex: 0xffb020,
-  success: '#2ee59d',
-  successHex: 0x2ee59d,
+  // Second / Female identity: crimson coral + ivory + warm gold.
+  magenta: '#ff4d6d',
+  magentaHex: 0xff4d6d,
+  magentaDim: '#8f243b',
+  magentaDimHex: 0x8f243b,
 
-  /** Typography tones. */
-  textPrimary: '#e6edf7',
-  textSecondary: '#9fb0c7',
-  textMuted: '#64748b',
+  // Interactive & readable world surfaces.
+  wallGripHex: 0xff6b4a,
+  wallGripStripeHex: 0xffd166,
+  thinDeckHex: 0x2ec4b6,
+  thinDeckLightHex: 0x9bf6ff,
+  thinDeckDarkHex: 0x157a70,
+
+  // Feedback & accents.
+  danger: '#ff4d6d',
+  dangerHex: 0xff4d6d,
+  amber: '#ffbe0b',
+  amberHex: 0xffbe0b,
+  coral: '#ff7b54',
+  coralHex: 0xff7b54,
+  success: '#38d9a9',
+  successHex: 0x38d9a9,
+
+  // Warm high-contrast typography.
+  textPrimary: '#fff6e9',
+  textSecondary: '#f3d8b8',
+  textMuted: '#c2a6c9',
 } as const;
 
 export const FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';

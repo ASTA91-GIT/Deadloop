@@ -49,7 +49,8 @@ export class UIScene extends BaseScene {
       .text(DISPLAY.WIDTH - 28, DISPLAY.HEIGHT - 28, 'SIM ACTIVE', {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
-        color: PALETTE.cyan,
+        fontStyle: 'bold',
+        color: PALETTE.success,
         letterSpacing: 2,
       })
       .setOrigin(1, 0.5);
@@ -76,7 +77,7 @@ export class UIScene extends BaseScene {
         }
         if (this.statusBadge) {
           this.statusBadge.setText(stats.paused ? 'SIM PAUSED' : 'SIM ACTIVE');
-          this.statusBadge.setColor(stats.paused ? PALETTE.amber : PALETTE.cyan);
+          this.statusBadge.setColor(stats.paused ? PALETTE.amber : PALETTE.success);
         }
       }),
     );
