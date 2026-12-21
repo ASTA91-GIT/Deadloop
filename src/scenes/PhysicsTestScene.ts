@@ -89,13 +89,13 @@ export class PhysicsTestScene extends BaseScene {
     this.renderChamberGeometry();
 
     this.inputManager = new InputManager(this);
-    const activeSkin = saveManager.getActiveSkin();
+    const activeCharacter = saveManager.getActiveCharacter();
     this.player = new Player(
       this,
       this.world.spawnX,
       this.world.spawnY,
       DEFAULT_PHYSICS_CONFIG,
-      activeSkin,
+      activeCharacter,
       {
         onJump: () => {
           soundFX.jump();
@@ -119,10 +119,6 @@ export class PhysicsTestScene extends BaseScene {
         },
       },
     );
-    const activeRoster = saveManager.getActiveRosterSkin();
-    if (activeRoster) {
-      this.player.applySkin(activeSkin, activeRoster.id);
-    }
     this.player.physics.refreshContacts(this.solids);
 
     this.buildHUDLabels();

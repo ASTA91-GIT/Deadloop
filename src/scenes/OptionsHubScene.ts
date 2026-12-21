@@ -1,34 +1,18 @@
 import Phaser from 'phaser';
 import { soundFX } from '../audio/SoundFX';
-import { ROSTER_SKINS, RosterSkinEntry } from '../characters/RosterCatalog';
 import {
-  BUILTIN_SKINS,
-  createPaletteSkinTemplateJson,
-  createSpriteSheetTemplateDataUrl,
-  openSkinFilePicker,
-  SKIN_FILE_EXTENSION,
-  SKIN_FRAME_SIZE,
-  SKIN_MAX_CUSTOM_COUNT,
-  SKIN_MAX_JSON_BYTES,
-  SKIN_MAX_PNG_BYTES,
-  SKIN_MIN_PNG_HEIGHT,
-  SKIN_MIN_PNG_WIDTH,
-  SKIN_PNG_FRAME_GUIDE,
-  triggerDownload,
-} from '../characters/SkinFormat';
+  ALL_CHARACTERS,
+  ANIMATED_SUITS,
+  CharacterEntry,
+  ROSTER_SKINS,
+} from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
 import { ACHIEVEMENTS, saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
-import {
-  ensureHeroAnimations,
-  ensureSpriteSheetTexture,
-  getBuiltinHeroTextureKey,
-  HeroAnimState,
-} from '../entities/Player';
+import { ensureHeroAnimations, HeroAnimState } from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
 const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
@@ -41,18 +25,16 @@ const TABS: ReadonlyArray<{ id: HubTabId; label: string; accent: number }> = [
   { id: 'credits', label: 'CREDITS', accent: PALETTE.edgeHex },
 ];
 
+type RosterFilter = 'all' | 'male' | 'female' | 'animated';
+
 export class OptionsHubScene extends BaseScene {
   private activeTab: HubTabId = 'worlds';
   private contentContainer?: Phaser.GameObjects.Container;
   private previewGraphics?: Phaser.GameObjects.Graphics;
   private previewSprite?: Phaser.GameObjects.Sprite;
-  private previewSpriteKey: string | null = null;
   private previewAnim: HeroAnimState = 'run';
-  private rosterFilter: 'all' | 'male' | 'female' | 'cyber' = 'all';
+  private rosterFilter: RosterFilter = 'all';
   private previewTimer = 0;
-  private statusBannerText?: Phaser.GameObjects.Text;
-  private statusMessage = '';
-  private statusIsError = false;
 
   constructor() {
     super(SceneKeys.OPTIONS_HUB);
@@ -60,8 +42,6 @@ export class OptionsHubScene extends BaseScene {
 
   init(data?: OptionsHubInitData): void {
     this.activeTab = data?.tab ?? 'worlds';
-    this.statusMessage = '';
-    this.statusIsError = false;
   }
 
   create(): void {
@@ -72,14 +52,12 @@ export class OptionsHubScene extends BaseScene {
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
     drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 380, sunRadius: 140 });
 
-    // Ground band extending edge-to-edge.
     const floor = this.add.graphics();
     floor.fillStyle(PALETTE.deepSteelHex, 0.94);
     floor.fillRect(-BACKDROP_PAD_X, 646, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 120 + BACKDROP_PAD_Y);
     floor.fillStyle(PALETTE.concreteTopHex, 1);
     floor.fillRect(-BACKDROP_PAD_X, 646, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 4);
 
-    // Header + back button.
     const backBtn = new IndustrialButton(this, {
       x: 102,
       y: 52,
@@ -96,7 +74,6 @@ export class OptionsHubScene extends BaseScene {
     });
     this.add.existing(backBtn);
 
-    // Tab bar — every label displayed cleanly without truncation.
     const tabWidths = [110, 144, 114, 166, 142, 122, 114];
     const gap = 8;
     let cursorX = 178;
@@ -123,17 +100,18 @@ export class OptionsHubScene extends BaseScene {
       this.add.existing(btn);
     });
 
-    // Main translucent card panel.
-    const panelBg = this.add
+    this.add
       .rectangle(DISPLAY.WIDTH / 2, 368, 1188, 520, PALETTE.concreteShadowHex, 0.84)
-      .setStrokeStyle(2, PALETTE.concreteTopHex, 0.55);
-    panelBg.setDepth(1);
+      .setStrokeStyle(2, PALETTE.concreteTopHex, 0.55)
+      .setDepth(1);
 
-    this.contentContainer = this.add.container(0, 0);
-    this.contentContainer.setDepth(5);
-
+    this.contentContainer = this.add.container(0, 0).setDepth(5);
     this.previewGraphics = this.add.graphics().setDepth(8);
-    this.previewSprite = this.add.sprite(594, 416, '__DEFAULT').setOrigin(0.5, 0.96).setDepth(8).setVisible(false);
+    this.previewSprite = this.add
+      .sprite(980, 418, '__DEFAULT')
+      .setOrigin(0.5, 0.96)
+      .setDepth(8)
+      .setVisible(false);
 
     this.renderActiveTab();
 
@@ -153,7 +131,7 @@ export class OptionsHubScene extends BaseScene {
 
   override update(_time: number, delta: number): void {
     this.previewTimer += Math.min(delta, 50) / 1000;
-    this.updateSkinPreview();
+    this.updateCharacterPreview();
   }
 
   private renderActiveTab(): void {
@@ -165,8 +143,6 @@ export class OptionsHubScene extends BaseScene {
       this.previewSprite.clearTint();
       this.previewSprite.setRotation(0);
     }
-    this.previewSpriteKey = null;
-    this.statusBannerText = undefined;
 
     switch (this.activeTab) {
       case 'worlds':
@@ -231,12 +207,11 @@ export class OptionsHubScene extends BaseScene {
       const cleared = save.stats.worldsCompleted.includes(world.id);
       const best = save.stats.bestTimesSec[world.id];
 
-      const card = this.add
-        .rectangle(cx, cy, 536, 168, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.65)
-        .setStrokeStyle(2, Number.parseInt(world.accent.slice(1), 16), unlocked ? 0.95 : 0.35);
-      c.add(card);
-
-      // Color swatch preview bar.
+      c.add(
+        this.add
+          .rectangle(cx, cy, 536, 168, PALETTE.deepSteelHex, unlocked ? 0.96 : 0.65)
+          .setStrokeStyle(2, Number.parseInt(world.accent.slice(1), 16), unlocked ? 0.95 : 0.35),
+      );
       c.add(this.add.rectangle(cx - 260, cy, 10, 152, world.theme.sunHex));
       c.add(this.add.rectangle(cx - 250, cy, 10, 152, world.theme.skyWarm));
 
@@ -282,52 +257,51 @@ export class OptionsHubScene extends BaseScene {
       );
 
       if (unlocked) {
-        const playBtn = new IndustrialButton(this, {
-          x: cx + 178,
-          y: cy + 36,
-          width: 140,
-          height: 44,
-          label: 'PLAY',
-          accentHex: Number.parseInt(world.accent.slice(1), 16),
-          onClick: () => {
-            soundFX.click();
-            save.profile.lastWorldId = world.id;
-            saveManager.save();
-            this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id });
-          },
-        });
-        c.add(playBtn);
+        c.add(
+          new IndustrialButton(this, {
+            x: cx + 178,
+            y: cy + 36,
+            width: 140,
+            height: 44,
+            label: 'PLAY',
+            accentHex: Number.parseInt(world.accent.slice(1), 16),
+            onClick: () => {
+              soundFX.click();
+              save.profile.lastWorldId = world.id;
+              saveManager.save();
+              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id });
+            },
+          }),
+        );
       }
     });
   }
 
-  // ---- CHARACTERS & CUSTOM SKIN UPLOAD ----
+  // ---- CHARACTERS (clean 2-column arcade roster screen) ----
   private buildCharactersTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('CHARACTERS & SKINS (22 BUILT-IN + CUSTOM)', 'Pick any of the 20 roster runners, 2 animated cyber suits, or upload your own .json / .png.');
+    this.addHeading('CHARACTER SELECT', `${ALL_CHARACTERS.length} playable runners unlocked — 20 roster skins & 2 animated cyber-armor suits.`);
 
-    const save = saveManager.current;
-    const activeRoster = saveManager.getActiveRosterSkin();
-    const activeSkin = saveManager.getActiveSkin();
-    const activeId = activeRoster ? activeRoster.id : activeSkin.id;
+    const active = saveManager.getActiveCharacter();
 
-    // Filter pills above grid.
-    const filters: Array<{ id: 'all' | 'male' | 'female' | 'cyber'; label: string }> = [
-      { id: 'all', label: 'ALL 20' },
+    // Filter pills.
+    const filters: Array<{ id: RosterFilter; label: string }> = [
+      { id: 'all', label: `ALL (${ALL_CHARACTERS.length})` },
       { id: 'male', label: 'MALE (10)' },
       { id: 'female', label: 'FEMALE (10)' },
-      { id: 'cyber', label: 'ANIMATED (2)' },
+      { id: 'animated', label: 'ANIMATED (2)' },
     ];
-    filters.forEach((flt, idx) => {
+    let fx = 84;
+    filters.forEach((flt) => {
       const selected = this.rosterFilter === flt.id;
       const pill = this.add
-        .text(84 + idx * 96, 206, flt.label, {
+        .text(fx, 206, flt.label, {
           fontFamily: FONT_FAMILY,
-          fontSize: '10px',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: selected ? '#181126' : PALETTE.textPrimary,
           backgroundColor: selected ? '#ffd166' : '#2d233d',
-          padding: { x: 8, y: 5 },
+          padding: { x: 12, y: 6 },
         })
         .setOrigin(0, 0.5)
         .setInteractive({ useHandCursor: true });
@@ -337,369 +311,196 @@ export class OptionsHubScene extends BaseScene {
         this.renderActiveTab();
       });
       c.add(pill);
+      fx += pill.width + 10;
     });
 
-    // LEFT GRID (x=84..490, y=226..590) showing filtered portraits!
-    const gridList: Array<{ kind: 'roster'; entry: RosterSkinEntry } | { kind: 'cyber'; id: 'male' | 'female'; name: string; tag: string; accent: number; tex: string }> = [];
-    if (this.rosterFilter === 'cyber') {
-      gridList.push({ kind: 'cyber', id: 'male', name: 'KAI', tag: 'ANIM CYAN', accent: 0x00e5ff, tex: 'hero-cyber' });
-      gridList.push({ kind: 'cyber', id: 'female', name: 'NOVA-X', tag: 'ANIM CORAL', accent: 0xff4d6d, tex: 'hero-cyber-nova' });
-    } else {
-      const items = this.rosterFilter === 'all'
-        ? ROSTER_SKINS
-        : ROSTER_SKINS.filter((r) => r.group === this.rosterFilter);
-      items.forEach((entry) => gridList.push({ kind: 'roster', entry }));
-    }
+    const list: ReadonlyArray<CharacterEntry> =
+      this.rosterFilter === 'all'
+        ? ALL_CHARACTERS
+        : this.rosterFilter === 'animated'
+          ? ANIMATED_SUITS
+          : ROSTER_SKINS.filter((r) => r.group === this.rosterFilter);
 
-    const cols = this.rosterFilter === 'all' ? 5 : 5;
-    const cellW = 78;
-    const cellH = this.rosterFilter === 'all' ? 88 : 112;
+    // Spacious 6-column portrait grid on left.
+    const cols = 6;
+    const cellW = 114;
+    const cellH = 92;
     const startX = 84;
-    const startY = 230;
+    const startY = 232;
 
-    gridList.forEach((item, idx) => {
+    list.forEach((entry, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
-      const px = startX + col * cellW + 36;
-      const py = startY + row * cellH + (cellH - 12) * 0.5;
-      const isSelected =
-        item.kind === 'roster'
-          ? activeId === item.entry.id
-          : activeId === BUILTIN_SKINS[item.id].id;
-      const accentHex = item.kind === 'roster' ? item.entry.accentHex : item.accent;
+      const px = startX + col * cellW + 52;
+      const py = startY + row * cellH + 41;
+      const isSelected = active.id === entry.id;
 
       const card = this.add
-        .rectangle(px, py, 70, cellH - 12, PALETTE.deepSteelHex, 0.96)
-        .setStrokeStyle(isSelected ? 2.5 : 1, isSelected ? 0xffd166 : accentHex, isSelected ? 1 : 0.55)
+        .rectangle(px, py, 104, 82, PALETTE.deepSteelHex, 0.96)
+        .setStrokeStyle(isSelected ? 2.5 : 1.5, isSelected ? 0xffd166 : entry.accentHex, isSelected ? 1 : 0.6)
         .setInteractive({ useHandCursor: true });
 
       card.on('pointerup', () => {
         soundFX.click();
-        if (item.kind === 'roster') {
-          saveManager.selectRosterSkin(item.entry.id);
-          this.statusMessage = `EQUIPPED ${item.entry.name} — ${item.entry.tag}`;
-        } else {
-          saveManager.selectBuiltinCharacter(item.id);
-          this.statusMessage = `EQUIPPED ${BUILTIN_SKINS[item.id].name}`;
-        }
-        this.statusIsError = false;
+        const unlocked = saveManager.selectCharacter(entry.id);
+        if (unlocked) soundFX.achievement();
         this.renderActiveTab();
       });
       c.add(card);
 
-      // Portrait thumbnail inside card.
-      const texKey = item.kind === 'roster' ? item.entry.textureKey : item.tex;
+      const texKey = entry.previewTextureKey ?? entry.textureKey;
       if (this.textures.exists(texKey)) {
-        const thumbH = this.rosterFilter === 'all' ? 54 : 74;
-        const aspect = item.kind === 'roster' ? item.entry.width / item.entry.height : 93 / 234;
-        const thumb = this.add.image(px, py + (cellH - 12) * 0.5 - 16, texKey).setOrigin(0.5, 1);
-        thumb.setDisplaySize(Math.min(58, thumbH * aspect), thumbH);
+        const thumbH = 56;
+        const aspect = entry.width / entry.height;
+        const thumb = this.add.image(px, py + 24, texKey).setOrigin(0.5, 1);
+        thumb.setDisplaySize(Math.min(64, thumbH * aspect), thumbH);
         c.add(thumb);
       }
 
-      const label = item.kind === 'roster' ? item.entry.name : item.name;
+      if (entry.kind === 'animated') {
+        c.add(
+          this.add.text(px + 44, py - 32, '★', {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            color: '#ffd166',
+          }).setOrigin(0.5),
+        );
+      }
+
       c.add(
-        this.add.text(px, py + (cellH - 12) * 0.5 - 8, label, {
+        this.add.text(px, py + 31, entry.name, {
           fontFamily: FONT_FAMILY,
-          fontSize: '9px',
+          fontSize: '10px',
           fontStyle: 'bold',
           color: isSelected ? '#ffd166' : PALETTE.textPrimary,
         }).setOrigin(0.5),
       );
     });
 
-    // Also list uploaded custom skins below grid if any.
-    if (save.customSkins.length > 0 && this.rosterFilter !== 'all') {
-      const custY = 472;
-      c.add(
-        this.add.text(startX, custY, `CUSTOM SKINS (${save.customSkins.length}/${SKIN_MAX_CUSTOM_COUNT})`, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: '#9bf6ff',
-          letterSpacing: 2,
-        }),
-      );
-      save.customSkins.slice(-3).forEach((skin, idx) => {
-        const y = custY + 28 + idx * 32;
-        const isSel = activeId === skin.id;
-        const rowBg = this.add
-          .rectangle(startX + 166, y, 332, 26, PALETTE.deepSteelHex, 0.96)
-          .setStrokeStyle(1.5, isSel ? PALETTE.thinDeckHex : PALETTE.edgeHex, 1)
-          .setInteractive({ useHandCursor: true });
-        rowBg.on('pointerup', () => {
-          soundFX.click();
-          saveManager.selectSkin(skin.id);
-          this.statusMessage = `EQUIPPED ${skin.name}`;
-          this.statusIsError = false;
-          this.renderActiveTab();
-        });
-        c.add(rowBg);
-        c.add(
-          this.add.text(startX + 12, y, `${skin.name} [${skin.type === 'spritesheet' ? 'PNG' : 'JSON'}]`, {
-            fontFamily: FONT_FAMILY,
-            fontSize: '10px',
-            color: isSel ? '#9bf6ff' : PALETTE.textPrimary,
-          }).setOrigin(0, 0.5),
-        );
-        const del = this.add
-          .text(startX + 360, y, '✕', {
-            fontFamily: FONT_FAMILY,
-            fontSize: '11px',
-            fontStyle: 'bold',
-            color: '#ff4d6d',
-            backgroundColor: '#2d233d',
-            padding: { x: 6, y: 4 },
-          })
-          .setOrigin(0.5)
-          .setInteractive({ useHandCursor: true });
-        del.on('pointerup', () => {
-          soundFX.click();
-          saveManager.removeCustomSkin(skin.id);
-          this.renderActiveTab();
-        });
-        c.add(del);
-      });
-    }
-
-    // CENTER COLUMN: Live Animated Skin Preview Stage.
-    const stageX = 612;
-    const stageBg = this.add
-      .rectangle(stageX, 360, 240, 296, PALETTE.deepSteelHex, 0.92)
-      .setStrokeStyle(2, activeRoster ? activeRoster.accentHex : PALETTE.concreteTopHex, 0.85);
-    c.add(stageBg);
-    c.add(this.add.rectangle(stageX, 424, 190, 8, PALETTE.concreteTopHex, 0.9));
+    // Right column: Heroic Live Preview Showcase.
+    const stageX = 992;
     c.add(
-      this.add.text(stageX, 232, 'LIVE PREVIEW', {
+      this.add
+        .rectangle(stageX, 404, 340, 384, PALETTE.deepSteelHex, 0.95)
+        .setStrokeStyle(2.5, active.accentHex, 0.9),
+    );
+    c.add(this.add.rectangle(stageX, 420, 260, 8, PALETTE.concreteTopHex, 0.92));
+
+    c.add(
+      this.add.text(stageX, 238, 'SELECTED RUNNER', {
         fontFamily: FONT_FAMILY,
-        fontSize: '10px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: '#ffd166',
         letterSpacing: 3,
       }).setOrigin(0.5),
     );
+
     c.add(
-      this.add.text(stageX, 454, saveManager.getActiveSkinDisplayName(), {
+      this.add.text(stageX, 452, `${active.name} — ${active.tag}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '12px',
+        fontSize: '18px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
+        letterSpacing: 2,
       }).setOrigin(0.5),
     );
+
     c.add(
       this.add.text(
         stageX,
-        482,
-        activeRoster
-          ? `ROSTER ${activeRoster.group.toUpperCase()} · ${activeRoster.tag}`
-          : getBuiltinHeroTextureKey(activeSkin.id)
-            ? '24-FRAME ANIMATED ARMOR'
-            : activeSkin.type === 'spritesheet'
-              ? 'PNG SPRITESHEET (32×32)'
-              : `PALETTE JSON · SCARF ${activeSkin.scarfLength}`,
+        478,
+        active.kind === 'animated'
+          ? '24-FRAME ANIMATED CYBER ARMOR'
+          : `ROSTER ${active.group.toUpperCase()}  ·  COLOR ${active.tag}`,
         {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
-          color: PALETTE.textSecondary,
+          fontStyle: 'bold',
+          color: active.accent,
+          letterSpacing: 1.5,
         },
       ).setOrigin(0.5),
     );
 
-    const builtinPreviewKey = !activeRoster ? getBuiltinHeroTextureKey(activeSkin.id) : null;
-    if (activeRoster && this.textures.exists(activeRoster.textureKey) && this.previewSprite) {
-      this.previewSprite.stop();
-      this.previewSpriteKey = activeRoster.textureKey;
-      this.previewSprite.setTexture(activeRoster.textureKey);
-      this.previewSprite.setPosition(stageX, 420);
-      this.previewSprite.setDisplaySize(168 * (activeRoster.width / activeRoster.height), 168);
-      this.previewSprite.setVisible(true);
-    } else if (builtinPreviewKey && this.textures.exists(builtinPreviewKey) && this.previewSprite) {
-      ensureHeroAnimations(this, builtinPreviewKey);
-      this.previewSpriteKey = builtinPreviewKey;
-      this.previewSprite.setTexture(builtinPreviewKey, 0);
-      this.previewSprite.setPosition(stageX, 418);
-      this.previewSprite.setDisplaySize(176 * (80 / 92), 176);
-      this.previewSprite.setVisible(true);
-      this.previewSprite.play(`${builtinPreviewKey}-${this.previewAnim}`, true);
-
-      const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt'];
-      previewClips.forEach((clip, i) => {
-        const bx = stageX - 84 + (i % 3) * 84;
-        const by = 528 + Math.floor(i / 3) * 30;
-        const selected = this.previewAnim === clip;
-        const pill = this.add
-          .text(bx, by, clip.toUpperCase(), {
-            fontFamily: FONT_FAMILY,
-            fontSize: '10px',
-            fontStyle: 'bold',
-            color: selected ? '#181126' : PALETTE.textPrimary,
-            backgroundColor: selected ? '#ffd166' : '#2d233d',
-            padding: { x: 9, y: 4 },
-          })
-          .setOrigin(0.5)
-          .setInteractive({ useHandCursor: true });
-        pill.on('pointerup', () => {
-          soundFX.click();
-          this.previewAnim = clip;
-          this.renderActiveTab();
-        });
-        c.add(pill);
-      });
-    } else if (activeSkin.type === 'spritesheet') {
-      ensureSpriteSheetTexture(this, activeSkin, (key) => {
-        if (this.activeTab !== 'characters' || !this.previewSprite) return;
-        this.previewSprite.stop();
-        this.previewSpriteKey = key;
-        this.previewSprite.setTexture(key, 0);
-        this.previewSprite.setPosition(stageX, 420);
-        this.previewSprite.setScale(3.2);
+    if (this.previewSprite && this.textures.exists(active.textureKey)) {
+      if (active.kind === 'animated') {
+        ensureHeroAnimations(this, active.textureKey);
+        this.previewSprite.setTexture(active.textureKey, 0);
+        this.previewSprite.setPosition(stageX, 418);
+        this.previewSprite.setDisplaySize(172 * (80 / 92), 172);
         this.previewSprite.setVisible(true);
-      });
+        this.previewSprite.play(`${active.textureKey}-${this.previewAnim}`, true);
+
+        const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt'];
+        previewClips.forEach((clip, i) => {
+          const bx = stageX - 96 + (i % 3) * 96;
+          const by = 508 + Math.floor(i / 3) * 28;
+          const selected = this.previewAnim === clip;
+          const pill = this.add
+            .text(bx, by, clip.toUpperCase(), {
+              fontFamily: FONT_FAMILY,
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: selected ? '#181126' : PALETTE.textPrimary,
+              backgroundColor: selected ? '#ffd166' : '#3d3152',
+              padding: { x: 10, y: 4 },
+            })
+            .setOrigin(0.5)
+            .setInteractive({ useHandCursor: true });
+          pill.on('pointerup', () => {
+            soundFX.click();
+            this.previewAnim = clip;
+            this.renderActiveTab();
+          });
+          c.add(pill);
+        });
+      } else {
+        this.previewSprite.stop();
+        this.previewSprite.setTexture(active.textureKey);
+        this.previewSprite.setPosition(stageX, 418);
+        this.previewSprite.setDisplaySize(164 * (active.width / active.height), 164);
+        this.previewSprite.setVisible(true);
+      }
     }
 
-    // RIGHT COLUMN: Uploader + Templates + Format v1 Spec.
-    const rx = 758;
-    const uploadBtn = new IndustrialButton(this, {
-      x: rx + 210,
-      y: 238,
-      width: 420,
-      height: 48,
-      label: 'UPLOAD SKIN (.JSON / .PNG)',
-      accentHex: PALETTE.thinDeckHex,
-      onClick: () => {
-        soundFX.click();
-        openSkinFilePicker((res) => {
-          if (!res.ok || !res.value) {
-            this.statusMessage = res.error ?? 'Skin validation failed.';
-            this.statusIsError = true;
-            this.statusBannerText?.setText(this.statusMessage).setColor('#ff4d6d');
-            return;
-          }
-          const added = saveManager.addCustomSkin(res.value);
-          if (!added.ok) {
-            this.statusMessage = added.error ?? 'Could not save skin.';
-            this.statusIsError = true;
-            this.statusBannerText?.setText(this.statusMessage).setColor('#ff4d6d');
-            return;
-          }
-          soundFX.achievement();
-          this.statusMessage = `IMPORTED & EQUIPPED: ${res.value.name}`;
-          this.statusIsError = false;
-          this.renderActiveTab();
-        });
-      },
-    });
-    c.add(uploadBtn);
-
     c.add(
       new IndustrialButton(this, {
-        x: rx + 102,
-        y: 294,
-        width: 204,
-        height: 38,
-        label: 'JSON TEMPLATE',
-        accentHex: PALETTE.amberHex,
+        x: stageX,
+        y: 572,
+        width: 248,
+        height: 44,
+        label: 'PLAY AS ' + active.name,
+        fontSize: '13px',
+        letterSpacing: 2,
+        accentHex: active.accentHex,
         onClick: () => {
           soundFX.click();
-          triggerDownload(`starter${SKIN_FILE_EXTENSION}`, createPaletteSkinTemplateJson(), false);
-          this.statusMessage = `DOWNLOADED starter${SKIN_FILE_EXTENSION}`;
-          this.statusIsError = false;
-          this.statusBannerText?.setText(this.statusMessage).setColor('#38d9a9');
+          this.scene.start(SceneKeys.PHYSICS_TEST, {
+            worldId: saveManager.current.profile.lastWorldId,
+          });
         },
       }),
     );
-
-    c.add(
-      new IndustrialButton(this, {
-        x: rx + 318,
-        y: 294,
-        width: 204,
-        height: 38,
-        label: 'PNG TEMPLATE',
-        accentHex: PALETTE.wallGripHex,
-        onClick: () => {
-          soundFX.click();
-          const url = createSpriteSheetTemplateDataUrl();
-          if (url) triggerDownload('deadloop-skin-192x32.png', url, true);
-          this.statusMessage = 'DOWNLOADED deadloop-skin-192x32.png';
-          this.statusIsError = false;
-          this.statusBannerText?.setText(this.statusMessage).setColor('#38d9a9');
-        },
-      }),
-    );
-
-    const specBg = this.add
-      .rectangle(rx + 210, 444, 420, 232, PALETTE.deepSteelHex, 0.94)
-      .setStrokeStyle(1.5, PALETTE.edgeHex, 0.9);
-    c.add(specBg);
-
-    const frameLines = SKIN_PNG_FRAME_GUIDE.map((f) => `  [${f.index}] ${f.state.padEnd(10)} ${f.description}`).join('\n');
-    const specText = [
-      'CUSTOM SKIN FORMAT SPEC  (v1)',
-      `• JSON (${SKIN_FILE_EXTENSION}, max ${SKIN_MAX_JSON_BYTES / 1024} KB)`,
-      '  format:"deadloop-skin", version:1, type:"palette"',
-      '  colors:{outline,hair,hairHighlight,skin,coat,',
-      '    coatTrim,coatShade,scarf,scarfAlt,pants,shoes,visor}',
-      `• PNG Spritesheet (min ${SKIN_MIN_PNG_WIDTH}×${SKIN_MIN_PNG_HEIGHT}, max ${SKIN_MAX_PNG_BYTES / 1024} KB)`,
-      `  ${SKIN_FRAME_SIZE}×${SKIN_FRAME_SIZE} px cells, facing RIGHT, transparent bg:`,
-      frameLines,
-    ].join('\n');
-
-    c.add(
-      this.add.text(rx + 14, 340, specText, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '10px',
-        color: PALETTE.textSecondary,
-        lineSpacing: 4,
-      }),
-    );
-
-    this.statusBannerText = this.add.text(
-      DISPLAY.WIDTH / 2,
-      604,
-      this.statusMessage || 'All 20 roster skins + 2 animated cyber suits are unlocked & ready.',
-      {
-        fontFamily: FONT_FAMILY,
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: this.statusIsError ? '#ff4d6d' : this.statusMessage ? '#38d9a9' : PALETTE.textSecondary,
-      },
-    ).setOrigin(0.5);
-    c.add(this.statusBannerText);
   }
 
-  private updateSkinPreview(): void {
+  private updateCharacterPreview(): void {
     const g = this.previewGraphics;
     if (!g) return;
     g.clear();
     if (this.activeTab !== 'characters') return;
 
-    const activeRoster = saveManager.getActiveRosterSkin();
-    if (activeRoster && this.previewSpriteKey && this.previewSprite) {
-      const breath = 1 + Math.sin(this.previewTimer * 3.1) * 0.028;
-      this.previewSprite.setDisplaySize(168 * (activeRoster.width / activeRoster.height), 168 * breath);
-      g.fillStyle(activeRoster.accentHex, 0.2);
-      g.fillCircle(612, 336, 58 + Math.sin(this.previewTimer * 2.4) * 5);
-      return;
-    }
+    const active = saveManager.getActiveCharacter();
+    const glowHex =
+      active.kind === 'animated' && this.previewAnim === 'hurt'
+        ? 0xff4d6d
+        : active.accentHex;
+    g.fillStyle(glowHex, 0.2);
+    g.fillCircle(992, 336, 62 + Math.sin(this.previewTimer * 2.4) * 5);
 
-    const skin = saveManager.getActiveSkin();
-    const builtinKey = getBuiltinHeroTextureKey(skin.id);
-    if (builtinKey && this.previewSpriteKey && this.previewSprite) {
-      g.fillStyle(
-        this.previewAnim === 'hurt'
-          ? 0xff4d6d
-          : skin.id === BUILTIN_SKINS.female.id
-            ? 0xff4d6d
-            : 0x22e8ff,
-        0.16,
-      );
-      g.fillCircle(612, 336, 56 + Math.sin(this.previewTimer * 2.4) * 5);
-    } else if (skin.type === 'palette') {
-      drawPaletteSkinPreview(g, skin, 612, 418, 2.75, this.previewTimer);
-    } else if (this.previewSpriteKey && this.previewSprite) {
-      const frame = Math.floor(this.previewTimer * 3) % Math.max(1, skin.frameCount);
-      this.previewSprite.setFrame(frame);
+    if (active.kind === 'roster' && this.previewSprite) {
+      const breath = 1 + Math.sin(this.previewTimer * 3.1) * 0.025;
+      this.previewSprite.setDisplaySize(164 * (active.width / active.height), 164 * breath);
     }
   }
 
@@ -709,7 +510,6 @@ export class OptionsHubScene extends BaseScene {
     this.addHeading('PLAYER PROFILE', 'Stored locally in your browser (ready for CrazyGames Cloud Sync in M10).');
 
     const save = saveManager.current;
-    const activeSkin = saveManager.getActiveSkin();
 
     c.add(
       this.add.rectangle(DISPLAY.WIDTH / 2, 340, 860, 260, PALETTE.deepSteelHex, 0.94)
@@ -718,11 +518,11 @@ export class OptionsHubScene extends BaseScene {
 
     const rows = [
       ['RUNNER NAME', save.profile.displayName],
-      ['ACTIVE SKIN', activeSkin.name],
+      ['ACTIVE RUNNER', saveManager.getActiveSkinDisplayName()],
+      ['RUNNERS TRIED', `${save.stats.runnersTried.length} / ${ALL_CHARACTERS.length}`],
       ['WORLDS CLEARED', `${save.stats.worldsCompleted.length} / 4`],
       ['ACHIEVEMENTS', `${save.achievements.length} / ${ACHIEVEMENTS.length}`],
       ['TOTAL PLAYTIME', `${save.stats.totalPlaytimeSec.toFixed(1)} s`],
-      ['CUSTOM SKINS', `${save.customSkins.length} uploaded`],
     ];
 
     rows.forEach(([k, v], i) => {
@@ -776,7 +576,7 @@ export class OptionsHubScene extends BaseScene {
         accentHex: PALETTE.magentaHex,
         onClick: () => {
           soundFX.click();
-          const confirmed = window.confirm('Reset stats, achievements, and world unlocks? (Custom skins & settings are kept.)');
+          const confirmed = window.confirm('Reset stats, achievements, and world unlocks? (Settings are kept.)');
           if (confirmed) {
             saveManager.resetAllProgress();
             this.renderActiveTab();
@@ -844,7 +644,7 @@ export class OptionsHubScene extends BaseScene {
       ['WALL JUMPS', String(s.totalWallJumps), '#ff6b4a'],
       ['CHAMBER RESETS', String(s.totalResets), '#ffbe0b'],
       ['COMPLETIONS', String(s.totalCompletions), '#38d9a9'],
-      ['SKINS UPLOADED', String(s.skinsUploaded), '#9bf6ff'],
+      ['RUNNERS TRIED', `${s.runnersTried.length}/${ALL_CHARACTERS.length}`, '#9bf6ff'],
       ['PLAYTIME', `${s.totalPlaytimeSec.toFixed(1)}s`, '#ff4d6d'],
     ];
 
@@ -874,7 +674,6 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
-    // Best times strip.
     c.add(
       this.add.text(84, 492, 'WORLD BEST TIMES', {
         fontFamily: FONT_FAMILY,
@@ -959,7 +758,6 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
-    // SFX Volume row.
     const vy = 238 + 4 * 62;
     c.add(
       this.add.rectangle(460, vy, 740, 48, PALETTE.deepSteelHex, 0.94)
@@ -1006,31 +804,27 @@ export class OptionsHubScene extends BaseScene {
       }),
     );
 
-    // Controls summary card on right.
     c.add(
       this.add.rectangle(1024, 360, 310, 290, PALETTE.deepSteelHex, 0.94)
         .setStrokeStyle(1.5, PALETTE.amberHex, 0.7),
     );
     c.add(
-      this.add.text(892, 236, [
+      this.add.text(892, 240, [
         'CONTROLS',
         '',
         'A / D or ← / →  Move',
         'Space / W / ↑   Jump',
         'Hold Wall       Slide',
         'Jump on Wall    Kick',
+        'H               Hurt Anim',
         'R               Reset',
         'F3              Debug',
         'Esc / P         Pause',
-        '',
-        'CUSTOM SKINS',
-        'Supports .json palettes',
-        'and 192×32 .png sheets',
       ].join('\n'), {
         fontFamily: FONT_FAMILY,
         fontSize: '12px',
         color: PALETTE.textSecondary,
-        lineSpacing: 6,
+        lineSpacing: 7,
       }),
     );
   }
@@ -1045,7 +839,7 @@ export class OptionsHubScene extends BaseScene {
       ['ENGINE & PHYSICS', 'Phaser 3.90 · Custom 60 Hz Swept AABB'],
       ['BUILD & TESTS', 'TypeScript · Vite 8 · Vitest'],
       ['AUDIO', 'Procedural Web Audio API Synthesizer'],
-      ['CUSTOM SKIN SYSTEM', 'DEADLOOP Skin Format v1 (JSON Palette & 32×32 PNG Sheet)'],
+      ['CHARACTER ROSTER', '20 Pixel Runners + 2 Animated Cyber-Armor Suits'],
       ['TARGET PLATFORM', 'CrazyGames HTML5 Portal'],
     ];
 
@@ -1075,6 +869,5 @@ export class OptionsHubScene extends BaseScene {
     this.contentContainer = undefined;
     this.previewGraphics = undefined;
     this.previewSprite = undefined;
-    this.statusBannerText = undefined;
   }
 }

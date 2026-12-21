@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { soundFX } from '../audio/SoundFX';
-import { BUILTIN_SKINS } from '../characters/SkinFormat';
 import { BaseScene } from './BaseScene';
 import {
   DISPLAY,
@@ -14,13 +13,8 @@ import {
 import { resetTransientGameState } from '../core/GameState';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import {
-  ensureHeroAnimations,
-  ensureSpriteSheetTexture,
-  getBuiltinHeroTextureKey,
-} from '../entities/Player';
+import { ensureHeroAnimations } from '../entities/Player';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { drawPaletteSkinPreview } from '../ui/SkinPreviewRenderer';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
 
 interface MenuOptionItem {
@@ -32,7 +26,6 @@ interface MenuOptionItem {
 export class MenuScene extends BaseScene {
   private heroGraphics?: Phaser.GameObjects.Graphics;
   private heroSprite?: Phaser.GameObjects.Sprite;
-  private heroSpriteKey: string | null = null;
   private elapsedSec = 0;
 
   constructor() {
@@ -46,7 +39,6 @@ export class MenuScene extends BaseScene {
     resetTransientGameState();
 
     this.elapsedSec = 0;
-    this.heroSpriteKey = null;
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
 
     drawSunburstBackdrop(this, { showSkyline: true, sunX: DISPLAY.WIDTH * 0.5, sunY: 360, sunRadius: 150 });
@@ -55,33 +47,22 @@ export class MenuScene extends BaseScene {
     this.buildActions();
     this.buildFooter();
 
-    const activeRoster = saveManager.getActiveRosterSkin();
-    const activeSkin = saveManager.getActiveSkin();
-    const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
-    if (activeRoster && this.textures.exists(activeRoster.textureKey)) {
-      this.heroSprite?.stop();
-      this.heroSpriteKey = activeRoster.textureKey;
-      this.heroSprite?.setTexture(activeRoster.textureKey);
-      this.heroSprite?.setDisplaySize(124 * (activeRoster.width / activeRoster.height), 124);
-      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 74);
-      this.heroSprite?.setVisible(true);
-    } else if (builtinKey && this.textures.exists(builtinKey)) {
-      ensureHeroAnimations(this, builtinKey);
-      this.heroSpriteKey = builtinKey;
-      this.heroSprite?.setTexture(builtinKey, 0);
-      this.heroSprite?.setDisplaySize(128 * (80 / 92), 128);
-      this.heroSprite?.setPosition(148, DISPLAY.HEIGHT - 70);
-      this.heroSprite?.setVisible(true);
-      this.heroSprite?.play(`${builtinKey}-idle`, true);
-    } else if (activeSkin.type === 'spritesheet') {
-      ensureSpriteSheetTexture(this, activeSkin, (key) => {
-        if (!this.heroSprite) return;
-        this.heroSpriteKey = key;
-        this.heroSprite.setTexture(key, 0);
-        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 74);
-        this.heroSprite.setScale(2.1);
+    const active = saveManager.getActiveCharacter();
+    if (this.heroSprite && this.textures.exists(active.textureKey)) {
+      this.heroSprite.stop();
+      if (active.kind === 'animated') {
+        ensureHeroAnimations(this, active.textureKey);
+        this.heroSprite.setTexture(active.textureKey, 0);
+        this.heroSprite.setDisplaySize(128 * (80 / 92), 128);
+        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 70);
         this.heroSprite.setVisible(true);
-      });
+        this.heroSprite.play(`${active.textureKey}-idle`, true);
+      } else {
+        this.heroSprite.setTexture(active.textureKey);
+        this.heroSprite.setDisplaySize(124 * (active.width / active.height), 124);
+        this.heroSprite.setPosition(148, DISPLAY.HEIGHT - 74);
+        this.heroSprite.setVisible(true);
+      }
     }
 
     const kb = this.input.keyboard;
@@ -98,7 +79,7 @@ export class MenuScene extends BaseScene {
 
   override update(_time: number, delta: number): void {
     this.elapsedSec += Math.min(delta, 50) / 1000;
-    this.drawMenuHero();
+    this.drawMenuHeroAura();
   }
 
   private drawForegroundArt(): void {
@@ -122,41 +103,22 @@ export class MenuScene extends BaseScene {
     g.fillRect(DISPLAY.WIDTH - 34, 28, 6, 56);
 
     this.heroGraphics = this.add.graphics();
-    this.heroSprite = this.add.sprite(148, DISPLAY.HEIGHT - 70, '__DEFAULT').setOrigin(0.5, 0.96).setVisible(false);
+    this.heroSprite = this.add.sprite(148, DISPLAY.HEIGHT - 74, '__DEFAULT').setOrigin(0.5, 0.96).setVisible(false);
   }
 
-  private drawMenuHero(): void {
+  private drawMenuHeroAura(): void {
     const g = this.heroGraphics;
     if (!g) return;
     g.clear();
 
-    const activeRoster = saveManager.getActiveRosterSkin();
-    if (activeRoster && this.heroSpriteKey && this.heroSprite) {
+    const active = saveManager.getActiveCharacter();
+    g.fillStyle(active.accentHex, 0.18);
+    g.fillCircle(148, DISPLAY.HEIGHT - 134, 44 + Math.sin(this.elapsedSec * 2.5) * 4);
+
+    if (active.kind === 'roster' && this.heroSprite) {
       const breath = 1 + Math.sin(this.elapsedSec * 3.1) * 0.025;
-      this.heroSprite.setDisplaySize(124 * (activeRoster.width / activeRoster.height), 124 * breath);
-      g.fillStyle(activeRoster.accentHex, 0.2);
-      g.fillCircle(148, DISPLAY.HEIGHT - 134, 46 + Math.sin(this.elapsedSec * 2.5) * 4);
-      return;
+      this.heroSprite.setDisplaySize(124 * (active.width / active.height), 124 * breath);
     }
-
-    const activeSkin = saveManager.getActiveSkin();
-    const builtinKey = getBuiltinHeroTextureKey(activeSkin.id);
-    if (builtinKey && this.heroSpriteKey && this.heroSprite) {
-      g.fillStyle(activeSkin.id === BUILTIN_SKINS.female.id ? 0xff4d6d : 0x22e8ff, 0.16);
-      g.fillCircle(148, DISPLAY.HEIGHT - 130, 42 + Math.sin(this.elapsedSec * 2.5) * 4);
-      return;
-    }
-
-    if (activeSkin.type === 'spritesheet') {
-      if (this.heroSpriteKey && this.heroSprite) {
-        const frame = Math.floor(this.elapsedSec * 2) % Math.max(1, activeSkin.frameCount);
-        this.heroSprite.setFrame(frame);
-      }
-      return;
-    }
-
-    const skinToDraw = activeSkin.type === 'palette' ? activeSkin : BUILTIN_SKINS.male;
-    drawPaletteSkinPreview(g, skinToDraw, 148, DISPLAY.HEIGHT - 74, 1.65, this.elapsedSec);
   }
 
   private buildHeader(): void {
@@ -266,6 +228,8 @@ export class MenuScene extends BaseScene {
         width: 198,
         height: 42,
         label: item.label,
+        fontSize: '13px',
+        letterSpacing: 2,
         accentHex: item.accentHex,
         onClick: item.action,
       });
