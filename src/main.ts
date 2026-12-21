@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { createPhaserConfig } from './core/GameConfig';
 import { crazyGames } from './platform/CrazyGamesIntegration';
 import { BootScene } from './scenes/BootScene';
+import { CharacterStoryScene } from './scenes/CharacterStoryScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { OptionsHubScene } from './scenes/OptionsHubScene';
@@ -23,6 +24,7 @@ function bootstrap(): Phaser.Game {
     PreloadScene,
     MenuScene,
     OptionsHubScene,
+    CharacterStoryScene,
     GameScene,
     PhysicsTestScene,
     PauseScene,

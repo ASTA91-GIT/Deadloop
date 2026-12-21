@@ -3,6 +3,7 @@ export const SceneKeys = {
   PRELOAD: 'PreloadScene',
   MENU: 'MenuScene',
   OPTIONS_HUB: 'OptionsHubScene',
+  CHARACTER_STORY: 'CharacterStoryScene',
   GAME: 'GameScene',
   PHYSICS_TEST: 'PhysicsTestScene',
   PAUSE: 'PauseScene',
@@ -22,6 +23,10 @@ export type HubTabId =
 
 export interface OptionsHubInitData {
   tab?: HubTabId;
+}
+
+export interface CharacterStoryInitData {
+  characterId?: string;
 }
 
 export interface GameSceneInitData {

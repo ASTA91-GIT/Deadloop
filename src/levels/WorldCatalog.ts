@@ -1,9 +1,15 @@
 import { SolidRect } from '../physics/CollisionTypes';
+import { expandWorldTo100 } from './LevelGenerator';
 import { LevelDefinition } from './LevelTypes';
 import { WORLD_01_LEVELS } from './World01Collapse';
 import { WORLD_02_LEVELS } from './World02Abyss';
 import { WORLD_03_LEVELS } from './World03Fracture';
 import { WORLD_04_LEVELS } from './World04Deadloop';
+
+const W1_100 = expandWorldTo100('world-01', WORLD_01_LEVELS);
+const W2_100 = expandWorldTo100('world-02', WORLD_02_LEVELS);
+const W3_100 = expandWorldTo100('world-03', WORLD_03_LEVELS);
+const W4_100 = expandWorldTo100('world-04', WORLD_04_LEVELS);
 
 export interface WorldTheme {
   skyTop: number;
@@ -46,7 +52,7 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
     goalX: WORLD_01_LEVELS[0].goalX,
     goalY: WORLD_01_LEVELS[0].goalY,
     nextWorldId: 'world-02',
-    levels: WORLD_01_LEVELS,
+    levels: W1_100,
     theme: {
       skyTop: 0x1f163b,
       skyMid: 0x46265c,
@@ -71,7 +77,7 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
     goalX: WORLD_02_LEVELS[0].goalX,
     goalY: WORLD_02_LEVELS[0].goalY,
     nextWorldId: 'world-03',
-    levels: WORLD_02_LEVELS,
+    levels: W2_100,
     theme: {
       skyTop: 0x0f2433,
       skyMid: 0x16425b,
@@ -96,7 +102,7 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
     goalX: WORLD_03_LEVELS[0].goalX,
     goalY: WORLD_03_LEVELS[0].goalY,
     nextWorldId: 'world-04',
-    levels: WORLD_03_LEVELS,
+    levels: W3_100,
     theme: {
       skyTop: 0x2a0f2e,
       skyMid: 0x6b1d47,
@@ -120,7 +126,7 @@ export const WORLD_CATALOG: ReadonlyArray<WorldDefinition> = [
     spawnY: WORLD_04_LEVELS[0].spawnY,
     goalX: WORLD_04_LEVELS[0].goalX,
     goalY: WORLD_04_LEVELS[0].goalY,
-    levels: WORLD_04_LEVELS,
+    levels: W4_100,
     theme: {
       skyTop: 0x1a1423,
       skyMid: 0x5c2c1d,

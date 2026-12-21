@@ -53,7 +53,7 @@ export class PlayerDataManager {
     );
   }
 
-  getWorldCompletionPercent(worldId: string, totalLevels = 10): number {
+  getWorldCompletionPercent(worldId: string, totalLevels = 100): number {
     if (totalLevels <= 0) return 0;
     let cleared = 0;
     for (let i = 1; i <= totalLevels; i += 1) {
@@ -120,14 +120,14 @@ export class PlayerDataManager {
     if (timeSec <= parTimeSec && this.unlockAchievement('speed-demon')) unlocked.push('speed-demon');
     if (timeSec <= parTimeSec * 0.85 && this.unlockAchievement('perfect-timing')) unlocked.push('perfect-timing');
 
-    if (this.getWorldCompletionPercent(worldId, 10) >= 100) {
+    if (this.getWorldCompletionPercent(worldId, 100) >= 100) {
       if (this.unlockAchievement('world-champion')) unlocked.push('world-champion');
       if (nextWorldId && !this.data.unlockedWorlds.includes(nextWorldId)) {
         this.data.unlockedWorlds.push(nextWorldId);
       }
     }
 
-    if (worldId === 'world-04' && levelId.endsWith('l10')) {
+    if (worldId === 'world-04' && levelId.endsWith('l100')) {
       if (this.unlockAchievement('impossible-survivor')) unlocked.push('impossible-survivor');
     }
 

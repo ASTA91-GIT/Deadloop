@@ -37,6 +37,7 @@ export class OptionsHubScene extends BaseScene {
   private previewSprite?: Phaser.GameObjects.Sprite;
   private previewAnim: HeroAnimState = 'run';
   private rosterFilter: RosterFilter = 'all';
+  private levelPage = 0; // 0..9 -> L1..L10 through L91..L100
   private previewTimer = 0;
 
   constructor() {
@@ -196,11 +197,38 @@ export class OptionsHubScene extends BaseScene {
     );
   }
 
-  // ---- WORLDS & 40-LEVEL SELECTOR ----
+  // ---- WORLDS & 400-LEVEL SELECTOR ----
   private buildWorldsTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('SELECT WORLD & LEVEL', '4 handcrafted worlds × 10 levels each (40 levels total).');
+    this.addHeading('SELECT WORLD & LEVEL', '4 handcrafted worlds × 100 levels each (400 levels total).');
 
+    // Pagination strip: 10 pages of 10 levels (1-10 .. 91-100).
+    const pageStartX = 638;
+    for (let p = 0; p < 10; p += 1) {
+      const selected = this.levelPage === p;
+      const from = p * 10 + 1;
+      const to = from + 9;
+      const pill = this.add
+        .text(pageStartX + p * 57, 152, `${from}-${to}`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: selected ? '#181126' : PALETTE.textPrimary,
+          backgroundColor: selected ? '#ffd166' : '#2d233d',
+          padding: { x: 6, y: 5 },
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      pill.on('pointerup', () => {
+        soundFX.click();
+        this.levelPage = p;
+        this.renderActiveTab();
+      });
+      c.add(pill);
+    }
+
+    const startIdx = this.levelPage * 10 + 1;
+    const endIdx = startIdx + 9;
     const save = saveManager.current;
     WORLD_CATALOG.forEach((world, idx) => {
       const col = idx % 2;
@@ -211,7 +239,7 @@ export class OptionsHubScene extends BaseScene {
       const unlocked =
         save.unlockedWorlds.includes(world.id) ||
         playerDataManager.current.unlockedWorlds.includes(world.id);
-      const pct = playerDataManager.getWorldCompletionPercent(world.id, 10);
+      const pct = playerDataManager.getWorldCompletionPercent(world.id, world.levels.length);
       const accentInt = Number.parseInt(world.accent.slice(1), 16);
 
       c.add(
@@ -223,12 +251,12 @@ export class OptionsHubScene extends BaseScene {
       c.add(this.add.rectangle(cx - 250, cy, 10, 158, world.theme.skyWarm));
 
       c.add(
-        this.add.text(cx - 224, cy - 72, `WORLD 0${world.index}  ·  ${world.difficulty}  ·  ${pct}% CLEARED`, {
+        this.add.text(cx - 224, cy - 72, `WORLD 0${world.index}  ·  ${world.difficulty}  ·  ${pct}% (${world.levels.length} LVL)`, {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
           fontStyle: 'bold',
           color: world.accent,
-          letterSpacing: 1.5,
+          letterSpacing: 1.4,
         }),
       );
       c.add(
@@ -248,10 +276,11 @@ export class OptionsHubScene extends BaseScene {
         }),
       );
 
-      // 10 handcrafted level pills (L1..L10).
-      for (let lvl = 1; lvl <= world.levels.length; lvl += 1) {
-        const lCol = (lvl - 1) % 5;
-        const lRow = Math.floor((lvl - 1) / 5);
+      // 10 visible level pills for the selected page (L1..L100).
+      for (let lvl = startIdx; lvl <= Math.min(endIdx, world.levels.length); lvl += 1) {
+        const slot = lvl - startIdx;
+        const lCol = slot % 5;
+        const lRow = Math.floor(slot / 5);
         const lx = cx - 196 + lCol * 68;
         const ly = cy + 16 + lRow * 36;
         const levelDef = world.levels[lvl - 1];
@@ -279,7 +308,7 @@ export class OptionsHubScene extends BaseScene {
           this.add
             .text(lx, ly, `L${lvl}${rec.completed ? '✓' : ''}`, {
               fontFamily: FONT_FAMILY,
-              fontSize: '10px',
+              fontSize: lvl >= 100 ? '9px' : '10px',
               fontStyle: 'bold',
               color: rec.completed ? '#160f24' : unlocked ? PALETTE.textPrimary : PALETTE.textMuted,
             })
@@ -302,7 +331,7 @@ export class OptionsHubScene extends BaseScene {
               soundFX.click();
               save.profile.lastWorldId = world.id;
               saveManager.save();
-              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: 1 });
+              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: startIdx });
             },
           }),
         );
@@ -495,18 +524,37 @@ export class OptionsHubScene extends BaseScene {
 
     c.add(
       new IndustrialButton(this, {
-        x: stageX,
+        x: stageX - 66,
         y: 590,
-        width: 248,
+        width: 158,
         height: 40,
-        label: 'PLAY AS ' + active.name,
-        fontSize: '13px',
-        letterSpacing: 2,
+        label: `PLAY ${active.name}`,
+        fontSize: '12px',
+        letterSpacing: 1.5,
         accentHex: active.accentHex,
         onClick: () => {
           soundFX.click();
           this.scene.start(SceneKeys.PHYSICS_TEST, {
             worldId: saveManager.current.profile.lastWorldId,
+          });
+        },
+      }),
+    );
+
+    c.add(
+      new IndustrialButton(this, {
+        x: stageX + 86,
+        y: 590,
+        width: 122,
+        height: 40,
+        label: '▶ STORY',
+        fontSize: '12px',
+        letterSpacing: 1.5,
+        accentHex: PALETTE.amberHex,
+        onClick: () => {
+          soundFX.click();
+          this.scene.start(SceneKeys.CHARACTER_STORY, {
+            characterId: active.id,
           });
         },
       }),
@@ -551,7 +599,7 @@ export class OptionsHubScene extends BaseScene {
       ['RUNNER NAME', save.profile.displayName],
       ['ACTIVE RUNNER', saveManager.getActiveSkinDisplayName()],
       ['STORAGE MODE', crazyGames.isAvailable ? 'CRAZYGAMES SDK v3' : 'LOCAL GUEST FALLBACK'],
-      ['LEVELS CLEARED', `${clearedLevels} / 40`],
+      ['LEVELS CLEARED', `${clearedLevels} / 400`],
       ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}`],
       ['MALE / FEMALE TIME', `${p.characterUsage.male.toFixed(1)}s / ${p.characterUsage.female.toFixed(1)}s`],
       ['ACHIEVEMENTS', `${unlockedAch} / 12`],
@@ -608,7 +656,7 @@ export class OptionsHubScene extends BaseScene {
         accentHex: PALETTE.magentaHex,
         onClick: () => {
           soundFX.click();
-          const confirmed = window.confirm('Reset all 40-level records, stats, achievements, and unlocks? (Settings are kept.)');
+          const confirmed = window.confirm('Reset all 400-level records, stats, achievements, and unlocks? (Settings are kept.)');
           if (confirmed) {
             saveManager.resetAllProgress();
             playerDataManager.resetAll();
@@ -634,8 +682,8 @@ export class OptionsHubScene extends BaseScene {
       { id: 'speed-demon', title: 'SPEED DEMON', description: 'Beat a level par time.', color: '#2ec4b6' },
       { id: 'perfect-timing', title: 'PERFECT TIMING', description: 'Beat 85% of a level par time.', color: '#ffd166' },
       { id: 'echo-master', title: 'ECHO MASTER', description: 'Deploy 5 Echo replays.', color: '#9bf6ff' },
-      { id: 'world-champion', title: 'WORLD CHAMPION', description: 'Clear all 10 levels in a world.', color: '#ff6b4a' },
-      { id: 'impossible-survivor', title: 'IMPOSSIBLE SURVIVOR', description: 'Clear World 4 Level 10.', color: '#ff2e97' },
+      { id: 'world-champion', title: 'WORLD CHAMPION', description: 'Clear all 100 levels in a world.', color: '#ff6b4a' },
+      { id: 'impossible-survivor', title: 'IMPOSSIBLE SURVIVOR', description: 'Clear World 4 Level 100.', color: '#ff2e97' },
       { id: 'first-jump', title: 'AIRBORNE', description: 'Perform your first jump.', color: '#3a86ff' },
       { id: 'wall-runner', title: 'WALL RUNNER', description: 'Chain 10 wall jumps.', color: '#ff6b4a' },
       { id: 'roster-scout', title: 'COLLECTOR', description: 'Try 3 different runners.', color: '#9bf6ff' },
@@ -700,7 +748,7 @@ export class OptionsHubScene extends BaseScene {
       ['ECHOES DEPLOYED', String(p.totalEchoesUsed), '#9bf6ff'],
       ['JUMPS / WALLS', `${s.totalJumps}/${s.totalWallJumps}`, '#3a86ff'],
       ['PLAYTIME', `${Math.max(s.totalPlaytimeSec, p.totalPlaytimeSec).toFixed(1)}s`, '#ffbe0b'],
-      ['COMPLETIONS', String(Object.values(p.levelRecords).filter((r) => r.completed).length) + '/40', '#38d9a9'],
+      ['COMPLETIONS', String(Object.values(p.levelRecords).filter((r) => r.completed).length) + '/400', '#38d9a9'],
     ];
 
     cards.forEach(([label, val, col], idx) => {

@@ -7,19 +7,19 @@ import {
 } from '../src/entities/Mechanisms';
 import { ALL_LEVELS, WORLD_CATALOG } from '../src/levels/WorldCatalog';
 
-describe('Campaign Levels (M6)', () => {
-  it('contains exactly 4 worlds with 10 handcrafted levels each (40 total)', () => {
+describe('Campaign Levels (M6 - 400 Levels)', () => {
+  it('contains exactly 4 worlds with 100 levels each (400 total)', () => {
     expect(WORLD_CATALOG.length).toBe(4);
-    expect(ALL_LEVELS.length).toBe(40);
+    expect(ALL_LEVELS.length).toBe(400);
     for (const w of WORLD_CATALOG) {
-      expect(w.levels.length).toBe(10);
+      expect(w.levels.length).toBe(100);
     }
 
     const ids = new Set(ALL_LEVELS.map((l) => l.id));
-    expect(ids.size).toBe(40);
+    expect(ids.size).toBe(400);
   });
 
-  it('has valid spawn/goal coordinates and linked switch->door IDs across all 40 levels', () => {
+  it('has valid spawn/goal coordinates and linked switch->door IDs across all 400 levels', () => {
     for (const lvl of ALL_LEVELS) {
       expect(lvl.spawnX).toBeGreaterThanOrEqual(48);
       expect(lvl.spawnX).toBeLessThan(1232);
@@ -31,6 +31,13 @@ describe('Campaign Levels (M6)', () => {
       const doorIds = new Set(lvl.doors.map((d) => d.id));
       for (const sw of lvl.switches) {
         expect(doorIds.has(sw.targetDoorId)).toBe(true);
+      }
+
+      // Ensure no solid floor spike spawns directly on the player spawn column.
+      for (const sp of lvl.spikes) {
+        const overlapsSpawn =
+          sp.y >= 560 && sp.x <= lvl.spawnX + 24 && sp.x + sp.width >= lvl.spawnX;
+        expect(overlapsSpawn).toBe(false);
       }
     }
   });

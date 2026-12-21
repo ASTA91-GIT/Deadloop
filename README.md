@@ -4,10 +4,10 @@
   <br />
 
   <img src="https://img.shields.io/badge/Phaser-3.90-3a86ff?style=for-the-badge&labelColor=21183b" alt="Phaser 3.90" />
-  <img src="https://img.shields.io/badge/Levels-4%20Worlds%20%C2%B7%2040-ff6b4a?style=for-the-badge&labelColor=21183b" alt="4 Worlds 40 Levels" />
-  <img src="https://img.shields.io/badge/Characters-22%20Animated-ffbe0b?style=for-the-badge&labelColor=21183b" alt="22 Animated Characters" />
+  <img src="https://img.shields.io/badge/Levels-4%20Worlds%20%C2%B7%20400-ff6b4a?style=for-the-badge&labelColor=21183b" alt="4 Worlds 400 Levels" />
+  <img src="https://img.shields.io/badge/Stories-22%20Animated-ffbe0b?style=for-the-badge&labelColor=21183b" alt="22 Animated Stories" />
   <img src="https://img.shields.io/badge/Milestones-M1--M10%20DONE-ff4d6d?style=for-the-badge&labelColor=21183b" alt="Milestones M1-M10 Done" />
-  <img src="https://img.shields.io/badge/Tests-40%2F40%20Passing-2ec4b6?style=for-the-badge&labelColor=21183b" alt="40/40 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-41%2F41%20Passing-2ec4b6?style=for-the-badge&labelColor=21183b" alt="41/41 Tests Passing" />
 
   <br /><br />
 
@@ -18,7 +18,8 @@
 
 ### Features
 
-- **4 Worlds · 40 Handcrafted Levels** — *The Collapse*, *The Abyss*, *The Fracture*, *Deadloop* (L1–L10 per world with instant respawn & par times)
+- **4 Worlds · 400 Levels** — *The Collapse*, *The Abyss*, *The Fracture*, *Deadloop* (10 handcrafted openers + 90 escalating stages each, paginated `L1–L100` selector)
+- **22 Animated Character Stories** — Every runner has a unique 4-act cinematic cutscene (`▶ STORY`) with live spritesheet choreography, typewriter narration, embers & SFX
 - **Dual Protagonists** — Male 8-way **Dash** & Female **Phase-Shift** barrier crossing, switchable live with `C` / `Tab`
 - **Deterministic Echo System** — Record & replay up to 3 animated translucent Echoes to hold switches and solve puzzles (`E`)
 - **Hazards & Mechanisms** — Spikes, timed lasers, pressure switches, linked doors, moving platforms, phase barriers, checkpoints & gravity zones
@@ -59,7 +60,7 @@ M10 CrazyGames SDK & QA       ██████████  DONE
 ```bash
 npm install
 npm run dev      # localhost:5173
-npm run test     # 40 unit tests (9 suites)
+npm run test     # 41 unit tests (10 suites)
 npm run build    # dist/
 ```
 

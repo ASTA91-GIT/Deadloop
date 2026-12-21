@@ -13,7 +13,7 @@ import { SolidRect } from '../physics/CollisionTypes';
 export interface LevelDefinition {
   readonly id: string;
   readonly worldId: string;
-  readonly index: number; // 1..10 within world
+  readonly index: number; // 1..100 within world
   readonly name: string;
   readonly hint: string;
   readonly parTimeSec: number;
