@@ -1,4 +1,4 @@
-Add-Type -AssemblyName System.Drawing
+﻿Add-Type -AssemblyName System.Drawing
 
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
 using System;
@@ -60,10 +60,11 @@ public static class RosterAnimator {
             RectangleF dstR = new RectangleF(-2f + legSplitPx, -legH - legLiftB, halfDrawW + 2f, legH);
             g.DrawImage(src, dstR, srcR, GraphicsUnit.Pixel);
 
-            // Upper body/head with subtle sprint shear.
+            // Keep upper body upright and crisp (no jagged diagonal pixel-art tearing!)
+            float safeShear = Math.Max(-2.2f, Math.Min(2.2f, shearTopPx));
             PointF[] upperQuad = new PointF[] {
-                new PointF(-halfDrawW + shearTopPx, -drawH),
-                new PointF( halfDrawW + shearTopPx, -drawH),
+                new PointF(-halfDrawW + safeShear, -drawH),
+                new PointF( halfDrawW + safeShear, -drawH),
                 new PointF(-halfDrawW, -legH + 5f),
             };
             Rectangle srcUpper = new Rectangle(0, 0, src.Width, splitY + 4);
@@ -77,21 +78,18 @@ public static class RosterAnimator {
                 for (int x = 0; x < cellW; x++) {
                     Color c = outBmp.GetPixel(x, y);
                     if (c.A < 20) continue;
+                    // Preserve dark outlines for crisp pixel-art readability!
+                    bool isOutline = (c.R + c.G + c.B) < 60;
+                    if (isOutline) continue;
                     if (flash == "white") {
-                        int r = Math.Min(255, (int)(c.R * 0.35 + 210));
-                        int gr = Math.Min(255, (int)(c.G * 0.35 + 150));
-                        int b = Math.Min(255, (int)(c.B * 0.35 + 150));
+                        int r = Math.Min(255, (int)(c.R * 0.55 + 115));
+                        int gr = Math.Min(255, (int)(c.G * 0.55 + 115));
+                        int b = Math.Min(255, (int)(c.B * 0.55 + 115));
                         outBmp.SetPixel(x, y, Color.FromArgb(c.A, r, gr, b));
                     } else if (flash == "red") {
-                        int r = Math.Min(255, (int)(c.R * 0.65 + 145));
+                        int r = Math.Min(255, (int)(c.R * 0.65 + 135));
                         int gr = (int)(c.G * 0.42);
                         int b = (int)(c.B * 0.42);
-                        outBmp.SetPixel(x, y, Color.FromArgb(c.A, r, gr, b));
-                    } else if (flash == "flat") {
-                        // Subtle bright cream-impact edge tint on initial pancake splat.
-                        int r = Math.Min(255, (int)(c.R * 0.72 + 70));
-                        int gr = Math.Min(255, (int)(c.G * 0.72 + 60));
-                        int b = Math.Min(255, (int)(c.B * 0.72 + 45));
                         outBmp.SetPixel(x, y, Color.FromArgb(c.A, r, gr, b));
                     }
                 }
@@ -126,43 +124,43 @@ public static class RosterAnimator {
 
             // 0..3: IDLE (4 frames — crisp breathing rhythm & subtle settle)
             put(0, 1.00f, 1.00f,  0.0f,  0.0f, 0.0f, 0.0f, 0.0f,  0.0f, "none");
-            put(1, 1.03f, 0.97f,  0.6f,  0.5f, 0.0f, 0.0f, 0.0f,  0.5f, "none");
-            put(2, 1.05f, 0.94f,  1.0f,  0.8f, 0.2f, 0.0f, 0.0f,  1.0f, "none");
-            put(3, 1.02f, 0.98f,  0.4f,  0.3f, 0.0f, 0.0f, 0.0f,  0.5f, "none");
+            put(1, 1.02f, 0.98f,  0.0f,  0.5f, 0.0f, 0.0f, 0.0f,  0.0f, "none");
+            put(2, 1.04f, 0.96f,  0.0f,  1.0f, 0.0f, 0.0f, 0.0f,  0.0f, "none");
+            put(3, 1.02f, 0.98f,  0.0f,  0.5f, 0.0f, 0.0f, 0.0f,  0.0f, "none");
 
-            // 4..7: WALK (4 frames — steady leg stride & subtle bob)
-            put(4, 1.00f, 1.00f,  2.2f, -1.0f,  4.0f, 0.0f, 2.5f,  4.0f, "none");
-            put(5, 0.98f, 1.03f,  1.6f, -3.0f,  0.5f, 3.0f, 0.0f,  3.0f, "none");
-            put(6, 1.00f, 1.00f,  2.2f, -1.0f, -4.0f, 2.5f, 0.0f,  4.0f, "none");
-            put(7, 0.98f, 1.03f,  1.6f, -3.0f, -0.5f, 0.0f, 3.0f,  3.0f, "none");
+            // 4..7: WALK (4 frames — crisp connected stride & subtle bob)
+            put(4, 1.00f, 1.00f,  0.6f, -1.0f,  2.6f, 0.0f, 2.0f,  2.0f, "none");
+            put(5, 0.99f, 1.02f,  0.4f, -2.5f,  0.4f, 2.0f, 0.0f,  1.5f, "none");
+            put(6, 1.00f, 1.00f,  0.6f, -1.0f, -2.6f, 2.0f, 0.0f,  2.0f, "none");
+            put(7, 0.99f, 1.02f,  0.4f, -2.5f, -0.4f, 0.0f, 2.0f,  1.5f, "none");
 
-            // 8..11: RUN (4 frames — bold forward sprint lean, connected stride & big hop)
-            put(8,  1.05f, 0.94f,  5.0f, -1.5f,  3.8f, 0.5f, 3.0f, 10.0f, "none");
-            put(9,  0.94f, 1.07f,  6.0f, -6.0f,  1.6f, 4.0f, 0.5f, 12.0f, "none");
-            put(10, 1.05f, 0.94f,  5.0f, -1.5f, -3.8f, 3.0f, 0.5f, 10.0f, "none");
-            put(11, 0.94f, 1.07f,  6.0f, -6.0f, -1.6f, 0.5f, 4.0f, 12.0f, "none");
+            // 8..11: RUN (4 frames — energetic sprint lean without warped tearing)
+            put(8,  1.03f, 0.97f,  1.4f, -1.5f,  3.2f, 0.5f, 2.8f,  4.5f, "none");
+            put(9,  0.97f, 1.04f,  1.6f, -5.0f,  1.2f, 3.5f, 0.5f,  5.0f, "none");
+            put(10, 1.03f, 0.97f,  1.4f, -1.5f, -3.2f, 2.8f, 0.5f,  4.5f, "none");
+            put(11, 0.97f, 1.04f,  1.6f, -5.0f, -1.2f, 0.5f, 3.5f,  5.0f, "none");
 
             // 12..13: JUMP (2 frames — explosive stretch & apex tuck)
-            put(12, 0.85f, 1.16f,  2.0f, -5.0f,  2.4f, 0.5f, 3.5f,  6.0f, "none");
-            put(13, 1.05f, 0.93f,  1.0f, -8.0f,  3.0f, 3.0f, 3.0f,  2.0f, "none");
+            put(12, 0.90f, 1.12f,  0.6f, -4.0f,  1.8f, 0.5f, 3.0f,  3.0f, "none");
+            put(13, 1.04f, 0.94f,  0.4f, -6.5f,  2.2f, 2.5f, 2.5f,  1.0f, "none");
 
-            // 14..15: FALL (2 frames — stretched vertical drop & flared air brace)
-            put(14, 0.86f, 1.15f, -2.5f, -4.0f,  2.8f, 2.0f, 0.5f, -5.0f, "none");
-            put(15, 0.94f, 1.07f, -1.5f, -2.0f,  3.2f, 1.5f, 2.5f, -2.0f, "none");
+            // 14..15: FALL (2 frames — vertical drop & air brace)
+            put(14, 0.90f, 1.10f, -0.8f, -3.5f,  2.0f, 2.0f, 0.5f, -2.5f, "none");
+            put(15, 0.96f, 1.04f, -0.4f, -2.0f,  2.2f, 1.5f, 2.0f, -1.0f, "none");
 
             // 16: WALL-SLIDE (braced lean against wall)
-            put(16, 0.95f, 1.02f, -4.0f, -1.0f,  3.0f, 4.5f, 0.0f, -12.0f, "none");
+            put(16, 0.97f, 1.01f, -1.2f, -1.0f,  2.2f, 3.5f, 0.0f, -5.0f, "none");
 
-            // 17..19: HURT (3 frames — crisp white/red recoil stagger)
-            put(17, 1.08f, 0.92f, -5.5f, -4.0f,  4.0f, 3.0f, 1.0f, -16.0f, "white");
-            put(18, 1.04f, 0.95f, -4.0f, -1.0f,  3.0f, 2.0f, 1.0f, -11.0f, "red");
-            put(19, 1.00f, 1.00f, -1.5f,  0.0f,  1.0f, 0.0f, 0.0f,  -5.0f, "none");
+            // 17..19: HURT (3 frames — crisp outline-preserving white/red recoil)
+            put(17, 1.05f, 0.95f, -1.8f, -3.0f,  2.6f, 2.5f, 1.0f, -6.0f, "white");
+            put(18, 1.03f, 0.97f, -1.2f, -1.0f,  2.0f, 1.8f, 0.8f, -4.0f, "red");
+            put(19, 1.00f, 1.00f, -0.4f,  0.0f,  0.8f, 0.0f, 0.0f, -2.0f, "none");
 
-            // 20..23: FLAT (0.5s heavy landing pancake splat -> wobble -> hold flat -> elastic pop!)
-            put(20, 1.92f, 0.21f,  0.0f,  0.0f,  2.0f, 0.0f, 0.0f,   0.0f, "flat");
-            put(21, 1.66f, 0.29f,  1.5f,  0.0f,  1.0f, 0.0f, 0.0f,   0.0f, "none");
-            put(22, 1.76f, 0.25f, -1.5f,  0.0f,  1.5f, 0.0f, 0.0f,   0.0f, "none");
-            put(23, 0.88f, 1.14f,  0.0f, -2.0f,  0.0f, 0.0f, 0.0f,   0.0f, "none");
+            // 20..23: FLAT (0.5s clean vibrant pancake splat -> wobble -> hold -> pop!)
+            put(20, 1.62f, 0.25f,  0.0f,  0.0f,  1.2f, 0.0f, 0.0f,  0.0f, "none");
+            put(21, 1.46f, 0.31f,  0.4f,  0.0f,  0.8f, 0.0f, 0.0f,  0.0f, "none");
+            put(22, 1.54f, 0.28f, -0.4f,  0.0f,  1.0f, 0.0f, 0.0f,  0.0f, "none");
+            put(23, 0.92f, 1.10f,  0.0f, -2.0f,  0.0f, 0.0f, 0.0f,  0.0f, "none");
 
             sheet.Save(dstPath, ImageFormat.Png);
         }

@@ -202,29 +202,33 @@ export class OptionsHubScene extends BaseScene {
     const c = this.contentContainer!;
     this.addHeading('SELECT WORLD & LEVEL', '4 handcrafted worlds × 100 levels each (400 levels total).');
 
-    // Pagination strip: 10 pages of 10 levels (1-10 .. 91-100).
-    const pageStartX = 638;
+    // Pagination strip: 10 crisp rectangle+text pills (1-10 .. 91-100).
+    const pageStartX = 656;
     for (let p = 0; p < 10; p += 1) {
       const selected = this.levelPage === p;
       const from = p * 10 + 1;
       const to = from + 9;
-      const pill = this.add
-        .text(pageStartX + p * 57, 152, `${from}-${to}`, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: selected ? '#181126' : PALETTE.textPrimary,
-          backgroundColor: selected ? '#ffd166' : '#2d233d',
-          padding: { x: 6, y: 5 },
-        })
-        .setOrigin(0.5)
+      const px = pageStartX + p * 54;
+      const bg = this.add
+        .rectangle(px, 152, 49, 24, selected ? 0xffd166 : 0x2d233d, 1)
+        .setStrokeStyle(1.5, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 1 : 0.7)
         .setInteractive({ useHandCursor: true });
-      pill.on('pointerup', () => {
+      bg.on('pointerup', () => {
         soundFX.click();
         this.levelPage = p;
         this.renderActiveTab();
       });
-      c.add(pill);
+      c.add(bg);
+      c.add(
+        this.add
+          .text(px, 152, `${from}-${to}`, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: selected ? '#181126' : PALETTE.textPrimary,
+          })
+          .setOrigin(0.5),
+      );
     }
 
     const startIdx = this.levelPage * 10 + 1;
@@ -346,34 +350,38 @@ export class OptionsHubScene extends BaseScene {
 
     const active = saveManager.getActiveCharacter();
 
-    // Filter pills.
-    const filters: Array<{ id: RosterFilter; label: string }> = [
-      { id: 'all', label: `ALL (${ALL_CHARACTERS.length})` },
-      { id: 'male', label: 'MALE (10)' },
-      { id: 'female', label: 'FEMALE (10)' },
-      { id: 'animated', label: 'ANIMATED (2)' },
+    // Filter pills (crisp Rectangle + centered Text — zero font/padding clipping!).
+    const filters: Array<{ id: RosterFilter; label: string; w: number }> = [
+      { id: 'all', label: `ALL (${ALL_CHARACTERS.length})`, w: 96 },
+      { id: 'male', label: 'MALE (10)', w: 102 },
+      { id: 'female', label: 'FEMALE (10)', w: 118 },
+      { id: 'animated', label: 'ANIMATED (2)', w: 126 },
     ];
     let fx = 84;
     filters.forEach((flt) => {
       const selected = this.rosterFilter === flt.id;
-      const pill = this.add
-        .text(fx, 206, flt.label, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: selected ? '#181126' : PALETTE.textPrimary,
-          backgroundColor: selected ? '#ffd166' : '#2d233d',
-          padding: { x: 12, y: 6 },
-        })
-        .setOrigin(0, 0.5)
+      const cx = fx + flt.w * 0.5;
+      const bg = this.add
+        .rectangle(cx, 206, flt.w, 28, selected ? 0xffd166 : 0x2d233d, 1)
+        .setStrokeStyle(1.5, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 1 : 0.7)
         .setInteractive({ useHandCursor: true });
-      pill.on('pointerup', () => {
+      bg.on('pointerup', () => {
         soundFX.click();
         this.rosterFilter = flt.id;
         this.renderActiveTab();
       });
-      c.add(pill);
-      fx += pill.width + 10;
+      c.add(bg);
+      c.add(
+        this.add
+          .text(cx, 206, flt.label, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '11px',
+            fontStyle: 'bold',
+            color: selected ? '#181126' : PALETTE.textPrimary,
+          })
+          .setOrigin(0.5),
+      );
+      fx += flt.w + 10;
     });
 
     const list: ReadonlyArray<CharacterEntry> =
@@ -388,7 +396,7 @@ export class OptionsHubScene extends BaseScene {
     const cellW = 114;
     const cellH = 92;
     const startX = 84;
-    const startY = 232;
+    const startY = 236;
 
     list.forEach((entry, idx) => {
       const col = idx % cols;
@@ -439,17 +447,17 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
-    // Right column: Heroic Live Preview Showcase.
+    // Right column: Heroic Live Preview Showcase (generous padding around ALL buttons!).
     const stageX = 992;
     c.add(
       this.add
-        .rectangle(stageX, 404, 340, 384, PALETTE.deepSteelHex, 0.95)
+        .rectangle(stageX, 408, 344, 412, PALETTE.deepSteelHex, 0.95)
         .setStrokeStyle(2.5, active.accentHex, 0.9),
     );
-    c.add(this.add.rectangle(stageX, 420, 260, 8, PALETTE.concreteTopHex, 0.92));
+    c.add(this.add.rectangle(stageX, 408, 256, 6, PALETTE.concreteTopHex, 0.92));
 
     c.add(
-      this.add.text(stageX, 238, 'SELECTED RUNNER', {
+      this.add.text(stageX, 224, 'SELECTED RUNNER', {
         fontFamily: FONT_FAMILY,
         fontSize: '11px',
         fontStyle: 'bold',
@@ -459,9 +467,9 @@ export class OptionsHubScene extends BaseScene {
     );
 
     c.add(
-      this.add.text(stageX, 452, `${active.name} — ${active.tag}`, {
+      this.add.text(stageX, 434, `${active.name} — ${active.tag}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '17px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 2,
@@ -471,7 +479,7 @@ export class OptionsHubScene extends BaseScene {
     c.add(
       this.add.text(
         stageX,
-        476,
+        456,
         `24-FRAME ANIMATED  ·  ${active.group.toUpperCase()}  ·  ${active.tag}`,
         {
           fontFamily: FONT_FAMILY,
@@ -487,30 +495,32 @@ export class OptionsHubScene extends BaseScene {
       ensureHeroAnimations(this, active.textureKey);
       this.previewSprite.stop();
       this.previewSprite.setTexture(active.textureKey, 0);
-      this.previewSprite.setPosition(stageX, 418);
-      this.previewSprite.setDisplaySize(188 * (80 / 74), 188);
+      this.previewSprite.setPosition(stageX, 404);
+      this.previewSprite.setDisplaySize(176 * (80 / 74), 176);
       this.previewSprite.setVisible(true);
       this.previewSprite.play(`${active.textureKey}-${this.previewAnim}`, true);
 
-      // Show ALL 7 preview clip buttons for EVERY SINGLE ONE of the 22 characters!
+      // Show ALL 7 preview clip buttons cleanly with Rectangle + centered Text!
       const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt', 'flat'];
       previewClips.forEach((clip, i) => {
         const isLast = i === previewClips.length - 1;
         const bx = isLast ? stageX : stageX - 96 + (i % 3) * 96;
-        const by = isLast ? 554 : 502 + Math.floor(i / 3) * 26;
+        const by = isLast ? 536 : 482 + Math.floor(i / 3) * 26;
+        const bw = isLast ? 176 : 84;
+        const bh = 22;
         const selected = this.previewAnim === clip;
-        const pill = this.add
-          .text(bx, by, isLast ? 'FLAT (0.5s SPLAT)' : clip.toUpperCase(), {
-            fontFamily: FONT_FAMILY,
-            fontSize: '10px',
-            fontStyle: 'bold',
-            color: selected ? '#181126' : PALETTE.textPrimary,
-            backgroundColor: selected ? (clip === 'flat' ? '#ff6b4a' : '#ffd166') : '#3d3152',
-            padding: { x: 10, y: 3 },
-          })
-          .setOrigin(0.5)
+        const bg = this.add
+          .rectangle(
+            bx,
+            by,
+            bw,
+            bh,
+            selected ? (clip === 'flat' ? 0xff6b4a : 0xffd166) : 0x3d3152,
+            1,
+          )
+          .setStrokeStyle(1, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 0.95 : 0.6)
           .setInteractive({ useHandCursor: true });
-        pill.on('pointerup', () => {
+        bg.on('pointerup', () => {
           if (clip === 'flat') soundFX.flatSplat();
           else if (clip === 'hurt') soundFX.hurt();
           else if (clip === 'jump') soundFX.jump();
@@ -518,19 +528,29 @@ export class OptionsHubScene extends BaseScene {
           this.previewAnim = clip;
           this.renderActiveTab();
         });
-        c.add(pill);
+        c.add(bg);
+        c.add(
+          this.add
+            .text(bx, by, isLast ? 'FLAT (0.5s SPLAT)' : clip.toUpperCase(), {
+              fontFamily: FONT_FAMILY,
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: selected ? '#181126' : PALETTE.textPrimary,
+            })
+            .setOrigin(0.5),
+        );
       });
     }
 
     c.add(
       new IndustrialButton(this, {
-        x: stageX - 66,
-        y: 590,
-        width: 158,
-        height: 40,
+        x: stageX - 72,
+        y: 579,
+        width: 148,
+        height: 38,
         label: `PLAY ${active.name}`,
         fontSize: '12px',
-        letterSpacing: 1.5,
+        letterSpacing: 1.4,
         accentHex: active.accentHex,
         onClick: () => {
           soundFX.click();
@@ -543,13 +563,13 @@ export class OptionsHubScene extends BaseScene {
 
     c.add(
       new IndustrialButton(this, {
-        x: stageX + 86,
-        y: 590,
-        width: 122,
-        height: 40,
+        x: stageX + 78,
+        y: 579,
+        width: 126,
+        height: 38,
         label: '▶ STORY',
         fontSize: '12px',
-        letterSpacing: 1.5,
+        letterSpacing: 1.4,
         accentHex: PALETTE.amberHex,
         onClick: () => {
           soundFX.click();
@@ -574,9 +594,9 @@ export class OptionsHubScene extends BaseScene {
         : this.previewAnim === 'flat'
           ? PALETTE.amberHex
           : active.accentHex;
-    const glowY = this.previewAnim === 'flat' ? 396 : 336;
+    const glowY = this.previewAnim === 'flat' ? 382 : 316;
     g.fillStyle(glowHex, 0.2);
-    g.fillCircle(992, glowY, this.previewAnim === 'flat' ? 48 : 62 + Math.sin(this.previewTimer * 2.4) * 5);
+    g.fillCircle(992, glowY, this.previewAnim === 'flat' ? 46 : 60 + Math.sin(this.previewTimer * 2.4) * 5);
   }
 
   // ---- PROFILE ----
