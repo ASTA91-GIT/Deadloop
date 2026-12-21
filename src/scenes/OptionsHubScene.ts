@@ -51,6 +51,15 @@ export class OptionsHubScene extends BaseScene {
   private previewCharacterId?: string;
   private lockNoticeText?: Phaser.GameObjects.Text;
   private profileUnsub?: () => void;
+  private profileLastSig = '';
+  private googleAuthBtn?: IndustrialButton;
+  private profileDiagText?: Phaser.GameObjects.Text;
+  private profileHitProbeCleanup?: () => void;
+  private diagDownCount = 0;
+  private diagUpCount = 0;
+  private diagActCount = 0;
+  private diagLastTopHit = 'none';
+  private diagHitOk = false;
   private archiveView: ArchiveView = 'shards';
   private levelPage = 0; // 0..9 -> L1..L10 through L91..L100
   private previewTimer = 0;
@@ -198,6 +207,16 @@ export class OptionsHubScene extends BaseScene {
   }
 
   private renderActiveTab(): void {
+    this.profileHitProbeCleanup?.();
+    this.profileHitProbeCleanup = undefined;
+    if (this.googleAuthBtn) {
+      this.googleAuthBtn.destroy();
+      this.googleAuthBtn = undefined;
+    }
+    if (this.profileDiagText) {
+      this.profileDiagText.destroy();
+      this.profileDiagText = undefined;
+    }
     this.contentContainer?.removeAll(true);
     this.previewGraphics?.clear();
     if (this.previewSprite) {
@@ -1097,27 +1116,145 @@ export class OptionsHubScene extends BaseScene {
           }),
         );
       } else {
-        c.add(
-          new IndustrialButton(this, {
-            x: 395,
-            y: 544,
-            width: 280,
-            height: 44,
-            label: 'SIGN IN WITH GOOGLE',
-            fontSize: '12px',
-            letterSpacing: 1.5,
-            accentHex: 0x3a86ff,
-            selected: cloudSync.canUseGoogleAuth,
-            onClick: () => {
-              console.info('[DEADLOOP AUTH] Button clicked');
-              soundFX.click();
-              // Invoke signInWithGoogle synchronously inside the user-gesture pointer handler!
-              void cloudSync.signInWithGoogle().then(() => {
-                this.scheduleProfileRefresh();
-              });
-            },
-          }),
-        );
+        // Mount directly on the scene (NOT nested inside contentContainer) at depth 20
+        // so zero overlays or container rebuilds can intercept or swallow Google Sign-In clicks.
+        const btnX = 395;
+        const btnY = 544;
+        const btnW = 280;
+        const btnH = 44;
+
+        const updateDiag = (extraNote?: string): void => {
+          if (!this.profileDiagText) return;
+          const note = extraNote ? ` · ${extraNote}` : '';
+          this.profileDiagText.setText(
+            `DIAG  BTN:${this.googleAuthBtn?.input?.enabled ? 'OK' : 'OFF'}  HIT:${this.diagHitOk ? 'OK' : 'ERR'}  DOWN:${this.diagDownCount}  UP:${this.diagUpCount}  ACT:${this.diagActCount}  TOP:${this.diagLastTopHit}  AUTH:${cloudSync.authStage}${note}`,
+          );
+        };
+
+        const googleBtn = new IndustrialButton(this, {
+          x: btnX,
+          y: btnY,
+          width: btnW,
+          height: btnH,
+          label: 'SIGN IN WITH GOOGLE',
+          fontSize: '12px',
+          letterSpacing: 1.5,
+          accentHex: 0x3a86ff,
+          selected: cloudSync.canUseGoogleAuth,
+          onPointerDown: (pointer) => {
+            this.diagDownCount += 1;
+            const hits = this.input.hitTestPointer(pointer);
+            this.diagLastTopHit =
+              hits[0] === googleBtn ? 'google-btn' : hits[0]?.name || hits[0]?.type || 'none';
+            console.info('[DEADLOOP AUTH] pointerdown on Google button', {
+              count: this.diagDownCount,
+              worldX: Math.round(pointer.worldX),
+              worldY: Math.round(pointer.worldY),
+              topHit: this.diagLastTopHit,
+              hitCount: hits.length,
+            });
+            updateDiag('down');
+          },
+          onPointerUp: (pointer) => {
+            this.diagUpCount += 1;
+            console.info('[DEADLOOP AUTH] pointerup on Google button', {
+              count: this.diagUpCount,
+              worldX: Math.round(pointer.worldX),
+              worldY: Math.round(pointer.worldY),
+            });
+            updateDiag('up');
+          },
+          onClick: () => {
+            this.diagActCount += 1;
+            console.info('[DEADLOOP AUTH] Button clicked', { count: this.diagActCount });
+            // Invoke signInWithGoogle FIRST & synchronously inside the genuine user gesture!
+            const authPromise = cloudSync.signInWithGoogle();
+            soundFX.click();
+            updateDiag('invoked');
+            void authPromise.then((res) => {
+              updateDiag(res.ok ? 'resolved-ok' : `err:${res.error ?? 'fail'}`);
+              this.scheduleProfileRefresh();
+            });
+          },
+        });
+        googleBtn.setName('google-sign-in-btn').setDepth(20);
+        this.add.existing(googleBtn);
+        this.googleAuthBtn = googleBtn;
+
+        // Tests C & D: verify interactivity, hitArea alignment, and listener registration.
+        const info = googleBtn.getHitboxInfo();
+        const hitRect = googleBtn.input?.hitArea as Phaser.Geom.Rectangle | undefined;
+        const matrix = googleBtn.getWorldTransformMatrix();
+        const expectedLeft = btnX - btnW / 2;
+        const expectedTop = btnY - btnH / 2;
+        const actualW = hitRect ? hitRect.width : 0;
+        const actualH = hitRect ? hitRect.height : 0;
+        const actualLeft = matrix.tx - actualW / 2;
+        const actualTop = matrix.ty - actualH / 2;
+        this.diagHitOk =
+          info.enabled &&
+          info.hasHitArea &&
+          Math.abs(actualW - btnW) < 4 &&
+          Math.abs(actualH - btnH) < 4 &&
+          Math.abs(actualLeft - expectedLeft) < 4 &&
+          Math.abs(actualTop - expectedTop) < 4;
+
+        console.info('[DEADLOOP AUTH] Google button ready', {
+          interactive: info.enabled,
+          hasHitArea: info.hasHitArea,
+          hitboxOk: this.diagHitOk,
+          hitWorldRect: {
+            x: Math.round(actualLeft),
+            y: Math.round(actualTop),
+            w: Math.round(actualW),
+            h: Math.round(actualH),
+          },
+          parentContainer: googleBtn.parentContainer ? googleBtn.parentContainer.name || 'container' : null,
+          listeners: {
+            pointerdown: googleBtn.listenerCount('pointerdown'),
+            pointerup: googleBtn.listenerCount('pointerup'),
+          },
+        });
+
+        // Test E: scene-level probe detects if ANY invisible overlay intercepts clicks in the button rect.
+        const onScenePointerDown = (pointer: Phaser.Input.Pointer): void => {
+          const inRect =
+            pointer.worldX >= expectedLeft &&
+            pointer.worldX <= expectedLeft + btnW &&
+            pointer.worldY >= expectedTop &&
+            pointer.worldY <= expectedTop + btnH;
+          if (!inRect) return;
+          const hits = this.input.hitTestPointer(pointer);
+          const labels = hits.map((h) => h.name || h.type);
+          this.diagLastTopHit = hits[0] === googleBtn ? 'google-btn' : labels[0] ?? 'none';
+          if (hits[0] !== googleBtn) {
+            console.warn('[DEADLOOP AUTH] Click inside Google button rect intercepted!', {
+              worldX: Math.round(pointer.worldX),
+              worldY: Math.round(pointer.worldY),
+              topHit: this.diagLastTopHit,
+              allHits: labels,
+            });
+            updateDiag('intercepted!');
+          }
+        };
+        this.input.on('pointerdown', onScenePointerDown);
+        this.profileHitProbeCleanup = () => {
+          this.input.off('pointerdown', onScenePointerDown);
+        };
+
+        // Test G: compact visible temporary diagnostic strip (no DevTools required).
+        this.profileDiagText = this.add
+          .text(DISPLAY.WIDTH / 2, 594, '', {
+            fontFamily: FONT_FAMILY,
+            fontSize: '10px',
+            color: '#9bf6ff',
+            backgroundColor: '#120a18',
+            padding: { x: 8, y: 3 },
+            wordWrap: { width: 940 },
+          })
+          .setOrigin(0.5)
+          .setDepth(21);
+        updateDiag();
       }
     }
 
@@ -1168,18 +1305,35 @@ export class OptionsHubScene extends BaseScene {
       }),
     );
 
-    // Keep Profile status live while syncing or auth changes (deferred safely outside pointer handlers).
+    // Keep Profile status live while syncing or auth changes (guarded against no-op rebuilds!).
+    this.profileLastSig = this.computeProfileSignature();
     this.profileUnsub?.();
     this.profileUnsub = cloudSync.subscribe(() => {
       this.scheduleProfileRefresh();
     });
   }
 
+  private computeProfileSignature(): string {
+    const prof = cloudSync.currentProfile;
+    return [
+      cloudSync.syncStatus,
+      prof.id,
+      prof.username,
+      prof.email ?? '',
+      cloudSync.errorMessage ?? '',
+      cloudSync.lastSyncedAt,
+      cloudSync.authStage,
+      saveManager.current.profile.displayName,
+    ].join('|');
+  }
+
   private scheduleProfileRefresh(): void {
     setTimeout(() => {
-      if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
-        this.renderActiveTab();
-      }
+      if (!this.scene.isActive(SceneKeys.OPTIONS_HUB) || this.activeTab !== 'profile') return;
+      const nextSig = this.computeProfileSignature();
+      if (nextSig === this.profileLastSig) return;
+      this.profileLastSig = nextSig;
+      this.renderActiveTab();
     }, 0);
   }
 
@@ -1539,6 +1693,16 @@ export class OptionsHubScene extends BaseScene {
   }
 
   protected override onBeforeCleanup(): void {
+    this.profileHitProbeCleanup?.();
+    this.profileHitProbeCleanup = undefined;
+    if (this.googleAuthBtn) {
+      this.googleAuthBtn.destroy();
+      this.googleAuthBtn = undefined;
+    }
+    if (this.profileDiagText) {
+      this.profileDiagText.destroy();
+      this.profileDiagText = undefined;
+    }
     this.profileUnsub?.();
     this.profileUnsub = undefined;
     this.contentContainer = undefined;

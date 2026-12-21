@@ -1,8 +1,8 @@
 import {
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -13,6 +13,7 @@ export interface AuthActionResult {
   readonly ok: boolean;
   readonly profile?: PlayerProfile;
   readonly error?: string;
+  readonly code?: string;
 }
 
 function mapUserToProfile(user: User): PlayerProfile {
@@ -26,7 +27,7 @@ function mapUserToProfile(user: User): PlayerProfile {
   };
 }
 
-function formatAuthError(code: string, fallbackMessage: string): string {
+export function formatAuthError(code: string, fallbackMessage: string): string {
   switch (code) {
     case 'auth/unauthorized-domain':
       return 'Domain not authorized in Firebase Auth (add domain in Firebase Console).';
@@ -35,10 +36,10 @@ function formatAuthError(code: string, fallbackMessage: string): string {
     case 'auth/invalid-api-key':
       return 'Invalid Firebase API key — check Vercel env vars.';
     case 'auth/popup-blocked':
-      return 'Sign-in popup blocked — allow popups or wait for redirect.';
+      return 'Popup blocked by browser. Allow popups for this site and click SIGN IN again.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Google sign-in popup was closed.';
+      return 'Google sign-in popup was closed before completing.';
     case 'auth/network-request-failed':
       return 'Network offline — playing in Guest Mode.';
     default:
@@ -50,11 +51,18 @@ function formatAuthError(code: string, fallbackMessage: string): string {
  * Isolated Firebase Google Authentication wrapper.
  * Automatically disabled inside the live CrazyGames portal so CrazyGames' native
  * account system handles identity without OAuth conflicts.
+ *
+ * Uses `signInWithPopup` strictly inside the genuine user gesture.
+ * Does NOT auto-fallback to `signInWithRedirect` because full-page redirects
+ * reload the Phaser SPA back to MenuScene, wipe console logs, and fail silently
+ * on modern browsers due to cross-origin third-party storage partitioning.
  */
 export class FirebaseAuthService {
   private readonly provider = new GoogleAuthProvider();
   private currentProfile: PlayerProfile = GUEST_PROFILE;
   private unsubscribe?: () => void;
+  private redirectChecked = false;
+  private stage = 'idle';
 
   constructor() {
     this.provider.setCustomParameters({ prompt: 'select_account' });
@@ -62,6 +70,10 @@ export class FirebaseAuthService {
 
   get profile(): PlayerProfile {
     return this.currentProfile;
+  }
+
+  get lastStage(): string {
+    return this.stage;
   }
 
   get isAvailable(): boolean {
@@ -72,18 +84,38 @@ export class FirebaseAuthService {
     const handles = getFirebaseHandles();
     if (!handles) {
       this.currentProfile = GUEST_PROFILE;
+      this.stage = 'config-missing';
       onChange(GUEST_PROFILE);
       return;
+    }
+
+    // Safely consume any stale redirect result from a previous session without blocking startup.
+    if (!this.redirectChecked) {
+      this.redirectChecked = true;
+      void getRedirectResult(handles.auth)
+        .then((res) => {
+          if (res?.user) {
+            console.info('[DEADLOOP AUTH] Recovered redirect sign-in result', { uid: res.user.uid });
+            this.stage = 'redirect-ok';
+          }
+        })
+        .catch((err: unknown) => {
+          const code = (err as { code?: string })?.code ?? '';
+          const msg = (err as { message?: string })?.message ?? '';
+          console.error('[DEADLOOP AUTH] Redirect result error', { code, message: msg });
+        });
     }
 
     this.unsubscribe?.();
     this.unsubscribe = onAuthStateChanged(handles.auth, (user) => {
       this.currentProfile = user ? mapUserToProfile(user) : GUEST_PROFILE;
+      this.stage = user ? 'signed-in' : 'signed-out';
       onChange(this.currentProfile);
     });
   }
 
   async signInWithGoogle(): Promise<AuthActionResult> {
+    this.stage = 'starting';
     console.info('[DEADLOOP AUTH] Starting Google sign-in');
     const handles = getFirebaseHandles();
     if (!handles) {
@@ -96,36 +128,31 @@ export class FirebaseAuthService {
         .filter(Boolean)
         .join(', ');
       const msg = `Firebase config missing (${missing || 'unknown'}). Redeploy after setting env vars.`;
+      this.stage = 'failed:config-missing';
       console.error('[DEADLOOP AUTH] Authentication failed', msg);
-      return { ok: false, error: msg };
+      return { ok: false, error: msg, code: 'config-missing' };
     }
 
     try {
       // Keep signInWithPopup strictly inside the direct user-gesture stack (no prior awaits!).
       const popupPromise = signInWithPopup(handles.auth, this.provider);
+      this.stage = 'popup-open';
       console.info('[DEADLOOP AUTH] Popup opened');
       const cred = await popupPromise;
       const profile = mapUserToProfile(cred.user);
       this.currentProfile = profile;
+      this.stage = 'success';
       console.info('[DEADLOOP AUTH] Authentication successful', { uid: profile.id });
       return { ok: true, profile };
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code ?? '';
+      const code = (err as { code?: string })?.code ?? 'unknown';
       const rawMsg = (err as { message?: string })?.message ?? '';
+      this.stage = `failed:${code}`;
       console.error('[DEADLOOP AUTH] Authentication failed', { code, message: rawMsg });
-
-      if (code === 'auth/popup-blocked') {
-        try {
-          await signInWithRedirect(handles.auth, this.provider);
-          return { ok: true };
-        } catch (redirErr: unknown) {
-          const redirMsg = (redirErr as { message?: string })?.message ?? 'Popup blocked by browser.';
-          return { ok: false, error: redirMsg };
-        }
-      }
 
       return {
         ok: false,
+        code,
         error: formatAuthError(code, rawMsg),
       };
     }

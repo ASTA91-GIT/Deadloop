@@ -53,6 +53,10 @@ export class CloudSyncController {
     return this.lastError;
   }
 
+  get authStage(): string {
+    return firebaseAuth.lastStage;
+  }
+
   get canUseGoogleAuth(): boolean {
     return !crazyGames.isPortalEnvironment && isFirebaseConfigured();
   }
@@ -286,10 +290,12 @@ export class CloudSyncController {
       this.emit();
       return { ok: false, error: msg };
     }
+    // Start popup strictly synchronously inside the genuine user-gesture stack BEFORE emitting UI updates.
+    const authPromise = firebaseAuth.signInWithGoogle();
     this.status = 'syncing';
     this.lastError = null;
     this.emit();
-    const res = await firebaseAuth.signInWithGoogle();
+    const res = await authPromise;
     if (!res.ok) {
       this.status = isFirebaseConfigured() ? 'error' : 'config-missing';
       this.lastError = res.error ?? 'Sign-in failed.';

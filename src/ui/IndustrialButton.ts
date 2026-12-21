@@ -12,6 +12,8 @@ export interface IndustrialButtonOptions {
   letterSpacing?: number;
   selected?: boolean;
   onClick: () => void;
+  onPointerDown?: (pointer: Phaser.Input.Pointer) => void;
+  onPointerUp?: (pointer: Phaser.Input.Pointer) => void;
 }
 
 /**
@@ -59,22 +61,38 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
       this.drawState();
     });
     this.on('pointerout', () => {
+      // Only clear visual hover here; keep `pressed` intact so tiny mouse/touch jitter
+      // never silently swallows clicks before `pointerup` or `pointerupoutside`.
       this.hovered = false;
+      this.drawState();
+    });
+    this.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      this.pressed = true;
+      this.drawState();
+      options.onPointerDown?.(pointer);
+    });
+    this.on('pointerupoutside', () => {
       this.pressed = false;
       this.drawState();
     });
-    this.on('pointerdown', () => {
-      this.pressed = true;
-      this.drawState();
-    });
-    this.on('pointerup', () => {
+    this.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       const wasPressed = this.pressed;
       this.pressed = false;
       this.drawState();
+      options.onPointerUp?.(pointer);
       if (wasPressed) {
         options.onClick();
       }
     });
+  }
+
+  getHitboxInfo(): { width: number; height: number; enabled: boolean; hasHitArea: boolean } {
+    return {
+      width: this.btnWidth,
+      height: this.btnHeight,
+      enabled: Boolean(this.input?.enabled),
+      hasHitArea: Boolean(this.input?.hitArea),
+    };
   }
 
   private drawState(): void {
