@@ -7,7 +7,7 @@ import { resetTransientGameState } from '../core/GameState';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import { ensureHeroAnimations, HERO_DISPLAY_H, HERO_DISPLAY_W } from '../entities/Player';
+import { ensureHeroAnimations } from '../entities/Player';
 import { ALL_LEVELS } from '../levels/WorldCatalog';
 import { BaseScene } from './BaseScene';
 
@@ -89,12 +89,16 @@ export class MenuScene extends BaseScene {
       .setDepth(5)
       .setVisible(false);
 
+    // Heroic spotlight showcase size (matches the ledge proportions in the title artwork).
+    const menuHeroH = 292;
+    const menuHeroW = menuHeroH * (80 / 74);
+
     if (this.textures.exists(active.textureKey)) {
       ensureHeroAnimations(this, active.textureKey);
       this.heroSprite.stop();
       this.heroSprite.setTexture(active.textureKey, 0);
-      this.heroSprite.setDisplaySize(HERO_DISPLAY_W, HERO_DISPLAY_H);
-      this.heroSprite.setPosition(994, 514);
+      this.heroSprite.setDisplaySize(menuHeroW, menuHeroH);
+      this.heroSprite.setPosition(994, 524);
       this.heroSprite.setVisible(true);
       this.heroSprite.play(`${active.textureKey}-idle`, true);
     }
@@ -134,13 +138,13 @@ export class MenuScene extends BaseScene {
 
     const active = saveManager.getActiveCharacter();
 
-    // Grounded contact shadow directly beneath the equipped runner's boots.
-    g.fillStyle(0x160f20, 0.55);
-    g.fillEllipse(994, 512, 46, 10);
+    // Grounded contact shadow directly beneath the heroic runner's boots.
+    g.fillStyle(0x140d1d, 0.58);
+    g.fillEllipse(994, 512, 132, 22);
 
     // Subtle breathing aura blending the live pixel-art sprite into the spotlight cone.
-    g.fillStyle(active.accentHex, 0.14 + Math.sin(this.elapsedSec * 2.4) * 0.04);
-    g.fillCircle(994, 480, 38 + Math.sin(this.elapsedSec * 2.4) * 3);
+    g.fillStyle(active.accentHex, 0.08 + Math.sin(this.elapsedSec * 2.4) * 0.025);
+    g.fillCircle(994, 404, 108 + Math.sin(this.elapsedSec * 2.4) * 6);
 
     // Drifting golden dust motes inside the spotlight beam.
     for (let i = 0; i < this.motes.length; i += 1) {
