@@ -54,11 +54,11 @@ export class CloudSyncController {
   }
 
   get canUseGoogleAuth(): boolean {
-    return !crazyGames.isAvailable && isFirebaseConfigured();
+    return !crazyGames.isPortalEnvironment && isFirebaseConfigured();
   }
 
   get isCrazyGamesPortal(): boolean {
-    return crazyGames.isAvailable;
+    return crazyGames.isPortalEnvironment;
   }
 
   subscribe(listener: () => void): () => void {
@@ -78,9 +78,9 @@ export class CloudSyncController {
     saveManager.setChangeListener((immediate) => this.handleLocalChange(immediate));
     playerDataManager.setChangeListener((immediate) => this.handleLocalChange(immediate));
 
-    // Wait for CrazyGames check first so we NEVER invoke Google OAuth inside the portal!
-    const cgActive = await crazyGames.init();
-    if (cgActive) {
+    // Wait for CrazyGames check first so we NEVER invoke Google OAuth inside the live portal!
+    await crazyGames.init();
+    if (crazyGames.isPortalEnvironment) {
       this.profile = await crazyGames.getUserProfile();
       this.status = 'crazygames';
       this.lastError = null;
@@ -162,7 +162,7 @@ export class CloudSyncController {
   }
 
   private handleLocalChange(immediate: boolean): void {
-    if (!this.activeUid || crazyGames.isAvailable) return;
+    if (!this.activeUid || crazyGames.isPortalEnvironment) return;
     this.pendingWrite = true;
     if (immediate) {
       this.cancelDebounce();
@@ -184,7 +184,7 @@ export class CloudSyncController {
 
   async syncWithCloud(allowGuestMigration = true): Promise<boolean> {
     const uid = this.activeUid;
-    if (!uid || crazyGames.isAvailable) return false;
+    if (!uid || crazyGames.isPortalEnvironment) return false;
 
     this.status = 'syncing';
     this.lastError = null;
@@ -254,7 +254,7 @@ export class CloudSyncController {
 
   async flushNow(): Promise<boolean> {
     const uid = this.activeUid;
-    if (!uid || crazyGames.isAvailable) return false;
+    if (!uid || crazyGames.isPortalEnvironment) return false;
     this.cancelDebounce();
 
     this.status = 'syncing';
@@ -280,15 +280,18 @@ export class CloudSyncController {
   }
 
   async signInWithGoogle(): Promise<{ ok: boolean; error?: string }> {
-    if (crazyGames.isAvailable) {
-      return { ok: false, error: 'Google Sign-In is disabled inside CrazyGames.' };
+    if (crazyGames.isPortalEnvironment) {
+      const msg = 'Google Sign-In is disabled inside CrazyGames.';
+      this.lastError = msg;
+      this.emit();
+      return { ok: false, error: msg };
     }
     this.status = 'syncing';
     this.lastError = null;
     this.emit();
     const res = await firebaseAuth.signInWithGoogle();
     if (!res.ok) {
-      this.status = isFirebaseConfigured() ? 'guest' : 'config-missing';
+      this.status = isFirebaseConfigured() ? 'error' : 'config-missing';
       this.lastError = res.error ?? 'Sign-in failed.';
       this.emit();
       return res;
@@ -303,7 +306,7 @@ export class CloudSyncController {
     const res = await firebaseAuth.signOutUser();
     this.activeUid = null;
     this.profile = GUEST_PROFILE;
-    this.status = crazyGames.isAvailable
+    this.status = crazyGames.isPortalEnvironment
       ? 'crazygames'
       : isFirebaseConfigured()
         ? 'guest'

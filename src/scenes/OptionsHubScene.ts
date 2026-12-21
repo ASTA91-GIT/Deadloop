@@ -1004,7 +1004,7 @@ export class OptionsHubScene extends BaseScene {
       ['ACCOUNT EMAIL', prof.email ?? (cloudSync.isCrazyGamesPortal ? 'CRAZYGAMES USER' : 'LOCAL GUEST')],
       ['LEVELS / SHARDS', `${clearedLevels} / 400   ·   ${playerDataManager.getTotalShards()} / 420 SHARDS`],
       ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}   ·   ACHIEVEMENTS ${unlockedAch} / 12`],
-      ['LAST CLOUD SYNC', `${syncTimeLabel}${cloudSync.errorMessage ? `  (${cloudSync.errorMessage.slice(0, 34)})` : ''}`],
+      ['LAST CLOUD SYNC', syncTimeLabel],
     ];
 
     rows.forEach(([k, v], i) => {
@@ -1036,6 +1036,26 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
+    // Dedicated visible status/error banner so auth/config errors are NEVER silently missed!
+    if (cloudSync.errorMessage) {
+      c.add(
+        this.add
+          .rectangle(DISPLAY.WIDTH / 2, 472, 916, 30, 0x3b1222, 0.96)
+          .setStrokeStyle(1.5, 0xff4d6d, 0.95),
+      );
+      c.add(
+        this.add
+          .text(DISPLAY.WIDTH / 2, 472, cloudSync.errorMessage, {
+            fontFamily: FONT_FAMILY,
+            fontSize: '11px',
+            fontStyle: 'bold',
+            color: '#ffb3c1',
+            wordWrap: { width: 884 },
+          })
+          .setOrigin(0.5),
+      );
+    }
+
     // Primary account action buttons.
     if (!cloudSync.isCrazyGamesPortal) {
       if (isGoogle) {
@@ -1053,9 +1073,7 @@ export class OptionsHubScene extends BaseScene {
             onClick: () => {
               soundFX.click();
               void cloudSync.syncWithCloud(true).then(() => {
-                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
-                  this.renderActiveTab();
-                }
+                this.scheduleProfileRefresh();
               });
             },
           }),
@@ -1073,9 +1091,7 @@ export class OptionsHubScene extends BaseScene {
             onClick: () => {
               soundFX.click();
               void cloudSync.signOut().then(() => {
-                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
-                  this.renderActiveTab();
-                }
+                this.scheduleProfileRefresh();
               });
             },
           }),
@@ -1093,11 +1109,11 @@ export class OptionsHubScene extends BaseScene {
             accentHex: 0x3a86ff,
             selected: cloudSync.canUseGoogleAuth,
             onClick: () => {
+              console.info('[DEADLOOP AUTH] Button clicked');
               soundFX.click();
+              // Invoke signInWithGoogle synchronously inside the user-gesture pointer handler!
               void cloudSync.signInWithGoogle().then(() => {
-                if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
-                  this.renderActiveTab();
-                }
+                this.scheduleProfileRefresh();
               });
             },
           }),
@@ -1152,13 +1168,19 @@ export class OptionsHubScene extends BaseScene {
       }),
     );
 
-    // Keep Profile status live while syncing or auth changes (single active subscription).
+    // Keep Profile status live while syncing or auth changes (deferred safely outside pointer handlers).
     this.profileUnsub?.();
     this.profileUnsub = cloudSync.subscribe(() => {
+      this.scheduleProfileRefresh();
+    });
+  }
+
+  private scheduleProfileRefresh(): void {
+    setTimeout(() => {
       if (this.scene.isActive(SceneKeys.OPTIONS_HUB) && this.activeTab === 'profile') {
         this.renderActiveTab();
       }
-    });
+    }, 0);
   }
 
   // ---- ACHIEVEMENTS ----

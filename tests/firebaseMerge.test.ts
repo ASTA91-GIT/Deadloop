@@ -6,7 +6,8 @@ import {
   mergeSaveSnapshots,
   validateUnifiedSnapshot,
 } from '../src/core/SaveMerge';
-import { isFirebaseConfigured } from '../src/platform/FirebaseConfig';
+import { getFirebaseConfigStatus, isFirebaseConfigured } from '../src/platform/FirebaseConfig';
+import { CrazyGamesIntegration } from '../src/platform/CrazyGamesIntegration';
 
 describe('Firebase Unified Save Merge, Security Validation & Reset Safety', () => {
   it('validates snapshots strictly and rejects mismatched UIDs or malformed payloads', () => {
@@ -100,5 +101,42 @@ describe('Firebase Unified Save Merge, Security Validation & Reset Safety', () =
 
   it('reports unconfigured Firebase honestly in headless/test environments without throwing', () => {
     expect(isFirebaseConfigured()).toBe(false);
+    const status = getFirebaseConfigStatus();
+    expect(status.configured).toBe(false);
+    expect(status.projectId).toBe('deadloop-c4f5c');
+  });
+
+  it('distinguishes standalone CrazyGames SDK local mode from the live CrazyGames portal', async () => {
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    try {
+      // Simulate standalone Vercel where crazygames-sdk-v3.js loads in 'local' mode.
+      (globalThis as { window?: unknown }).window = {
+        CrazyGames: {
+          SDK: {
+            environment: 'local',
+            init: async () => undefined,
+          },
+        },
+      };
+      const localCg = new CrazyGamesIntegration();
+      await localCg.init();
+      expect(localCg.isAvailable).toBe(true);
+      expect(localCg.isPortalEnvironment).toBe(false);
+
+      // Simulate live CrazyGames portal iframe.
+      (globalThis as { window?: unknown }).window = {
+        CrazyGames: {
+          SDK: {
+            environment: 'crazygames',
+            init: async () => undefined,
+          },
+        },
+      };
+      const portalCg = new CrazyGamesIntegration();
+      await portalCg.init();
+      expect(portalCg.isPortalEnvironment).toBe(true);
+    } finally {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
   });
 });

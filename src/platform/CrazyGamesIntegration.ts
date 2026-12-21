@@ -2,6 +2,7 @@ import { GUEST_PROFILE, PlayerProfile } from '../core/PlayerProfile';
 
 interface CrazyGamesSDKShape {
   init?: () => Promise<void>;
+  environment?: string;
   game?: {
     gameplayStart?: () => void;
     gameplayStop?: () => void;
@@ -53,6 +54,15 @@ export class CrazyGamesIntegration {
 
   get isAvailable(): boolean {
     return this.initialized && this.sdk !== null;
+  }
+
+  /**
+   * True ONLY when genuinely running inside the live CrazyGames portal iframe.
+   * Outside CrazyGames (e.g. standalone Vercel or localhost), SDK v3 initializes
+   * in `local` or `disabled` mode and MUST NOT block standalone Firebase Auth.
+   */
+  get isPortalEnvironment(): boolean {
+    return this.isAvailable && this.sdk?.environment === 'crazygames';
   }
 
   async init(): Promise<boolean> {
