@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="DEADLOOP">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#152030" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glowCyan" cx="28%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowMagenta" cx="72%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#ff2e97" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ff2e97" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="splitRule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#00e5ff" stop-opacity="1"/>
+      <stop offset="50%" stop-color="#00e5ff" stop-opacity="1"/>
+      <stop offset="50%" stop-color="#ff2e97" stop-opacity="1"/>
+      <stop offset="75%" stop-color="#ff2e97" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#ff2e97" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="scan" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#00e5ff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect x="20" y="20" width="1160" height="280" rx="8"/>
+    </clipPath>
+    <style>
+      .title {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 800;
+        font-size: 92px;
+        letter-spacing: 18px;
+      }
+      .sub {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 16px;
+        letter-spacing: 3px;
+        fill: #9fb0c7;
+      }
+      .meta {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        letter-spacing: 4px;
+        fill: #64748b;
+      }
+      @keyframes scanMove {
+        0% { transform: translateY(-40px); }
+        100% { transform: translateY(330px); }
+      }
+      @keyframes glitchCyan {
+        0%, 86%, 100% { transform: translate(-3px, 0); opacity: 0.25; }
+        88% { transform: translate(-9px, -2px); opacity: 0.7; }
+        90% { transform: translate(2px, 1px); opacity: 0.45; }
+        92% { transform: translate(-4px, 0); opacity: 0.3; }
+      }
+      @keyframes glitchMag {
+        0%, 86%, 100% { transform: translate(3px, 0); opacity: 0.25; }
+        89% { transform: translate(9px, 2px); opacity: 0.7; }
+        91% { transform: translate(-2px, -1px); opacity: 0.45; }
+        93% { transform: translate(4px, 0); opacity: 0.3; }
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+      @keyframes blink {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0.15; }
+      }
+      .scanline { animation: scanMove 4.5s linear infinite; }
+      .gc { animation: glitchCyan 4.2s infinite; }
+      .gm { animation: glitchMag 4.2s infinite; }
+      .pulse { animation: pulse 2.6s ease-in-out infinite; }
+      .blink { animation: blink 1.4s steps(1) infinite; }
+    </style>
+  </defs>
+
+  <!-- Outer background -->
+  <rect width="1200" height="320" fill="#080b10"/>
+
+  <!-- Clipped inner canvas -->
+  <g clip-path="url(#frame)">
+    <rect x="20" y="20" width="1160" height="280" fill="#080b10"/>
+    <rect x="20" y="20" width="1160" height="280" fill="url(#grid)" opacity="0.75"/>
+    <rect x="20" y="20" width="1160" height="280" fill="url(#glowCyan)"/>
+    <rect x="20" y="20" width="1160" height="280" fill="url(#glowMagenta)"/>
+
+    <!-- Moving scanline -->
+    <rect class="scanline" x="20" y="0" width="1160" height="32" fill="url(#scan)"/>
+
+    <!-- Subtle top telemetry line -->
+    <circle class="blink" cx="56" cy="52" r="3.5" fill="#00e5ff"/>
+    <text x="70" y="56" class="meta">SIM 60 HZ // ONLINE</text>
+    <text x="1144" y="56" class="meta" text-anchor="end">PHASER 3 · TS · VITE</text>
+
+    <!-- Pulsing side nodes -->
+    <g class="pulse">
+      <rect x="148" y="140" width="10" height="10" fill="none" stroke="#00e5ff" stroke-width="1.5"/>
+      <rect x="151" y="143" width="4" height="4" fill="#00e5ff"/>
+      <rect x="1042" y="140" width="10" height="10" fill="none" stroke="#ff2e97" stroke-width="1.5"/>
+      <rect x="1045" y="143" width="4" height="4" fill="#ff2e97"/>
+    </g>
+
+    <!-- Chromatic wordmark -->
+    <text x="609" y="176" text-anchor="middle" class="title gc" fill="#00e5ff">DEADLOOP</text>
+    <text x="609" y="176" text-anchor="middle" class="title gm" fill="#ff2e97">DEADLOOP</text>
+    <text x="609" y="176" text-anchor="middle" class="title" fill="#e6edf7">DEADLOOP</text>
+
+    <!-- Split divider -->
+    <rect x="310" y="200" width="580" height="2.5" fill="url(#splitRule)"/>
+
+    <!-- Tagline -->
+    <text x="600" y="238" text-anchor="middle" class="sub">Every failure brings you closer to the truth.</text>
+
+    <!-- Subtle bottom bars -->
+    <rect x="520" y="266" width="76" height="3" fill="#00e5ff" opacity="0.85"/>
+    <rect x="604" y="266" width="76" height="3" fill="#ff2e97" opacity="0.85"/>
+  </g>
+
+  <!-- Industrial frame + accent brackets -->
+  <rect x="20" y="20" width="1160" height="280" rx="8" fill="none" stroke="#2c3a4f" stroke-width="1.2"/>
+  <path d="M20 74 V28 Q20 20 28 20 H74" fill="none" stroke="#00e5ff" stroke-width="2.5"/>
+  <path d="M1180 246 V292 Q1180 300 1172 300 H1126" fill="none" stroke="#ff2e97" stroke-width="2.5"/>
+</svg>
