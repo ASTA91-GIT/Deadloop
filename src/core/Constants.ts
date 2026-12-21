@@ -94,4 +94,4 @@ export const PALETTE = {
   textMuted: '#c2a6c9',
 } as const;
 
-export const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif';
+export const FONT_FAMILY = '"Oxanium", "Segoe UI", system-ui, -apple-system, sans-serif';
