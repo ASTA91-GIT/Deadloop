@@ -66,6 +66,7 @@ export const WORLD_03_LEVELS: ReadonlyArray<LevelDefinition> = [
   mk(3, 'FRACTURED SHIFT', 'Combine Dash (Male) & Phase (Female)!', 14, 582, 1130, 420, {
     solids: [
       { id: 'p1', x: 250, y: 520, width: 120, height: 18 },
+      { id: 'p1b', x: 468, y: 492, width: 92, height: 16 },
       { id: 'p2', x: 640, y: 460, width: 140, height: 18 },
       { id: 'high-goal-deck', x: 1000, y: 420, width: 190, height: 20 },
     ],

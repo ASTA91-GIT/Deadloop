@@ -64,12 +64,12 @@ export const WORLD_01_LEVELS: ReadonlyArray<LevelDefinition> = [
     rotatingHazards: [
       {
         id: 'w1-l1-saw-1',
-        kind: 'industrial-gear',
+        kind: 'vent-fan',
         cx: 593,
-        cy: 520,
+        cy: 386,
         radius: 34,
-        angularSpeedRad: 4.5,
-        bladeCount: 14,
+        angularSpeedRad: 3.2,
+        bladeCount: 8,
       },
     ],
   }),

@@ -45,6 +45,7 @@ export class PreloadScene extends BaseScene {
     });
 
     this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
+    this.load.image('deadloop-logo', './assets/ui/deadloop-logo.png');
     this.load.image('hub-bg', './assets/ui/hub-bg.jpg');
     this.load.image('bg-world-01', './assets/worlds/world-01.jpg');
     this.load.image('bg-world-02', './assets/worlds/world-02.jpg');

@@ -110,19 +110,19 @@ export const WORLD_04_LEVELS: ReadonlyArray<LevelDefinition> = [
     spikes: [{ id: 's1', x: 200, y: 596, width: 990, height: 16, orientation: 'up' }],
     checkpoints: [{ id: 'cp1', x: 640, y: 332, width: 24, height: 48 }],
   }),
-  mk(5, 'PHASE LABYRINTH', 'Switch fast between Male Dash & Female Phase', 18, 582, 1130, 380, {
+  mk(5, 'PHASE LABYRINTH', 'Stand on each deck, press C to switch to Female, then SHIFT to Phase!', 18, 582, 1130, 394, {
     solids: [
-      { id: 'p1', x: 260, y: 520, width: 100, height: 16 },
-      { id: 'p2', x: 600, y: 450, width: 120, height: 16 },
-      { id: 'high-goal-deck', x: 1020, y: 380, width: 170, height: 20 },
+      { id: 'p1', x: 220, y: 528, width: 300, height: 16 },
+      { id: 'p2', x: 600, y: 458, width: 280, height: 16 },
+      { id: 'high-goal-deck', x: 960, y: 394, width: 230, height: 20 },
     ],
     phaseBarriers: [
-      { id: 'pb1', x: 480, y: 48, width: 20, height: 564 },
-      { id: 'pb2', x: 860, y: 48, width: 20, height: 564 },
+      { id: 'pb1', x: 410, y: 48, width: 20, height: 480 },
+      { id: 'pb2', x: 790, y: 48, width: 20, height: 410 },
     ],
-    lasers: [{ id: 'l1', x: 660, y: 48, width: 14, height: 402, periodSec: 1.8, onDurationSec: 0.75 }],
+    lasers: [{ id: 'l1', x: 700, y: 48, width: 14, height: 410, periodSec: 1.8, onDurationSec: 0.75 }],
     spikes: [{ id: 's1', x: 220, y: 596, width: 970, height: 16, orientation: 'up' }],
-    checkpoints: [{ id: 'cp1', x: 620, y: 402, width: 24, height: 48 }],
+    checkpoints: [{ id: 'cp1', x: 616, y: 410, width: 24, height: 48 }],
   }),
   mk(6, 'GRAVITY WHIPLASH', 'Alternate low-g climbs with heavy-g drops', 19, 582, 1130, 170, {
     solids: [

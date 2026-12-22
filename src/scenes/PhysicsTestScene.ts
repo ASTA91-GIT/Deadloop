@@ -1261,8 +1261,6 @@ export class PhysicsTestScene extends BaseScene {
       const sparkA = isW1 ? 0xffd166 : isW2 ? 0xddeff2 : isW3 ? 0x00ff99 : 0xffe377;
       const sparkB = isW1 ? 0xff6b2b : isW2 ? 0x6fb3b8 : isW3 ? 0xd12574 : 0xc77dff;
       for (const hz of this.level.rotatingHazards) {
-        g.fillStyle(sparkB, 0.14 + Math.sin(t * 10) * 0.04);
-        g.fillCircle(hz.cx, hz.cy, hz.radius + 7);
         for (let k = 0; k < 5; k += 1) {
           const life = (t * 3.6 + k * 0.21) % 1;
           const sx = hz.cx + 6 + life * (22 + k * 5);

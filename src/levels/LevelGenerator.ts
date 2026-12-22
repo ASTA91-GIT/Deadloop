@@ -752,21 +752,24 @@ function buildGeneratedLevel(worldId: string, index: number, prevArchetype: Arch
     spikes.push({ id: 's-floor', x: rInt(rand, 210, 260), y: 596, width: rInt(rand, 880, 960), height: 16, orientation: 'up' });
     hint = 'Dash across staggered catwalks and stick the landing!';
   } else if (archetype === 'valley-vault') {
-    const leftY = rInt(rand, 320, 420);
-    const dipY = rInt(rand, 470, 540);
-    const rightY = rInt(rand, 280, 390);
-    const midX = rInt(rand, 460, 620);
-    const midW = rInt(rand, 98, 152);
+    const leftY = rInt(rand, 434, 468);
+    const entryY = Math.round((FLOOR_TOP + leftY) * 0.5);
+    const dipY = rInt(rand, 496, 540);
+    const riseY = rInt(rand, Math.max(368, dipY - 88), dipY - 56);
+    const rightY = rInt(rand, Math.max(296, riseY - 84), riseY - 40);
+    const midX = rInt(rand, 468, 598);
+    const midW = rInt(rand, 102, 148);
     goalY = rightY;
     solids.push(
-      { id: 'v-left', x: rInt(rand, 198, 250), y: leftY, width: rInt(rand, 118, 160), height: 20 },
+      { id: 'v-entry', x: rInt(rand, 152, 178), y: entryY, width: 84, height: 16 },
+      { id: 'v-left', x: rInt(rand, 258, 304), y: leftY, width: rInt(rand, 118, 152), height: 20 },
       { id: 'v-low', x: midX, y: dipY, width: midW, height: 20 },
-      { id: 'v-rise', x: rInt(rand, 740, 825), y: rInt(rand, 360, 430), width: rInt(rand, 102, 140), height: 8 },
+      { id: 'v-rise', x: rInt(rand, 738, 818), y: riseY, width: rInt(rand, 106, 140), height: 8 },
       { id: 'high-goal-deck', x: 986, y: goalY, width: 200, height: 20 },
     );
     checkpoints.push({ id: 'cp1', x: midX + Math.round(midW * 0.4), y: dipY - 48, width: 24, height: 48 });
     spikes.push(
-      { id: 's-floor-a', x: 220, y: 596, width: rInt(rand, 220, 280), height: 16, orientation: 'up' },
+      { id: 's-floor-a', x: 248, y: 596, width: rInt(rand, 198, 252), height: 16, orientation: 'up' },
       { id: 's-floor-b', x: rInt(rand, 680, 740), y: 596, width: 440, height: 16, orientation: 'up' },
     );
     hint = 'Dive through the chasm and chain your dash out!';
@@ -829,10 +832,10 @@ function buildGeneratedLevel(worldId: string, index: number, prevArchetype: Arch
     }
     hint = 'Ride moving decks over the chasm · time every jump!';
   } else if (archetype === 'laser-corridor') {
-    const p1Y = rInt(rand, 496, 550);
-    const p2Y = rInt(rand, 428, 502);
-    const p3Y = rInt(rand, 368, 468);
-    goalY = rInt(rand, 300, 444);
+    const p1Y = rInt(rand, 504, 544);
+    const p2Y = rInt(rand, Math.max(430, p1Y - 82), p1Y - 36);
+    const p3Y = rInt(rand, Math.max(368, p2Y - 80), p2Y - 30);
+    goalY = clamp(rInt(rand, p3Y - 72, p3Y + 24), 296, 444);
     const p2X = rInt(rand, 446, 536);
     solids.push(
       { id: 'p1', x: rInt(rand, 212, 274), y: p1Y, width: rInt(rand, 114, 148), height: 20 },
@@ -880,7 +883,7 @@ function buildGeneratedLevel(worldId: string, index: number, prevArchetype: Arch
     conduits.push({ id: 'cd1', fromX: swX + 24, fromY: swY, toX: doorX, toY: doorY + 24, switchId: 'sw1' });
     if (worldTier >= 2 && diff > 0.4) {
       const s2X = rInt(rand, 590, 700);
-      const s2Y = rInt(rand, 326, 396);
+      const s2Y = rInt(rand, Math.max(368, midY - 88), midY - 56);
       solids.push({ id: 'sw2-deck', x: s2X - 28, y: s2Y, width: 118, height: 16 });
       switches.push({ id: 'sw2', x: s2X, y: s2Y - 14, width: 48, height: 14, targetDoorId: 'd2' });
       doors.push({ id: 'd2', x: doorX - 42, y: doorY, width: 20, height: doorH });
@@ -1204,9 +1207,11 @@ function augmentHandcraftedLevel(worldId: string, lvl: LevelDefinition): LevelDe
 }
 
 /**
- * Enforces strict physical grounding across EVERY obstacle in all 400 levels:
+ * Enforces strict physical grounding & gameplay relevance across EVERY obstacle in all 400 levels:
  *   - fallingHazards ALWAYS hang flush from CEIL_BOTTOM (y = 48)
- *   - erupting steam-vent/geyser/plume/flare hazards ALWAYS sit flush on FLOOR_TOP (y = 612)
+ *   - erupting steam-vent/geyser/plume/flare hazards ALWAYS mount directly on a REAL playable deck
+ *     (or extend cleanly up through the jump lane above nearby decks) so zero vents sit uselessly
+ *     trapped in dead spike pits!
  *   - vertical beams/arcs/fractures/gates/columns ALWAYS span CEIL_BOTTOM -> exact solid top below
  *   - lasers & phaseBarriers ALWAYS span CEIL_BOTTOM -> exact solid top below
  */
@@ -1215,9 +1220,59 @@ function enforceGrounding(lvl: LevelDefinition): LevelDefinition {
     fh.y === CEIL_BOTTOM ? fh : { ...fh, y: CEIL_BOTTOM },
   );
 
+  const safeZones = getSafeZones(lvl);
+  const deckCandidates = lvl.solids.filter((s) => {
+    if (s.id === 'floor-main' || s.id === 'ceiling-main' || s.id === 'wall-left' || s.id === 'wall-right' || s.id === 'high-goal-deck') {
+      return false;
+    }
+    if (s.width < 68 || s.y < 160 || s.y > 570) return false;
+    const cx = s.x + s.width * 0.5;
+    if (lvl.switches.some((sw) => Math.abs(sw.x + sw.width * 0.5 - cx) < 60 && Math.abs(sw.y + sw.height - s.y) < 12)) {
+      return false;
+    }
+    if (safeZones.some((z) => cx >= z.x - 28 && cx <= z.x + z.w + 28 && Math.abs(z.y + z.h - s.y) < 20)) {
+      return false;
+    }
+    return true;
+  });
+  const usedDeckIds = new Set<string>();
+
   const timedHazards = (lvl.timedHazards ?? []).map((th) => {
     if (th.kind === 'steam-vent') {
-      const h = clamp(th.height, 120, 260);
+      // Try mounting directly onto a free playable deck closest to th.x so the player actually interacts with it!
+      let bestDeck: SolidRect | null = null;
+      let bestDist = Infinity;
+      for (const d of deckCandidates) {
+        const key = d.id ?? `${d.x},${d.y}`;
+        if (usedDeckIds.has(key)) continue;
+        const dcx = d.x + d.width * 0.5;
+        const dist = Math.abs(dcx - (th.x + th.width * 0.5));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDeck = d;
+        }
+      }
+      if (bestDeck) {
+        usedDeckIds.add(bestDeck.id ?? `${bestDeck.x},${bestDeck.y}`);
+        const h = clamp(Math.round(bestDeck.y - Math.max(CEIL_BOTTOM + 36, bestDeck.y - 128)), 96, 132);
+        const x = Math.round(bestDeck.x + bestDeck.width * 0.5 - th.width * 0.5);
+        return { ...th, x, y: bestDeck.y - h, height: h };
+      }
+
+      // Fallback: floor-mounted gap geyser tall enough to erupt right through the nearby jump lane!
+      const nearDecks = lvl.solids.filter(
+        (s) =>
+          s.id !== 'floor-main' &&
+          s.id !== 'ceiling-main' &&
+          s.id !== 'wall-left' &&
+          s.id !== 'wall-right' &&
+          s.x < th.x + 150 &&
+          s.x + s.width > th.x - 150,
+      );
+      const targetTopY = nearDecks.length
+        ? Math.max(CEIL_BOTTOM + 60, Math.min(...nearDecks.map((d) => d.y)) - 86)
+        : 340;
+      const h = clamp(Math.max(th.height, FLOOR_TOP - targetTopY), 160, FLOOR_TOP - CEIL_BOTTOM - 56);
       return { ...th, y: FLOOR_TOP - h, height: h };
     }
     const bottomY = findSupportYBelow(th.x, th.width, CEIL_BOTTOM, lvl.solids);

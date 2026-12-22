@@ -3,7 +3,6 @@ import { ALL_LEVELS, WORLD_CATALOG } from '../src/levels/WorldCatalog';
 import { SolidRect } from '../src/physics/CollisionTypes';
 
 const CEIL_BOTTOM = 48;
-const FLOOR_TOP = 612;
 
 function hasSolidSupportAt(x: number, w: number, y: number, solids: readonly SolidRect[], tol = 3): boolean {
   const cx = x + w * 0.5;
@@ -64,8 +63,8 @@ describe('All 400 Levels — Uniqueness & Physical Grounding', () => {
       }
       for (const th of lvl.timedHazards ?? []) {
         if (th.kind === 'steam-vent') {
-          if (Math.abs(th.y + th.height - FLOOR_TOP) > 1) {
-            floating.push(`${lvl.id}: steam-vent ${th.id} bottom=${th.y + th.height} (expected ${FLOOR_TOP})`);
+          if (!hasSolidSupportAt(th.x, th.width, th.y + th.height, lvl.solids, 4)) {
+            floating.push(`${lvl.id}: steam-vent ${th.id} bottom=${th.y + th.height} has no solid deck or floor below`);
           }
         } else {
           if (th.y !== CEIL_BOTTOM) {

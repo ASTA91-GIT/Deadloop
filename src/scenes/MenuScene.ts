@@ -3,47 +3,45 @@ import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
 import { cloudSync } from '../core/CloudSyncController';
-import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { DISPLAY, FONT_FAMILY, GAME_VERSION } from '../core/GameConfig';
 import { resetTransientGameState } from '../core/GameState';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
-import { ensureHeroAnimations } from '../entities/Player';
-import { ALL_LEVELS } from '../levels/WorldCatalog';
+import { ALL_LEVELS, WORLD_CATALOG } from '../levels/WorldCatalog';
+import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 import { isTouchDevice } from '../ui/TouchControls';
 import { BaseScene } from './BaseScene';
 
-interface MenuHitbox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  label: string;
-  action: () => void;
-  isMainRow?: boolean;
-}
-
-interface SpotlightMote {
+interface EmberMote {
   x: number;
   y: number;
   r: number;
   vy: number;
+  drift: number;
   alpha: number;
+  gold: boolean;
 }
 
+const WORLD_PILLS: ReadonlyArray<{ id: string; label: string; color: number }> = [
+  { id: 'world-01', label: 'ASHFALL', color: 0xf58835 },
+  { id: 'world-02', label: 'IRONWOMB', color: 0x6fb3b8 },
+  { id: 'world-03', label: 'GLITCHBONE', color: 0x00ff99 },
+  { id: 'world-04', label: 'ZERO-PULSE', color: 0xffe377 },
+];
+
 /**
- * Main title screen built directly around the canonical DEADLOOP: THE LAST RESET artwork,
- * replacing the baked character on the sunlit ledge with the player's LIVE animated
- * equipped character (exact 1:1 gameplay scale) and wiring interactive hitboxes, hover
- * brackets, dynamic campaign completion %, and fullscreen toggle.
+ * Concept A — ZERO-PULSE CENTERPIECE Landing Screen.
+ * Full-bleed edge-to-edge Loop Engine vista aligned dead-center behind the official
+ * cracked-infinity DEADLOOP logo, bold molten-orange CONTINUE hero CTA, sleek glass
+ * navigation buttons, 4-world quick-jump pills, live account badge, and slim progress bar.
  */
 export class MenuScene extends BaseScene {
-  private heroGraphics?: Phaser.GameObjects.Graphics;
-  private heroSprite?: Phaser.GameObjects.Sprite;
-  private hoverHighlight?: Phaser.GameObjects.Graphics;
+  private ambientGfx?: Phaser.GameObjects.Graphics;
+  private logoImg?: Phaser.GameObjects.Image;
   private accountPillText?: Phaser.GameObjects.Text;
   private accountDot?: Phaser.GameObjects.Arc;
-  private motes: SpotlightMote[] = [];
+  private motes: EmberMote[] = [];
   private elapsedSec = 0;
 
   constructor() {
@@ -57,69 +55,28 @@ export class MenuScene extends BaseScene {
     resetTransientGameState();
 
     this.elapsedSec = 0;
-    this.cameras.main.setBackgroundColor(0x1f1425);
+    this.cameras.main.setBackgroundColor(0x06050e);
 
-    // 1. Exact title screen plate (cleanly edited with no baked character or watermark).
-    if (this.textures.exists('menu-bg')) {
-      const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, 'menu-bg');
-      bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
-    }
-
-    // 2. Dynamic ambient layer (spotlight aura, shadow & floating dust motes).
-    // Adaptive mobile cap keeps low-end GPU fill-rate light without reducing clarity.
-    this.heroGraphics = this.add.graphics().setDepth(3);
-    this.motes = [];
-    const moteCount = isTouchDevice() ? 10 : 18;
-    for (let i = 0; i < moteCount; i += 1) {
-      this.motes.push({
-        x: 915 + Math.random() * 165,
-        y: 120 + Math.random() * 380,
-        r: 1.2 + Math.random() * 1.8,
-        vy: -8 - Math.random() * 14,
-        alpha: 0.25 + Math.random() * 0.45,
-      });
-    }
-
-    // 3. Equip safe unlocked character & place LIVE animated sprite on the sunlit ledge!
+    // Ensure equipped character stays valid (protects old saves after unlock rules).
     const rawActive = saveManager.getActiveCharacter();
-    const active = playerDataManager.isCharacterUnlocked(rawActive.id)
-      ? rawActive
-      : getCharacterById(DEFAULT_CHARACTER_ID);
     if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
       saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
     }
+    void getCharacterById(saveManager.getActiveCharacter().id);
 
-    this.heroSprite = this.add
-      .sprite(994, 514, '__DEFAULT')
-      .setOrigin(0.5, 0.96)
-      .setDepth(5)
-      .setVisible(false);
+    this.buildBackdrop();
+    this.buildAmbientMotes();
+    this.buildTopBar();
+    this.buildCenterpieceLogo();
+    this.buildMenuControls();
+    this.buildWorldPills();
+    this.buildBottomStatusBar();
 
-    // Heroic spotlight showcase size (matches the ledge proportions in the title artwork).
-    const menuHeroH = 292;
-    const menuHeroW = menuHeroH * (80 / 74);
-
-    if (this.textures.exists(active.textureKey)) {
-      ensureHeroAnimations(this, active.textureKey);
-      this.heroSprite.stop();
-      this.heroSprite.setTexture(active.textureKey, 0);
-      this.heroSprite.setDisplaySize(menuHeroW, menuHeroH);
-      this.heroSprite.setPosition(994, 524);
-      this.heroSprite.setVisible(true);
-      this.heroSprite.play(`${active.textureKey}-idle`, true);
-    }
-
-    // 4. Hover highlight graphics overlaid cleanly on the baked left menu.
-    this.hoverHighlight = this.add.graphics().setDepth(6);
-    this.bindMenuHitboxes();
-    this.drawLiveProgressOverlay();
-    this.buildAccountStatusBadge();
-
-    // 5. Audio.
+    // Audio.
     soundFX.silenceLoops();
     musicEngine.play('menu');
 
-    // 6. Keyboard quick-start.
+    // Keyboard quick-start.
     const kb = this.input.keyboard;
     if (kb) {
       const startGame = (): void => this.enterGame(saveManager.current.profile.lastWorldId);
@@ -133,241 +90,113 @@ export class MenuScene extends BaseScene {
       });
     }
 
-    this.cameras.main.fadeIn(220, 31, 20, 37);
+    this.cameras.main.fadeIn(240, 6, 5, 14);
   }
 
   override update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
     this.elapsedSec += dt;
-    this.drawSpotlightEffects(dt);
+    this.updateAmbient(dt);
   }
 
-  private drawSpotlightEffects(dt: number): void {
-    const g = this.heroGraphics;
+  private buildBackdrop(): void {
+    const cx = DISPLAY.WIDTH * 0.5;
+    const cy = DISPLAY.HEIGHT * 0.5;
+    const fullW = DISPLAY.WIDTH + BACKDROP_PAD_X * 2;
+    const fullH = DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2;
+
+    if (this.textures.exists('bg-world-04')) {
+      // Scale cover-style past side letterbox bounds so ultrawide & mobile stay edge-to-edge!
+      const bg = this.add.image(cx, cy, 'bg-world-04');
+      const coverScale = Math.max(fullW / bg.width, fullH / bg.height, 1.0);
+      bg.setScale(coverScale).setDepth(0);
+    }
+
+    // Atmospheric dark vertical vignette keeping the glowing golden Loop Engine core alive.
+    const shade = this.add.graphics().setDepth(1);
+    shade.fillGradientStyle(0x06050e, 0x06050e, 0x06050e, 0x06050e, 0.58, 0.58, 0.84, 0.84);
+    shade.fillRect(-BACKDROP_PAD_X, -BACKDROP_PAD_Y, fullW, fullH);
+
+    // Subtle soft radial halo behind the official emblem.
+    shade.fillStyle(0xf58835, 0.08);
+    shade.fillCircle(cx, 178, 220);
+    shade.fillStyle(0xffe377, 0.06);
+    shade.fillCircle(cx, 178, 128);
+  }
+
+  private buildAmbientMotes(): void {
+    this.ambientGfx = this.add.graphics().setDepth(2);
+    this.motes = [];
+    const count = isTouchDevice() ? 10 : 38;
+    for (let i = 0; i < count; i += 1) {
+      this.motes.push({
+        x: 32 + Math.random() * (DISPLAY.WIDTH - 64),
+        y: 36 + Math.random() * (DISPLAY.HEIGHT - 90),
+        r: 1.2 + Math.random() * 2.0,
+        vy: -8 - Math.random() * 18,
+        drift: 0.6 + Math.random() * 1.1,
+        alpha: 0.25 + Math.random() * 0.45,
+        gold: i % 3 === 0,
+      });
+    }
+  }
+
+  private updateAmbient(dt: number): void {
+    const g = this.ambientGfx;
     if (!g) return;
     g.clear();
 
-    const active = saveManager.getActiveCharacter();
-
-    // Grounded contact shadow directly beneath the heroic runner's boots.
-    g.fillStyle(0x140d1d, 0.58);
-    g.fillEllipse(994, 512, 132, 22);
-
-    // Subtle breathing aura blending the live pixel-art sprite into the spotlight cone.
-    g.fillStyle(active.accentHex, 0.08 + Math.sin(this.elapsedSec * 2.4) * 0.025);
-    g.fillCircle(994, 404, 108 + Math.sin(this.elapsedSec * 2.4) * 6);
-
-    // Drifting golden dust motes inside the spotlight beam.
+    // Gentle floating golden & molten-orange ember motes.
     for (let i = 0; i < this.motes.length; i += 1) {
       const m = this.motes[i];
       m.y += m.vy * dt;
-      if (m.y < 80) {
-        m.y = 496;
-        m.x = 915 + Math.random() * 165;
+      if (m.y < 16) {
+        m.y = DISPLAY.HEIGHT - 54;
+        m.x = 32 + Math.random() * (DISPLAY.WIDTH - 64);
       }
-      g.fillStyle(0xffe4b8, m.alpha);
-      g.fillCircle(m.x + Math.sin(this.elapsedSec * 1.4 + i) * 3, m.y, m.r);
+      g.fillStyle(m.gold ? 0xffe377 : 0xf58835, m.alpha * (0.7 + Math.sin(this.elapsedSec * 2 + i) * 0.3));
+      g.fillCircle(m.x + Math.sin(this.elapsedSec * m.drift + i) * 6, m.y, m.r);
+    }
+
+    // Subtle floating idle motion on the official logo.
+    if (this.logoImg) {
+      this.logoImg.y = 172 + Math.sin(this.elapsedSec * 1.55) * 3.5;
     }
   }
 
-  private bindMenuHitboxes(): void {
-    const touch = isTouchDevice();
-    const rowH = touch ? 42 : 36;
-    const subH = touch ? 44 : 28;
-    const fsW = touch ? 68 : 44;
-    const fsH = touch ? 56 : 36;
-    const boxes: MenuHitbox[] = [
-      {
-        x: 191,
-        y: 338,
-        width: 248,
-        height: rowH,
-        label: 'CONTINUE',
-        isMainRow: true,
-        action: () => this.enterGame(saveManager.current.profile.lastWorldId),
-      },
-      {
-        x: 191,
-        y: 381,
-        width: 248,
-        height: rowH,
-        label: 'NEW GAME',
-        isMainRow: true,
-        action: () => this.enterGame('world-01', 1),
-      },
-      {
-        x: 191,
-        y: 424,
-        width: 248,
-        height: rowH,
-        label: 'SELECT WORLD',
-        isMainRow: true,
-        action: () => this.openHub('worlds'),
-      },
-      {
-        x: 191,
-        y: 468,
-        width: 248,
-        height: rowH,
-        label: 'CHARACTERS',
-        isMainRow: true,
-        action: () => this.openHub('characters'),
-      },
-      {
-        x: 191,
-        y: 510,
-        width: 248,
-        height: rowH,
-        label: 'PROFILE',
-        isMainRow: true,
-        action: () => this.openHub('profile'),
-      },
-      {
-        x: 191,
-        y: 553,
-        width: 248,
-        height: rowH,
-        label: 'SETTINGS',
-        isMainRow: true,
-        action: () => this.openHub('settings'),
-      },
-      {
-        x: 171,
-        y: 614,
-        width: 140,
-        height: subH,
-        label: 'ACHIEVEMENTS',
-        action: () => this.openHub('achievements'),
-      },
-      {
-        x: 320,
-        y: 614,
-        width: 104,
-        height: subH,
-        label: 'STATISTICS',
-        action: () => this.openHub('statistics'),
-      },
-      {
-        x: 440,
-        y: 614,
-        width: 80,
-        height: subH,
-        label: 'CREDITS',
-        action: () => this.openHub('credits'),
-      },
-      {
-        x: 1252,
-        y: 700,
-        width: fsW,
-        height: fsH,
-        label: 'FULLSCREEN',
-        action: () => {
-          soundFX.click();
-          if (this.scale.isFullscreen) {
-            this.scale.stopFullscreen();
-          } else {
-            this.scale.startFullscreen();
-          }
-        },
-      },
-    ];
-
-    for (const box of boxes) {
-      const zone = this.add
-        .zone(box.x, box.y, box.width, box.height)
-        .setInteractive({ useHandCursor: true })
-        .setDepth(8);
-
-      zone.on('pointerover', () => {
-        const h = this.hoverHighlight;
-        if (!h) return;
-        h.clear();
-        if (box.isMainRow) {
-          h.fillStyle(0xffd166, 0.14);
-          h.fillRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
-          h.lineStyle(2, 0xffd166, 0.9);
-          h.strokeRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
-          h.fillStyle(0xffd166, 1);
-          h.fillRect(box.x - box.width * 0.5 - 3, box.y - box.height * 0.5, 4, box.height);
-        } else {
-          h.fillStyle(0xffd166, 0.1);
-          h.fillRect(box.x - box.width * 0.5, box.y - box.height * 0.5, box.width, box.height);
-          h.fillStyle(0xffd166, 0.95);
-          h.fillRect(box.x - box.width * 0.5, box.y + box.height * 0.5 - 2, box.width, 2);
-        }
-      });
-
-      zone.on('pointerout', () => {
-        this.hoverHighlight?.clear();
-      });
-
-      zone.on('pointerup', box.action);
-    }
-  }
-
-  /** Covers the baked 42% progress widget cleanly with real live campaign completion %. */
-  private drawLiveProgressOverlay(): void {
-    const records = playerDataManager.current.levelRecords;
-    let cleared = 0;
-    for (const key in records) {
-      if (records[key]?.completed) cleared += 1;
-    }
-    const pct = Math.min(100, Math.round((cleared / ALL_LEVELS.length) * 100));
-
-    const barX = 446;
-    const barY = 692;
-    const barW = 148;
-    const barH = 14;
-
-    const g = this.add.graphics().setDepth(7);
-    // Cleanly patch over the baked static bar + "42%" label with exact bottom-bar plum tone.
-    g.fillStyle(0x26192d, 1);
-    g.fillRect(436, 686, 224, 26);
-
-    // Bar trough.
-    g.fillStyle(0x160f20, 1);
-    g.fillRect(barX, barY, barW, barH);
-    g.lineStyle(1.5, 0x8d7b8c, 0.85);
-    g.strokeRect(barX, barY, barW, barH);
-
-    // Live fill gradient.
-    const fillW = Math.round((barW - 4) * (pct / 100));
-    if (fillW > 0) {
-      const amberW = Math.min(fillW, Math.round((barW - 4) * 0.5));
-      g.fillStyle(0xffbe0b, 1);
-      g.fillRect(barX + 2, barY + 2, amberW, barH - 4);
-      if (fillW > amberW) {
-        g.fillStyle(0x38d9a9, 1);
-        g.fillRect(barX + 2 + amberW, barY + 2, fillW - amberW, barH - 4);
-      }
-    }
+  private buildTopBar(): void {
+    // Top-left compact badge.
+    const leftPill = this.add.graphics().setDepth(9);
+    leftPill.fillStyle(0x0c0c16, 0.74);
+    leftPill.fillRoundedRect(24, 18, 208, 32, 8);
+    leftPill.lineStyle(1.2, 0xa0aed2, 0.52);
+    leftPill.strokeRoundedRect(24, 18, 208, 32, 8);
 
     this.add
-      .text(barX + barW + 12, barY + barH * 0.5, `${pct}%`, {
+      .text(128, 34, '4 WORLDS  ·  400 LEVELS', {
         fontFamily: FONT_FAMILY,
-        fontSize: '13px',
+        fontSize: '11px',
         fontStyle: 'bold',
-        color: pct > 0 ? '#38d9a9' : PALETTE.textMuted,
+        color: '#f58835',
+        letterSpacing: 1,
       })
-      .setOrigin(0, 0.5)
-      .setDepth(8);
-  }
+      .setOrigin(0.5)
+      .setDepth(10);
 
-  /** Compact, non-intrusive account & cloud sync badge tucked cleanly in top-right corner. */
-  private buildAccountStatusBadge(): void {
+    // Top-right clickable account & cloud sync pill.
     const px = 1170;
-    const py = 28;
+    const py = 34;
     const pill = this.add
-      .rectangle(px, py, 196, 28, 0x1a1020, 0.86)
-      .setStrokeStyle(1, 0x6f5e78, 0.85)
+      .rectangle(px, py, 172, 32, 0x0c0c16, 0.78)
+      .setStrokeStyle(1.2, 0xa0aed2, 0.55)
       .setDepth(9)
       .setInteractive({ useHandCursor: true });
 
-    this.accountDot = this.add.circle(px - 82, py, 4, 0xffbe0b, 1).setDepth(10);
+    this.accountDot = this.add.circle(px - 68, py, 4.5, 0xffbe0b, 1).setDepth(10);
     this.accountPillText = this.add
-      .text(px - 70, py, '', {
+      .text(px - 56, py, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: '10px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: '#fff6e9',
         letterSpacing: 1,
@@ -398,12 +227,318 @@ export class MenuScene extends BaseScene {
     };
     refresh();
 
-    pill.on('pointerover', () => pill.setStrokeStyle(1.5, 0xffd166, 1));
-    pill.on('pointerout', () => pill.setStrokeStyle(1, 0x6f5e78, 0.85));
+    pill.on('pointerover', () => pill.setStrokeStyle(1.5, 0xf58835, 1));
+    pill.on('pointerout', () => pill.setStrokeStyle(1.2, 0xa0aed2, 0.55));
     pill.on('pointerup', () => this.openHub('profile'));
 
     const unsub = cloudSync.subscribe(refresh);
     this.trackCleanup(unsub);
+  }
+
+  private buildCenterpieceLogo(): void {
+    const cx = DISPLAY.WIDTH * 0.5;
+    if (this.textures.exists('deadloop-logo')) {
+      this.logoImg = this.add
+        .image(cx, 172, 'deadloop-logo')
+        .setDisplaySize(760, 285)
+        .setDepth(5);
+    } else {
+      this.add
+        .text(cx, 172, 'DEADLOOP', {
+          fontFamily: FONT_FAMILY,
+          fontSize: '76px',
+          fontStyle: 'bold',
+          color: '#fff6e9',
+          letterSpacing: 6,
+        })
+        .setOrigin(0.5)
+        .setDepth(5);
+    }
+
+    this.add
+      .text(cx, 326, 'THE  LAST  RESET', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#f58835',
+        letterSpacing: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(6);
+
+    this.add
+      .text(cx, 352, 'Every failure brings you closer to the truth.', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '13px',
+        color: '#d2d8e8',
+      })
+      .setOrigin(0.5)
+      .setDepth(6);
+  }
+
+  private makeGlassButton(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    label: string,
+    primary: boolean,
+    action: () => void,
+  ): void {
+    const bg = this.add.graphics().setDepth(7);
+    const draw = (hovered: boolean): void => {
+      bg.clear();
+      if (primary) {
+        bg.fillStyle(hovered ? 0xff7e40 : 0xf56b2b, hovered ? 0.98 : 0.92);
+        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
+        bg.lineStyle(2, hovered ? 0xffe377 : 0xffb366, 1);
+        bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
+      } else {
+        bg.fillStyle(hovered ? 0x1c1b2e : 0x0c0c16, hovered ? 0.92 : 0.76);
+        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
+        bg.lineStyle(1.4, hovered ? 0xf58835 : 0xa0aed2, hovered ? 0.98 : 0.55);
+        bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
+      }
+    };
+    draw(false);
+
+    const txt = this.add
+      .text(cx, cy, label, {
+        fontFamily: FONT_FAMILY,
+        fontSize: primary ? '18px' : '14px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        letterSpacing: primary ? 2 : 1,
+      })
+      .setOrigin(0.5)
+      .setDepth(8);
+
+    const zone = this.add
+      .zone(cx, cy, w, h)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(9);
+
+    zone.on('pointerover', () => {
+      draw(true);
+      txt.setScale(1.04);
+    });
+    zone.on('pointerout', () => {
+      draw(false);
+      txt.setScale(1);
+    });
+    zone.on('pointerup', action);
+  }
+
+  private buildMenuControls(): void {
+    const cx = DISPLAY.WIDTH * 0.5;
+    const touch = isTouchDevice();
+
+    // Primary hero CTA button.
+    this.makeGlassButton(
+      cx,
+      418,
+      touch ? 320 : 300,
+      touch ? 58 : 54,
+      '▶   CONTINUE',
+      true,
+      () => this.enterGame(saveManager.current.profile.lastWorldId),
+    );
+
+    // Sleek secondary navigation row.
+    const row: Array<{ label: string; action: () => void }> = [
+      { label: 'NEW GAME', action: () => this.enterGame('world-01', 1) },
+      { label: 'SELECT WORLD', action: () => this.openHub('worlds') },
+      { label: 'CHARACTERS', action: () => this.openHub('characters') },
+      { label: 'PROFILE', action: () => this.openHub('profile') },
+    ];
+    const bw = 172;
+    const bh = touch ? 48 : 44;
+    const gap = 14;
+    const totalW = row.length * bw + (row.length - 1) * gap;
+    const startX = cx - totalW * 0.5 + bw * 0.5;
+    row.forEach((item, i) => {
+      this.makeGlassButton(startX + i * (bw + gap), 490, bw, bh, item.label, false, item.action);
+    });
+
+    // Subtle tertiary text links.
+    const links: Array<{ label: string; tab: HubTabId; w: number }> = [
+      { label: 'ACHIEVEMENTS', tab: 'achievements', w: 132 },
+      { label: 'STATISTICS', tab: 'statistics', w: 108 },
+      { label: 'SETTINGS', tab: 'settings', w: 96 },
+      { label: 'CREDITS', tab: 'credits', w: 88 },
+    ];
+    const linkGap = 24;
+    const lTotalW = links.reduce((sum, l) => sum + l.w, 0) + (links.length - 1) * linkGap;
+    let lx = cx - lTotalW * 0.5;
+    const ly = 550;
+
+    links.forEach((item, idx) => {
+      const midX = lx + item.w * 0.5;
+      const t = this.add
+        .text(midX, ly, item.label, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#d2d8e8',
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5)
+        .setDepth(8);
+
+      const zone = this.add
+        .zone(midX, ly, item.w, touch ? 40 : 28)
+        .setInteractive({ useHandCursor: true })
+        .setDepth(9);
+      zone.on('pointerover', () => t.setColor('#ffe377'));
+      zone.on('pointerout', () => t.setColor('#d2d8e8'));
+      zone.on('pointerup', () => this.openHub(item.tab));
+
+      if (idx < links.length - 1) {
+        this.add
+          .text(lx + item.w + linkGap * 0.5, ly, '•', {
+            fontFamily: FONT_FAMILY,
+            fontSize: '12px',
+            color: '#6b7288',
+          })
+          .setOrigin(0.5)
+          .setDepth(7);
+      }
+      lx += item.w + linkGap;
+    });
+  }
+
+  private buildWorldPills(): void {
+    const cx = DISPLAY.WIDTH * 0.5;
+    const pw = 132;
+    const ph = 30;
+    const gap = 14;
+    const totalW = WORLD_PILLS.length * pw + (WORLD_PILLS.length - 1) * gap;
+    const startX = cx - totalW * 0.5 + pw * 0.5;
+    const py = 604;
+
+    WORLD_PILLS.forEach((wp, i) => {
+      const px = startX + i * (pw + gap);
+      const unlocked = playerDataManager.isWorldUnlocked(wp.id);
+      const g = this.add.graphics().setDepth(7);
+      const draw = (hovered: boolean): void => {
+        g.clear();
+        g.fillStyle(hovered ? 0x1a192c : 0x0c0c16, hovered ? 0.92 : 0.72);
+        g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+        g.lineStyle(1.3, wp.color, hovered ? 1 : unlocked ? 0.65 : 0.3);
+        g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+      };
+      draw(false);
+
+      this.add.circle(px - pw * 0.5 + 16, py, 4, wp.color, unlocked ? 1 : 0.4).setDepth(8);
+      this.add
+        .text(px + 6, py, wp.label, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: unlocked ? '#f4f6ff' : '#8e95ab',
+          letterSpacing: 0.8,
+        })
+        .setOrigin(0.5)
+        .setDepth(8);
+
+      const zone = this.add
+        .zone(px, py, pw, ph + 8)
+        .setInteractive({ useHandCursor: true })
+        .setDepth(9);
+      zone.on('pointerover', () => draw(true));
+      zone.on('pointerout', () => draw(false));
+      zone.on('pointerup', () => {
+        if (playerDataManager.isWorldUnlocked(wp.id)) {
+          this.enterGame(wp.id);
+        } else {
+          this.openHub('worlds');
+        }
+      });
+    });
+  }
+
+  private buildBottomStatusBar(): void {
+    const barY = DISPLAY.HEIGHT - 42;
+    const bar = this.add.graphics().setDepth(8);
+    bar.fillStyle(0x080810, 0.9);
+    bar.fillRect(-BACKDROP_PAD_X, barY, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 42 + BACKDROP_PAD_Y);
+    bar.lineStyle(1.5, 0xf58835, 0.72);
+    bar.beginPath();
+    bar.moveTo(-BACKDROP_PAD_X, barY);
+    bar.lineTo(DISPLAY.WIDTH + BACKDROP_PAD_X, barY);
+    bar.strokePath();
+
+    const activeWorldId = playerDataManager.isWorldUnlocked(saveManager.current.profile.lastWorldId)
+      ? saveManager.current.profile.lastWorldId
+      : 'world-01';
+    const worldMeta = WORLD_CATALOG.find((w) => w.id === activeWorldId) ?? WORLD_CATALOG[0];
+
+    this.add
+      .text(24, barY + 21, `${worldMeta.id.replace('-', ' ').toUpperCase()} — ${worldMeta.name}   |   DIFFICULTY: ${worldMeta.difficulty}`, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f2f4fa',
+        letterSpacing: 1,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(9);
+
+    // Real live campaign completion %.
+    const records = playerDataManager.current.levelRecords;
+    let cleared = 0;
+    for (const key in records) {
+      if (records[key]?.completed) cleared += 1;
+    }
+    const pct = Math.min(100, Math.round((cleared / ALL_LEVELS.length) * 100));
+
+    const bx = 432;
+    const by = barY + 15;
+    const bw = 164;
+    const bh = 12;
+    bar.fillStyle(0x1f1d2e, 1);
+    bar.fillRoundedRect(bx, by, bw, bh, 4);
+    bar.lineStyle(1, 0x6f7591, 0.6);
+    bar.strokeRoundedRect(bx, by, bw, bh, 4);
+    const fillW = Math.round((bw - 4) * (pct / 100));
+    if (fillW > 0) {
+      bar.fillStyle(pct >= 100 ? 0x38d9a9 : 0xf58835, 1);
+      bar.fillRoundedRect(bx + 2, by + 2, fillW, bh - 4, 3);
+    }
+
+    this.add
+      .text(bx + bw + 12, barY + 21, `${pct}%`, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: pct > 0 ? '#f58835' : '#a9b0c6',
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(9);
+
+    // Version + clickable fullscreen toggle.
+    const fsLabel = this.add
+      .text(DISPLAY.WIDTH - 24, barY + 21, `v${GAME_VERSION}  ·  FULLSCREEN [ ]`, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#c7cee2',
+        letterSpacing: 1,
+      })
+      .setOrigin(1, 0.5)
+      .setDepth(9);
+
+    const fsZone = this.add
+      .zone(DISPLAY.WIDTH - 86, barY + 21, 148, 38)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(10);
+    fsZone.on('pointerover', () => fsLabel.setColor('#ffe377'));
+    fsZone.on('pointerout', () => fsLabel.setColor('#c7cee2'));
+    fsZone.on('pointerup', () => {
+      soundFX.click();
+      if (this.scale.isFullscreen) this.scale.stopFullscreen();
+      else this.scale.startFullscreen();
+    });
   }
 
   private openHub(tab: HubTabId): void {
@@ -421,9 +556,8 @@ export class MenuScene extends BaseScene {
   }
 
   protected override onBeforeCleanup(): void {
-    this.heroGraphics = undefined;
-    this.heroSprite = undefined;
-    this.hoverHighlight = undefined;
+    this.ambientGfx = undefined;
+    this.logoImg = undefined;
     this.accountPillText = undefined;
     this.accountDot = undefined;
     this.motes = [];

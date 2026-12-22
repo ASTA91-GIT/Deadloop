@@ -209,20 +209,25 @@ foreach ($world in $worlds) {
     if ($lvl.rotatingHazards) {
       for ($i = 0; $i -lt $lvl.rotatingHazards.Count; $i++) {
         $hz = $lvl.rotatingHazards[$i]
-        if ($hz.cy -le 330) {
-          if ($wid -eq 'world-04') { $g.DrawLine($accentPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($hz.cy * $SC)) }
-          $g.DrawLine($beamPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($hz.cy * $SC))
-          $g.DrawLine($trimPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($hz.cy * $SC))
+        $mountTop = $hz.cy -le 395
+        $rk = PickVar $pal.rot ($lvl.index + $i)
+        if (-not $mountTop -and ($rk.EndsWith('mace') -or $rk.EndsWith('anchor'))) {
+          $rk = $pal.rot[0]
+        }
+        $isPend = $mountTop -and ($rk.EndsWith('mace') -or $rk.EndsWith('anchor'))
+        $rw = if ($isPend) { $hz.radius * 1.44 } else { $hz.radius * 2 }
+        $rh = if ($isPend) { $hz.radius * 2.36 } else { $hz.radius * 2 }
+        $anchorY = if ($isPend) { $hz.cy - [Math]::Round($rh * 0.42) } else { $hz.cy }
+        if ($mountTop) {
+          if ($wid -eq 'world-04') { $g.DrawLine($accentPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($anchorY * $SC)) }
+          $g.DrawLine($beamPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($anchorY * $SC))
+          $g.DrawLine($trimPen, [float]($hz.cx * $SC), [float](48 * $SC), [float]($hz.cx * $SC), [float]($anchorY * $SC))
           $g.FillRectangle($trimBrush, [float](($hz.cx - 12) * $SC), [float](46 * $SC), 12, 5)
         } else {
           $supY = FindSupportY $hz.cx $hz.cy $lvl.solids
           $g.FillRectangle($beamBrush, [float](($hz.cx - 7) * $SC), [float]($hz.cy * $SC), 7, [float](($supY - $hz.cy) * $SC))
           $g.FillRectangle($trimBrush, [float](($hz.cx - 14) * $SC), [float](($supY - 7) * $SC), 14, 4)
         }
-        $rk = PickVar $pal.rot ($lvl.index + $i)
-        $isPend = $rk.EndsWith('mace') -or $rk.EndsWith('anchor')
-        $rw = if ($isPend) { $hz.radius * 1.44 } else { $hz.radius * 2 }
-        $rh = if ($isPend) { $hz.radius * 2.36 } else { $hz.radius * 2 }
         DrawSpr $g $rk $hz.cx $hz.cy $rw $rh $SC
       }
     }
@@ -256,9 +261,10 @@ foreach ($world in $worlds) {
       foreach ($th in $lvl.timedHazards) {
         $cx = $th.x + $th.width * 0.5
         if ($th.kind -eq 'steam-vent') {
-          $g.FillRectangle($nozzleBrush, [float](($cx - $th.width * 0.72) * $SC), [float]((612 - 16) * $SC), [float]($th.width * 1.44 * $SC), 9)
-          $g.FillRectangle($accentBrush, [float](($cx - $th.width * 0.38) * $SC), [float]((612 - 10) * $SC), [float]($th.width * 0.76 * $SC), 2)
-          DrawSprBottom $g $pal.erupt $cx ($th.y + $th.height) ([Math]::Max(30, $th.width + 12)) ([Math]::Max(40, $th.height + 6)) $SC
+          $baseY = $th.y + $th.height
+          $g.FillRectangle($nozzleBrush, [float](($cx - $th.width * 0.72) * $SC), [float](($baseY - 14) * $SC), [float]($th.width * 1.44 * $SC), 8)
+          $g.FillRectangle($accentBrush, [float](($cx - $th.width * 0.38) * $SC), [float](($baseY - 9) * $SC), [float]($th.width * 0.76 * $SC), 2)
+          DrawSprBottom $g $pal.erupt $cx $baseY ([Math]::Max(30, $th.width + 12)) ([Math]::Max(40, $th.height + 6)) $SC
         } else {
           $g.FillRectangle($nozzleBrush, [float](($cx - 14) * $SC), [float](($th.y - 2) * $SC), 14, 5)
           $g.FillRectangle($nozzleBrush, [float](($cx - 14) * $SC), [float](($th.y + $th.height - 8) * $SC), 14, 5)

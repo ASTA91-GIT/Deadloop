@@ -94,6 +94,12 @@ function findSolidTopBelow(cx: number, fromY: number, solids: readonly SolidRect
   return best;
 }
 
+const PENDULUM_SPECS: Record<string, { originX: number; originY: number; neutralRad: number; normChainLen: number; aspect: number }> = {
+  'obs-world-01-mace': { originX: 0.86, originY: 0.08, neutralRad: -0.456, normChainLen: 0.713, aspect: 82 / 128 },
+  'obs-world-02-anchor': { originX: 0.86, originY: 0.08, neutralRad: -0.424, normChainLen: 0.702, aspect: 84 / 128 },
+  'obs-world-03-mace': { originX: 0.88, originY: 0.07, neutralRad: -0.493, normChainLen: 0.715, aspect: 85 / 128 },
+};
+
 /**
  * Animated world-specific pixel-art obstacle renderer with dynamic physical mounts.
  * Every hazard is physically tethered, bolted, chained, or seated flush onto a surface —
@@ -103,10 +109,11 @@ export class ObstacleSpritePool {
   private readonly sprites: WorldSpriteSet;
   private readonly pal: MountPalette;
   private readonly mountGfx: Phaser.GameObjects.Graphics;
+  private readonly pinGfx: Phaser.GameObjects.Graphics;
   private readonly staticItems: ManagedSprite[] = [];
   private readonly movingPlatItems: Phaser.GameObjects.Image[] = [];
   private readonly statePlatItems: Phaser.GameObjects.Image[] = [];
-  private readonly movingHazardItems: Array<{ img: Phaser.GameObjects.Image; baseW: number; baseH: number; isPendulum: boolean; isChomper: boolean }> = [];
+  private readonly movingHazardItems: Array<{ img: Phaser.GameObjects.Image; baseW: number; baseH: number; isPendulum: boolean; neutralRad: number; isChomper: boolean }> = [];
   private readonly fallingHazardItems: Array<{ img: Phaser.GameObjects.Image; tumbles: boolean }> = [];
   private readonly timedHazardItems: Array<{
     img: Phaser.GameObjects.Image;
@@ -116,7 +123,7 @@ export class ObstacleSpritePool {
     xCenter: number;
     isEruption: boolean;
   }> = [];
-  private readonly rotatingItems: Array<{ img: Phaser.GameObjects.Image; isPendulum: boolean; mountTop: boolean; supportY: number }> = [];
+  private readonly rotatingItems: Array<{ img: Phaser.GameObjects.Image; isPendulum: boolean; neutralRad: number; mountTop: boolean; anchorY: number; supportY: number }> = [];
   private readonly laserItems: Array<{ img: Phaser.GameObjects.Image; baseX: number; baseY: number }> = [];
   private readonly switchItems: Phaser.GameObjects.Image[] = [];
   private readonly doorItems: Phaser.GameObjects.Image[] = [];
@@ -130,6 +137,7 @@ export class ObstacleSpritePool {
     this.sprites = getWorldObstacleSprites(level.worldId);
     this.pal = MOUNT_PALETTES[level.worldId] ?? MOUNT_PALETTES['world-01'];
     this.mountGfx = scene.add.graphics().setDepth(6);
+    this.pinGfx = scene.add.graphics().setDepth(11);
     this.buildStatic();
     this.buildDynamic(state);
     this.drawMounts(state);
@@ -236,13 +244,14 @@ export class ObstacleSpritePool {
       const texKey = mh.def.kind === 'piston'
         ? pickVar(vars.movingHazards, this.level.index + i)
         : (this.level.worldId === 'world-01' ? 'obs-world-01-thin-beam' : s.rotatingAlt);
-      const isPendulum = texKey.endsWith('mace') || texKey.endsWith('anchor');
+      const spec = PENDULUM_SPECS[texKey];
+      const isPendulum = Boolean(spec);
       const isChomper = texKey.endsWith('chomper');
-      const baseW = isPendulum ? Math.max(36, mh.def.width * 0.72) : Math.max(30, mh.def.width + 10);
-      const baseH = isPendulum ? Math.max(58, baseW * 1.45) : Math.max(38, mh.def.height + 10);
+      const baseH = spec ? Math.max(76, Math.round(mh.def.width * 1.48)) : Math.max(38, mh.def.height + 10);
+      const baseW = spec ? Math.round(baseH * spec.aspect) : Math.max(30, mh.def.width + 10);
       const img = this.addImg(texKey, mh.x + mh.def.width * 0.5, mh.y + mh.def.height * 0.5, baseW, baseH, 9);
-      if (isPendulum) img.setOrigin(0.5, 0.15);
-      this.movingHazardItems.push({ img, baseW, baseH, isPendulum, isChomper });
+      if (spec) img.setOrigin(spec.originX, spec.originY).setRotation(spec.neutralRad);
+      this.movingHazardItems.push({ img, baseW, baseH, isPendulum, neutralRad: spec?.neutralRad ?? 0, isChomper });
     }
 
     for (const fh of state.fallingHazards) {
@@ -279,20 +288,36 @@ export class ObstacleSpritePool {
     if (this.level.rotatingHazards) {
       for (let i = 0; i < this.level.rotatingHazards.length; i += 1) {
         const hz = this.level.rotatingHazards[i];
-        const texKey = hz.kind === 'geometric-blade'
+        const mountTop = hz.cy <= 395;
+        let texKey = hz.kind === 'geometric-blade'
           ? s.rotatingAlt
           : pickVar(vars.rotating, this.level.index + i);
-        const isPendulum = texKey.endsWith('mace') || texKey.endsWith('anchor');
+        // Never put a hanging pendulum (mace/anchor) onto a floor-mounted pylon!
+        if (!mountTop && PENDULUM_SPECS[texKey]) {
+          texKey = vars.rotating[0];
+        }
+        const spec = mountTop ? PENDULUM_SPECS[texKey] : undefined;
+        const isPendulum = Boolean(spec);
         const size = hz.radius * 2;
-        const w = isPendulum ? Math.round(size * 0.72) : size;
-        const h = isPendulum ? Math.round(size * 1.18) : size;
-        const img = this.addImg(texKey, hz.cx, hz.cy, w, h, 10);
-        if (isPendulum) img.setOrigin(0.5, 0.12);
-        const mountTop = hz.cy <= 330;
+        const h = spec ? Math.round(size * 1.48) : size;
+        const w = spec ? Math.round(h * spec.aspect) : size;
+        // Exact top chain-ring pivot locked beneath CEIL_BOTTOM while keeping the ball aligned with (cx, cy).
+        const anchorY = spec
+          ? Math.max(CEIL_BOTTOM + 12, hz.cy - Math.round(h * spec.normChainLen))
+          : hz.cy;
+        const img = this.addImg(texKey, hz.cx, anchorY, w, h, 10);
+        if (spec) img.setOrigin(spec.originX, spec.originY).setRotation(spec.neutralRad);
         const supportY = mountTop
           ? CEIL_BOTTOM
           : findSolidTopBelow(hz.cx, hz.cy, this.level.solids);
-        this.rotatingItems.push({ img, isPendulum, mountTop, supportY });
+        this.rotatingItems.push({
+          img,
+          isPendulum,
+          neutralRad: spec?.neutralRad ?? 0,
+          mountTop,
+          anchorY,
+          supportY,
+        });
       }
     }
 
@@ -335,9 +360,11 @@ export class ObstacleSpritePool {
   /** Draws dynamic physical mounting brackets, chains, hydraulic shafts, rails, and emitter caps. */
   private drawMounts(state: MechanismState): void {
     const g = this.mountGfx;
+    const pin = this.pinGfx;
     const p = this.pal;
     const t = state.elapsedSec;
     g.clear();
+    pin.clear();
 
     // A. Moving platform guide rails & end-stop caps.
     for (let i = 0; i < state.movingPlatforms.length; i += 1) {
@@ -391,23 +418,32 @@ export class ObstacleSpritePool {
             g.lineStyle(3, p.accent, 0.35 + Math.sin(t * 5 + i) * 0.12);
             g.beginPath();
             g.moveTo(hz.cx, CEIL_BOTTOM);
-            g.lineTo(hz.cx, hz.cy);
+            g.lineTo(hz.cx, meta.anchorY);
             g.strokePath();
           }
           g.lineStyle(5, p.beam, 1);
           g.beginPath();
           g.moveTo(hz.cx, CEIL_BOTTOM);
-          g.lineTo(hz.cx, hz.cy);
+          g.lineTo(hz.cx, meta.anchorY);
           g.strokePath();
           g.lineStyle(2, p.trim, 0.9);
           g.beginPath();
           g.moveTo(hz.cx, CEIL_BOTTOM);
-          g.lineTo(hz.cx, hz.cy);
+          g.lineTo(hz.cx, meta.anchorY);
           g.strokePath();
           g.fillStyle(p.trim, 1);
           g.fillRect(hz.cx - 12, CEIL_BOTTOM - 2, 24, 9);
           g.fillStyle(p.accent, 0.9);
           g.fillRect(hz.cx - 4, CEIL_BOTTOM + 2, 8, 3);
+          if (meta.isPendulum) {
+            // Riveted steel shackle pivot pin drawn cleanly INSIDE the top chain ring (above sprite layer).
+            pin.fillStyle(p.beam, 1);
+            pin.fillCircle(hz.cx, meta.anchorY, 6);
+            pin.fillStyle(0xb2a59e, 1);
+            pin.fillCircle(hz.cx, meta.anchorY, 3.6);
+            pin.fillStyle(p.accent, 1);
+            pin.fillCircle(hz.cx, meta.anchorY, 1.6);
+          }
         } else {
           // Grounded floor stanchion pylon.
           g.fillStyle(p.beam, 1);
@@ -467,13 +503,14 @@ export class ObstacleSpritePool {
         const phase = state.timedHazardPhases[th.id] ?? 'idle';
         const cx = th.x + th.width * 0.5;
         if (th.kind === 'steam-vent') {
+          const baseY = th.y + th.height;
           const glow = phase === 'active' ? 1 : phase === 'warning' ? 0.75 + Math.sin(t * 28) * 0.25 : 0.28;
           g.fillStyle(p.nozzle, 1);
-          g.fillRect(cx - th.width * 0.72, FLOOR_TOP - 16, th.width * 1.44, 18);
+          g.fillRect(cx - th.width * 0.72, baseY - 14, th.width * 1.44, 16);
           g.fillStyle(p.trim, 1);
-          g.fillRect(cx - th.width * 0.55, FLOOR_TOP - 20, th.width * 1.1, 6);
+          g.fillRect(cx - th.width * 0.55, baseY - 18, th.width * 1.1, 6);
           g.fillStyle(p.accent, glow);
-          g.fillRect(cx - th.width * 0.38, FLOOR_TOP - 10, th.width * 0.76, 4);
+          g.fillRect(cx - th.width * 0.38, baseY - 9, th.width * 0.76, 4);
         } else {
           const capCol = phase === 'active' ? p.accent : phase === 'warning' ? 0xffd166 : p.trim;
           g.fillStyle(p.nozzle, 1);
@@ -541,7 +578,13 @@ export class ObstacleSpritePool {
       if (!item) continue;
       item.img.setPosition(mh.x + mh.def.width * 0.5, mh.y + mh.def.height * 0.5);
       if (item.isPendulum) {
-        item.img.setRotation(Math.sin(t * 3.0 + i * 1.3) * 0.42);
+        item.img.setRotation(item.neutralRad + Math.sin(t * 2.6 + i * 1.3) * 0.48);
+        this.pinGfx.fillStyle(this.pal.beam, 1);
+        this.pinGfx.fillCircle(mh.x + mh.def.width * 0.5, mh.y + mh.def.height * 0.5, 5);
+        this.pinGfx.fillStyle(0xb2a59e, 1);
+        this.pinGfx.fillCircle(mh.x + mh.def.width * 0.5, mh.y + mh.def.height * 0.5, 3);
+        this.pinGfx.fillStyle(this.pal.accent, 1);
+        this.pinGfx.fillCircle(mh.x + mh.def.width * 0.5, mh.y + mh.def.height * 0.5, 1.4);
       } else if (item.isChomper) {
         const bite = Math.abs(Math.sin(t * 5.2 + i));
         item.img.setDisplaySize(item.baseW * (0.94 + bite * 0.14), item.baseH * (1.06 - bite * 0.12));
@@ -628,7 +671,7 @@ export class ObstacleSpritePool {
         const item = this.rotatingItems[i];
         if (!item) continue;
         if (item.isPendulum) {
-          item.img.setRotation(Math.sin(t * hz.angularSpeedRad * 0.8 + i) * 0.65);
+          item.img.setRotation(item.neutralRad + Math.sin(t * hz.angularSpeedRad * 0.65 + i) * 0.56);
         } else {
           item.img.setRotation(t * hz.angularSpeedRad + (hz.phaseOffsetRad ?? 0));
         }
@@ -686,6 +729,7 @@ export class ObstacleSpritePool {
 
   destroy(): void {
     this.mountGfx.destroy();
+    this.pinGfx.destroy();
     for (const s of this.staticItems) s.obj.destroy();
     this.staticItems.length = 0;
     for (const i of this.movingPlatItems) i.destroy();
