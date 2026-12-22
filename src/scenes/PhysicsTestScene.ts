@@ -41,9 +41,10 @@ import { PlayerPhysicsInput } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
 import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { EchoManager } from '../systems/EchoManager';
+import { ObstacleSpritePool } from '../systems/ObstacleSpritePool';
 import { renderLevelObstacles } from '../systems/ObstacleRenderer';
 import { IndustrialButton } from '../ui/IndustrialButton';
-import { BACKDROP_PAD_X, BACKDROP_PAD_Y, drawSunburstBackdrop } from '../ui/SunburstBackdrop';
+import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 import { isTouchDevice, TouchControls } from '../ui/TouchControls';
 
 /**
@@ -65,6 +66,7 @@ export class PhysicsTestScene extends BaseScene {
   private readonly abilityState = createAbilityState('male');
   private readonly echoManager = new EchoManager(1);
   private readonly echoSprites: Phaser.GameObjects.Sprite[] = [];
+  private obstaclePool?: ObstacleSpritePool;
   private readonly prevPlatX: number[] = [];
   private readonly prevPlatY: number[] = [];
 
@@ -180,13 +182,21 @@ export class PhysicsTestScene extends BaseScene {
     soundFX.silenceLoops();
     crazyGames.gameplayStart();
 
-    drawSunburstBackdrop(this, {
-      showSkyline: true,
-      sunX: 960,
-      sunY: 420,
-      sunRadius: 98,
-      theme: this.world.theme,
-    });
+    // Render the new biome background exclusively (old procedural sunburst backdrop removed).
+    const bgKey = `bg-${this.world.id}`;
+    const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, bgKey);
+    bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
+    // Subtle atmospheric scrim keeps foreground sprites, player & Echoes razor-sharp.
+    this.add
+      .rectangle(
+        DISPLAY.WIDTH / 2,
+        DISPLAY.HEIGHT / 2,
+        DISPLAY.WIDTH + BACKDROP_PAD_X * 2,
+        DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2,
+        this.world.theme.skyTop,
+        0.24,
+      )
+      .setDepth(1);
     this.renderStaticGeometry();
     this.dynamicGraphics = this.add.graphics().setDepth(8);
 
@@ -197,6 +207,10 @@ export class PhysicsTestScene extends BaseScene {
       sp.setOrigin(0.5, 0.95).setDepth(9).setAlpha(0.5).setVisible(false);
       this.echoSprites.push(sp);
     }
+
+    // Mount 100% world-specific pixel-art obstacle sprites (zero old generic shapes!).
+    this.obstaclePool?.destroy();
+    this.obstaclePool = new ObstacleSpritePool(this, this.level, this.mechState);
 
     this.inputManager = new InputManager(this);
     this.touchControls = new TouchControls(this, this.inputManager);
@@ -1117,17 +1131,7 @@ export class PhysicsTestScene extends BaseScene {
       }
 
       if (isThin) {
-        g.fillStyle(PALETTE.thinDeckDarkHex, 1);
-        g.fillRect(s.x, s.y, s.width, s.height);
-        g.fillStyle(PALETTE.thinDeckHex, 1);
-        g.fillRect(s.x, s.y, s.width, Math.max(3, s.height - 2));
-        g.fillStyle(PALETTE.thinDeckLightHex, 0.95);
-        g.fillRect(s.x + 2, s.y, s.width - 4, 2);
-        g.lineStyle(1, PALETTE.concreteShadowHex, 0.85);
-        g.strokeRect(s.x, s.y, s.width, s.height);
-        g.fillStyle(PALETTE.amberHex, 1);
-        g.fillRect(s.x, s.y, 4, s.height);
-        g.fillRect(s.x + s.width - 4, s.y, 4, s.height);
+        // Rendered exclusively by world-specific ObstacleSpritePool thinDeck sprite.
         continue;
       }
 
@@ -1150,12 +1154,7 @@ export class PhysicsTestScene extends BaseScene {
       }
 
       if (isGoal) {
-        g.fillStyle(PALETTE.structureHex, 1);
-        g.fillRect(s.x, s.y, s.width, s.height);
-        g.fillStyle(this.world.theme.accentHex, 1);
-        g.fillRect(s.x, s.y, s.width, 6);
-        g.lineStyle(2, PALETTE.concreteShadowHex, 1);
-        g.strokeRect(s.x, s.y, s.width, s.height);
+        // Skinned cleanly by ObstacleSpritePool using world-specific platform sprite.
         continue;
       }
 
@@ -1173,23 +1172,7 @@ export class PhysicsTestScene extends BaseScene {
       g.strokeRect(s.x, s.y, s.width, s.height);
     }
 
-    // Spikes (crisp sawtooth coral-red triangles).
-    for (const sp of this.level.spikes) {
-      const toothW = 16;
-      const count = Math.max(1, Math.floor(sp.width / toothW));
-      for (let i = 0; i < count; i += 1) {
-        const tx = sp.x + i * toothW;
-        g.fillStyle(0xff4d6d, 1);
-        g.beginPath();
-        g.moveTo(tx, sp.y + sp.height);
-        g.lineTo(tx + toothW * 0.5, sp.y);
-        g.lineTo(tx + toothW, sp.y + sp.height);
-        g.closePath();
-        g.fillPath();
-        g.lineStyle(1.2, 0x160f24, 0.9);
-        g.strokePath();
-      }
-    }
+    // Spikes rendered exclusively by world-specific ObstacleSpritePool (zero old triangles!).
 
     // Spawn marker pad.
     g.fillStyle(PALETTE.cyanHex, 0.95);
@@ -1244,47 +1227,49 @@ export class PhysicsTestScene extends BaseScene {
     if (!g) return;
     g.clear();
 
-    // Render all world-specific environmental obstacles (ASHFALL / IRONWOMB / GLITCHBONE / ZERO-PULSE).
-    renderLevelObstacles(g, this.level, this.mechState, this.abilityState.canCrossPhaseBarrier);
+    // Render ONLY subtle fairness telegraphs (conduits + falling danger lanes) — ZERO old obstacle boxes!
+    renderLevelObstacles(
+      g,
+      this.level,
+      this.mechState,
+      this.abilityState.canCrossPhaseBarrier,
+      undefined,
+      true,
+    );
 
-    // Pressure switches.
-    for (const sw of this.level.switches) {
-      const pressed = Boolean(this.mechState.switchesPressed[sw.id]);
-      g.fillStyle(pressed ? 0x38d9a9 : 0xffbe0b, 1);
-      g.fillRect(sw.x, pressed ? sw.y + 6 : sw.y, sw.width, pressed ? sw.height - 6 : sw.height);
-      g.lineStyle(1.5, 0x160f24, 1);
-      g.strokeRect(sw.x, pressed ? sw.y + 6 : sw.y, sw.width, pressed ? sw.height - 6 : sw.height);
+    // Update all animated world-specific pixel-art obstacle sprites.
+    this.obstaclePool?.sync(this.mechState, this.abilityState.canCrossPhaseBarrier);
+
+    // Lightweight world-matched ambient biome particles (embers / snow / spores / cosmic motes).
+    const t = this.mechState.elapsedSec;
+    const isW1 = this.world.id === 'world-01';
+    const isW2 = this.world.id === 'world-02';
+    const isW3 = this.world.id === 'world-03';
+    for (let i = 0; i < 14; i += 1) {
+      const seed = i * 97.3;
+      const px = 56 + ((seed * 13 + (isW2 ? Math.sin(t + i) * 28 : Math.sin(t * 0.7 + i) * 16)) % (DISPLAY.WIDTH - 112));
+      const py = isW2
+        ? 56 + ((t * (26 + (i % 4) * 9) + seed * 7) % 545)
+        : 598 - ((t * (22 + (i % 4) * 10) + seed * 5) % 540);
+      const col = isW1 ? (i % 2 === 0 ? 0xffd166 : 0xf58835) : isW2 ? 0xddeff2 : isW3 ? (i % 2 === 0 ? 0x00ff99 : 0xd12574) : 0xffe377;
+      g.fillStyle(col, 0.35 + Math.sin(t * 3 + i) * 0.2);
+      g.fillCircle(px, py, isW2 ? 2.1 : 2.3);
     }
 
-    // Linked doors (solid when closed, thin ghost outline when open).
-    for (const d of this.level.doors) {
-      const open = Boolean(this.mechState.doorsOpen[d.id]);
-      if (open) {
-        g.lineStyle(1.5, 0x38d9a9, 0.45);
-        g.strokeRect(d.x, d.y, d.width, d.height);
-      } else {
-        g.fillStyle(0xffbe0b, 0.9);
-        g.fillRect(d.x, d.y, d.width, d.height);
-        g.lineStyle(2, 0x160f24, 1);
-        g.strokeRect(d.x, d.y, d.width, d.height);
-      }
-    }
-
-    // Timed lasers (warning line when off, blazing red beam when active).
-    for (const l of this.level.lasers) {
-      const active = Boolean(this.mechState.lasersActive[l.id]);
-      if (active) {
-        g.fillStyle(0xff4d6d, 0.92);
-        g.fillRect(l.x, l.y, l.width, l.height);
-        g.fillStyle(0xffffff, 0.75);
-        if (l.width < l.height) {
-          g.fillRect(l.x + l.width * 0.35, l.y, l.width * 0.3, l.height);
-        } else {
-          g.fillRect(l.x, l.y + l.height * 0.35, l.width, l.height * 0.3);
+    // Live world-matched spark/frost/spore/plasma sprays off every rotating hazard.
+    if (this.level.rotatingHazards) {
+      const sparkA = isW1 ? 0xffd166 : isW2 ? 0xddeff2 : isW3 ? 0x00ff99 : 0xffe377;
+      const sparkB = isW1 ? 0xff6b2b : isW2 ? 0x6fb3b8 : isW3 ? 0xd12574 : 0xc77dff;
+      for (const hz of this.level.rotatingHazards) {
+        g.fillStyle(sparkB, 0.14 + Math.sin(t * 10) * 0.04);
+        g.fillCircle(hz.cx, hz.cy, hz.radius + 7);
+        for (let k = 0; k < 5; k += 1) {
+          const life = (t * 3.6 + k * 0.21) % 1;
+          const sx = hz.cx + 6 + life * (22 + k * 5);
+          const sy = hz.cy + hz.radius - 2 + Math.sin(life * 5 + k) * 5 + life * 4;
+          g.fillStyle(k % 2 === 0 ? sparkA : sparkB, 1 - life);
+          g.fillRect(sx, sy, 3 - life * 1.5, 2);
         }
-      } else {
-        g.fillStyle(0xff4d6d, 0.16);
-        g.fillRect(l.x, l.y, l.width, l.height);
       }
     }
 
@@ -1404,6 +1389,8 @@ export class PhysicsTestScene extends BaseScene {
     this.player?.destroy();
     for (const sp of this.echoSprites) sp.destroy();
     this.echoSprites.length = 0;
+    this.obstaclePool?.destroy();
+    this.obstaclePool = undefined;
 
     this.inputManager = undefined;
     this.touchControls = undefined;

@@ -24,12 +24,28 @@ export function renderLevelObstacles(
   level: LevelDefinition,
   state: MechanismState,
   canCrossPhaseBarrier: boolean,
+  skipRotatingIds?: ReadonlySet<string>,
+  telegraphsOnly = false,
 ): void {
   const t = state.elapsedSec;
 
   // 1. Energy conduits (pure visual wiring showing switch -> door links).
   if (level.conduits && level.conduits.length > 0) {
     renderConduits(g, level.conduits, state, t);
+  }
+
+  // When sprite pool handles all obstacles, draw ONLY fairness telegraphs (conduits + drop danger lanes).
+  if (telegraphsOnly) {
+    for (let i = 0; i < state.fallingHazards.length; i += 1) {
+      const fh = state.fallingHazards[i];
+      if (fh.phase !== 'warning') continue;
+      const def = fh.def;
+      g.fillStyle(0xff6b4a, 0.14);
+      g.fillRect(def.x, def.y + def.height, def.width, Math.max(0, def.stopY - def.y));
+      g.lineStyle(1.5, 0xffd166, 0.8);
+      g.strokeRect(def.x, def.y + def.height, def.width, Math.max(0, def.stopY - def.y));
+    }
+    return;
   }
 
   // 2. Conveyor belts (IRONWOMB industrial rollers).
@@ -196,7 +212,9 @@ export function renderLevelObstacles(
   // 9. Rotating hazards (vent fans, industrial gears, solar energy rings, geometric blades).
   if (level.rotatingHazards) {
     for (let i = 0; i < level.rotatingHazards.length; i += 1) {
-      renderRotatingHazard(g, level.rotatingHazards[i], t);
+      const haz = level.rotatingHazards[i];
+      if (skipRotatingIds?.has(haz.id)) continue;
+      renderRotatingHazard(g, haz, t);
     }
   }
 }

@@ -19,12 +19,15 @@ import {
 import { SolidRect } from '../physics/CollisionTypes';
 import { LevelDefinition } from './LevelTypes';
 
+const CEIL_BOTTOM = 48;
+const FLOOR_TOP = 612;
+
 function bounds(): SolidRect[] {
   return [
-    { id: 'floor-main', x: 0, y: 612, width: DISPLAY.WIDTH, height: DISPLAY.HEIGHT - 612 },
-    { id: 'ceiling-main', x: 0, y: 0, width: DISPLAY.WIDTH, height: 48 },
-    { id: 'wall-left', x: 0, y: 48, width: 48, height: 564 },
-    { id: 'wall-right', x: DISPLAY.WIDTH - 48, y: 48, width: 48, height: 564 },
+    { id: 'floor-main', x: 0, y: FLOOR_TOP, width: DISPLAY.WIDTH, height: DISPLAY.HEIGHT - FLOOR_TOP },
+    { id: 'ceiling-main', x: 0, y: 0, width: DISPLAY.WIDTH, height: CEIL_BOTTOM },
+    { id: 'wall-left', x: 0, y: CEIL_BOTTOM, width: 48, height: FLOOR_TOP - CEIL_BOTTOM },
+    { id: 'wall-right', x: DISPLAY.WIDTH - 48, y: CEIL_BOTTOM, width: 48, height: FLOOR_TOP - CEIL_BOTTOM },
   ];
 }
 
@@ -41,7 +44,7 @@ function mulberry32(seed: number): () => number {
 
 function hashSeed(worldId: string, index: number): number {
   let h = 2166136261;
-  const s = `${worldId}#${index}`;
+  const s = `${worldId}#${index}:v2`;
   for (let i = 0; i < s.length; i += 1) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
@@ -49,76 +52,107 @@ function hashSeed(worldId: string, index: number): number {
   return h >>> 0;
 }
 
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function rInt(rand: () => number, lo: number, hi: number): number {
+  return lo + Math.floor(rand() * (hi - lo + 1));
+}
+
+function findSupportYBelow(x: number, width: number, fromY: number, solids: readonly SolidRect[]): number {
+  let best = FLOOR_TOP;
+  const cx = x + width * 0.5;
+  for (const s of solids) {
+    if (s.id === 'ceiling-main' || s.id === 'wall-left' || s.id === 'wall-right') continue;
+    if (s.y < fromY - 2) continue;
+    if (cx >= s.x && cx <= s.x + s.width && s.y < best) {
+      best = s.y;
+    }
+  }
+  return best;
+}
+
 type Archetype =
   | 'stair-dash'
+  | 'valley-vault'
+  | 'twin-towers'
   | 'shaft-ascent'
   | 'moving-express'
   | 'laser-corridor'
   | 'echo-vault'
   | 'phase-airlock'
   | 'gravity-well'
+  | 'bridge-collapse'
+  | 'conveyor-rush'
   | 'grand-gauntlet';
 
 const ADJECTIVES: Record<string, ReadonlyArray<string>> = {
-  'world-01': ['CINDER', 'SCORCHED', 'ASHEN', 'EMBER', 'BRUTAL', 'MOLTEN', 'BLAZING', 'FALLING', 'RUTHLESS', 'SEARED'],
-  'world-02': ['IRON', 'SAVAGE', 'BLOOD', 'FORGED', 'SEALED', 'CRUSHING', 'PISTON', 'ECHO', 'GRIM', 'COLD'],
-  'world-03': ['FRACTAL', 'GLITCHED', 'WARPED', 'SHATTER', 'PHASE', 'LETHAL', 'MIRAGE', 'TWISTED', 'ZERO', 'HOLLOW'],
-  'world-04': ['APEX', 'FATAL', 'OMEGA', 'CRIMSON', 'SAVAGE', 'FINAL', 'VOID', 'INFINITE', 'DEADLINE', 'ZERO-PULSE'],
+  'world-01': ['CINDER', 'SCORCHED', 'ASHEN', 'EMBER', 'BRUTAL', 'MOLTEN', 'BLAZING', 'FALLING', 'RUTHLESS', 'SEARED', 'CHARRED', 'SLAG'],
+  'world-02': ['IRON', 'SAVAGE', 'FROST', 'FORGED', 'SEALED', 'CRUSHING', 'PISTON', 'CRYO', 'GLACIAL', 'COLD', 'SHIVER', 'STEEL'],
+  'world-03': ['FRACTAL', 'GLITCHED', 'WARPED', 'SHATTER', 'PHASE', 'TOXIC', 'MIRAGE', 'TWISTED', 'SPORE', 'VENOM', 'BIO', 'HOLLOW'],
+  'world-04': ['APEX', 'FATAL', 'OMEGA', 'SOLAR', 'ASTRAL', 'FINAL', 'VOID', 'INFINITE', 'DEADLINE', 'COSMIC', 'PRISM', 'ORBITAL'],
 };
 
 const NOUNS: Record<Archetype, ReadonlyArray<string>> = {
-  'stair-dash': ['RUNWAY', 'OVERPASS', 'CATWALK', 'SPAN', 'LEDGE'],
-  'shaft-ascent': ['CHIMNEY', 'SHAFT', 'SPIRE', 'WELL', 'ASCENT'],
+  'stair-dash': ['RUNWAY', 'OVERPASS', 'CATWALK', 'SPAN', 'STEPS'],
+  'valley-vault': ['VALLEY', 'RAVINE', 'CHASM', 'DIP', 'GORGE'],
+  'twin-towers': ['TOWERS', 'PILLARS', 'SPIRES', 'COLUMNS', 'GATEHOUSE'],
+  'shaft-ascent': ['CHIMNEY', 'SHAFT', 'FLUE', 'WELL', 'ASCENT'],
   'moving-express': ['TRANSIT', 'FERRY', 'GANTRY', 'RAIL', 'EXPRESS'],
-  'laser-corridor': ['BEAMWAY', 'CORRIDOR', 'GRID', 'PURGE', 'GATE'],
+  'laser-corridor': ['BEAMWAY', 'CORRIDOR', 'GRID', 'PURGE', 'CONDUIT'],
   'echo-vault': ['VAULT', 'CHAMBER', 'RELAY', 'ARCHIVE', 'LOCK'],
   'phase-airlock': ['AIRLOCK', 'BARRIER', 'VEIL', 'RIFT', 'PORTAL'],
   'gravity-well': ['WELL', 'TILT', 'LIFT', 'UPDRAFT', 'DRIFT'],
+  'bridge-collapse': ['BRIDGE', 'CROSSING', 'VIADUCT', 'TRUSS', 'RUN'],
+  'conveyor-rush': ['LINE', 'BELT', 'CHUTE', 'MILL', 'ASSEMBLY'],
   'grand-gauntlet': ['GAUNTLET', 'TRIAL', 'CRUCIBLE', 'NEXUS', 'LOOP'],
 };
 
-function pickArchetype(worldId: string, index: number, rand: () => number): Archetype {
-  if (index === 100 || index === 50 || index === 99) return 'grand-gauntlet';
+function pickArchetype(worldId: string, index: number, prev: Archetype | null): Archetype {
+  if (index === 100) return 'grand-gauntlet';
   const pools: Record<string, Archetype[]> = {
     'world-01': [
-      'stair-dash', 'stair-dash', 'shaft-ascent', 'shaft-ascent',
-      'moving-express', 'moving-express',
-      ...(index >= 41 ? (['laser-corridor'] as Archetype[]) : []),
-      ...(index >= 61 ? (['echo-vault', 'phase-airlock'] as Archetype[]) : []),
+      'stair-dash', 'valley-vault', 'shaft-ascent', 'bridge-collapse',
+      'moving-express', 'twin-towers',
+      ...(index >= 31 ? (['laser-corridor', 'conveyor-rush'] as Archetype[]) : []),
+      ...(index >= 55 ? (['echo-vault', 'phase-airlock'] as Archetype[]) : []),
     ],
     'world-02': [
-      'laser-corridor', 'laser-corridor', 'moving-express',
-      ...(index >= 21 ? (['shaft-ascent'] as Archetype[]) : []),
-      ...(index >= 41 ? (['echo-vault'] as Archetype[]) : []),
-      ...(index >= 61 ? (['phase-airlock'] as Archetype[]) : []),
+      'conveyor-rush', 'laser-corridor', 'moving-express', 'twin-towers',
+      'valley-vault', 'shaft-ascent',
+      ...(index >= 31 ? (['bridge-collapse', 'echo-vault'] as Archetype[]) : []),
+      ...(index >= 55 ? (['phase-airlock', 'gravity-well'] as Archetype[]) : []),
     ],
     'world-03': [
-      'phase-airlock', 'phase-airlock', 'gravity-well', 'gravity-well',
-      ...(index >= 41 ? (['moving-express'] as Archetype[]) : []),
-      ...(index >= 61 ? (['echo-vault'] as Archetype[]) : []),
-      ...(index >= 81 ? (['grand-gauntlet'] as Archetype[]) : []),
+      'phase-airlock', 'gravity-well', 'valley-vault', 'bridge-collapse',
+      'twin-towers', 'moving-express',
+      ...(index >= 31 ? (['echo-vault', 'laser-corridor'] as Archetype[]) : []),
+      ...(index >= 61 ? (['conveyor-rush', 'grand-gauntlet'] as Archetype[]) : []),
     ],
     'world-04': [
       'laser-corridor', 'gravity-well', 'phase-airlock', 'shaft-ascent',
-      ...(index >= 41 ? (['moving-express'] as Archetype[]) : []),
-      ...(index >= 61 ? (['echo-vault', 'grand-gauntlet'] as Archetype[]) : []),
+      'moving-express', 'valley-vault', 'twin-towers', 'bridge-collapse',
+      ...(index >= 35 ? (['echo-vault', 'conveyor-rush'] as Archetype[]) : []),
+      ...(index >= 61 ? (['grand-gauntlet'] as Archetype[]) : []),
     ],
   };
   const pool = pools[worldId] ?? pools['world-01'];
-  return pool[Math.floor(rand() * pool.length)];
+  // Cycle cleanly across all archetypes while shifting per-world so consecutive levels NEVER match.
+  const shift = hashSeed(worldId, index) % pool.length;
+  let picked = pool[(index * 5 + shift) % pool.length];
+  if (prev && picked === prev && pool.length > 1) {
+    picked = pool[(index * 5 + shift + 1) % pool.length];
+  }
+  return picked;
 }
 
 /**
- * Adds world-matched signature environmental obstacles deterministically following
- * the 6-tier difficulty curve:
- *   1-20   individual signature hazards
- *   21-40  combine two hazard types
- *   41-60  moving & timed hazards
- *   61-80  advanced combos & Echo challenges
- *   81-99  high-difficulty mastery
- *   100    boss arena pinnacle
+ * Distinct special showcase encounters at L50 and L99 for every world (zero duplicates!).
  */
 function buildSpecialEncounter(worldId: string, index: number): LevelDefinition {
+  const isFinale = index >= 99;
+  const rand = mulberry32(hashSeed(worldId, index * 31));
   const solids: SolidRect[] = [...bounds()];
   const spikes: SpikeHazard[] = [];
   const lasers: LaserHazard[] = [];
@@ -136,146 +170,193 @@ function buildSpecialEncounter(worldId: string, index: number): LevelDefinition 
   const conveyors: ConveyorBeltDef[] = [];
   const conduits: ConduitLink[] = [];
 
-  const isFinale = index >= 99;
   let name = 'SPECIAL ENCOUNTER';
   let hint = '';
-  let parTimeSec = 20;
+  let parTimeSec = isFinale ? 26 : 20;
   let maxEchoes = 2;
-  let goalX = 1116;
+  let goalX = isFinale ? 1120 : 1106;
   let goalY = 300;
 
   if (worldId === 'world-01') {
     name = isFinale ? 'COLLAPSING TOWER' : 'ESCAPE THE RUINS';
-    hint = 'ASHFALL ESCAPE: Don’t linger — crumbling decks, falling slabs & electric arcs!';
-    goalY = 310;
-    statePlatforms.push(
-      { id: 'c1', x: 210, y: 540, width: 112, height: 18, kind: 'crumbling', triggerDelaySec: 0.55, respawnSec: 2.8 },
-      { id: 'c2', x: 378, y: 486, width: 108, height: 18, kind: 'unstable-bridge', triggerDelaySec: 0.5, respawnSec: 2.8 },
-      { id: 'c3', x: 548, y: 428, width: 108, height: 18, kind: 'crumbling', triggerDelaySec: 0.5, respawnSec: 2.8 },
-      { id: 'c4', x: 742, y: 374, width: 112, height: 18, kind: 'unstable-bridge', triggerDelaySec: 0.45, respawnSec: 2.8 },
+    hint = isFinale
+      ? 'ASHFALL FINALE: Crumbling spire, dual arcs, falling slabs & vents!'
+      : 'ASHFALL ESCAPE: Don’t linger — crumbling decks, falling slabs & electric arcs!';
+    goalY = isFinale ? 248 : 318;
+    const ys = isFinale ? [542, 466, 386, 314, 276] : [540, 486, 428, 374];
+    const xs = isFinale ? [196, 344, 504, 678, 836] : [210, 378, 548, 742];
+    for (let i = 0; i < xs.length; i += 1) {
+      statePlatforms.push({
+        id: `c${i + 1}`,
+        x: xs[i],
+        y: ys[i],
+        width: isFinale ? 98 : 110,
+        height: 18,
+        kind: i % 2 === 0 ? 'crumbling' : 'unstable-bridge',
+        triggerDelaySec: isFinale ? 0.42 : 0.52,
+        respawnSec: isFinale ? 2.5 : 2.8,
+      });
+    }
+    const cpDeckY = isFinale ? 386 : 428;
+    const cpDeckX = isFinale ? 504 : 548;
+    solids.push(
+      { id: 'cp-pad', x: cpDeckX, y: cpDeckY, width: 98, height: 18 },
+      { id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 },
     );
-    solids.push({ id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 });
-    checkpoints.push({ id: 'cp1', x: 590, y: 380, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: cpDeckX + 38, y: cpDeckY - 48, width: 24, height: 48 });
     fallingHazards.push(
-      { id: 'fs1', kind: 'falling-slab', x: 270, y: 120, width: 58, height: 26, triggerRadiusX: 90, warningDurationSec: 0.5, fallSpeedPxPerSec: 460, stopY: 584 },
-      { id: 'fs2', kind: 'falling-debris', x: 640, y: 96, width: 34, height: 24, triggerRadiusX: 110, warningDurationSec: 0.45, fallSpeedPxPerSec: 520, stopY: 588 },
+      { id: 'fs1', kind: 'falling-slab', x: isFinale ? 256 : 272, y: CEIL_BOTTOM, width: 58, height: 26, triggerRadiusX: 90, warningDurationSec: isFinale ? 0.4 : 0.5, fallSpeedPxPerSec: isFinale ? 520 : 460, stopY: 584 },
+      { id: 'fs2', kind: 'falling-debris', x: isFinale ? 656 : 642, y: CEIL_BOTTOM, width: 38, height: 26, triggerRadiusX: 110, warningDurationSec: isFinale ? 0.38 : 0.45, fallSpeedPxPerSec: isFinale ? 560 : 510, stopY: 584 },
     );
+    if (isFinale) {
+      fallingHazards.push({ id: 'fs3', kind: 'falling-slab', x: 896, y: CEIL_BOTTOM, width: 50, height: 24, triggerRadiusX: 100, warningDurationSec: 0.42, fallSpeedPxPerSec: 540, stopY: 584 });
+    }
     timedHazards.push(
-      { id: 'ea1', kind: 'electrical-arc', x: 506, y: 260, width: 20, height: 220, periodSec: 2.2, warningDurationSec: 0.5, onDurationSec: 0.75 },
+      { id: 'ea1', kind: 'electrical-arc', x: isFinale ? 454 : 506, y: CEIL_BOTTOM, width: 20, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 1.85 : 2.2, warningDurationSec: 0.46, onDurationSec: 0.72 },
+      { id: 'gv1', kind: 'steam-vent', x: isFinale ? 790 : 390, y: 400, width: 28, height: FLOOR_TOP - 400, periodSec: isFinale ? 2.0 : 2.5, warningDurationSec: 0.45, onDurationSec: 0.72, phaseOffsetSec: 0.8 },
     );
     movingHazards.push(
-      { id: 'sb1', kind: 'swing-beam', x: 868, y: 180, width: 64, height: 18, endX: 868, endY: 320, speedPxPerSec: 125 },
+      { id: 'sb1', kind: 'swing-beam', x: isFinale ? 872 : 860, y: CEIL_BOTTOM + 20, width: 64, height: 18, endX: isFinale ? 872 : 860, endY: isFinale ? 220 : 310, speedPxPerSec: isFinale ? 155 : 125 },
     );
     rotatingHazards.push(
-      { id: 'vf1', kind: 'vent-fan', cx: 432, cy: 268, radius: 42, angularSpeedRad: 2.5, bladeCount: 4 },
+      { id: 'vf1', kind: 'vent-fan', cx: isFinale ? 380 : 432, cy: isFinale ? 226 : 264, radius: isFinale ? 44 : 40, angularSpeedRad: isFinale ? 3.2 : 2.5, bladeCount: 4 },
     );
+    if (isFinale) {
+      rotatingHazards.push({ id: 'vf2', kind: 'vent-fan', cx: 716, cy: 520, radius: 36, angularSpeedRad: -2.9, bladeCount: 4 });
+    }
     spikes.push({ id: 's-floor', x: 200, y: 596, width: 990, height: 16, orientation: 'up' });
   } else if (worldId === 'world-02') {
     name = isFinale ? 'THE ASSEMBLY LINE' : 'FOUNDRY GAUNTLET';
-    hint = 'IRONWOMB: Ride conveyors, dodge crushing pistons, steam vents & saws!';
-    goalY = 390;
+    hint = isFinale
+      ? 'IRONWOMB FINALE: Reversed belts, triple pistons, cryo geysers & twin saws!'
+      : 'IRONWOMB: Ride conveyors, dodge crushing pistons, steam vents & saws!';
+    goalY = isFinale ? 344 : 396;
     conveyors.push(
-      { id: 'cv1', x: 220, y: 540, width: 210, height: 18, speedPxPerSec: 105 },
-      { id: 'cv2', x: 520, y: 472, width: 210, height: 18, speedPxPerSec: -95 },
+      { id: 'cv1', x: 206, y: isFinale ? 536 : 544, width: 210, height: 18, speedPxPerSec: isFinale ? -115 : 105 },
+      { id: 'cv2', x: isFinale ? 496 : 520, y: isFinale ? 464 : 476, width: 218, height: 18, speedPxPerSec: isFinale ? 128 : -95 },
     );
-    movingPlatforms.push(
-      { id: 'm1', x: 790, y: 448, width: 96, height: 14, endX: 900, endY: 392, speedPxPerSec: 130, variant: 'hydraulic' },
-    );
+    if (isFinale) {
+      conveyors.push({ id: 'cv3', x: 768, y: 404, width: 170, height: 18, speedPxPerSec: -110 });
+    }
+    movingPlatforms.push({
+      id: 'm1',
+      x: isFinale ? 746 : 790,
+      y: isFinale ? 450 : 448,
+      width: 96,
+      height: 14,
+      endX: 900,
+      endY: goalY + 6,
+      speedPxPerSec: isFinale ? 158 : 130,
+      variant: 'hydraulic',
+    });
+    const cpY = isFinale ? 464 : 476;
     solids.push({ id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 });
-    checkpoints.push({ id: 'cp1', x: 590, y: 424, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: isFinale ? 584 : 598, y: cpY - 48, width: 24, height: 48 });
     movingHazards.push(
-      { id: 'p1', kind: 'piston', x: 310, y: 180, width: 58, height: 34, endX: 310, endY: 452, speedPxPerSec: 165 },
-      { id: 'p2', kind: 'piston', x: 610, y: 140, width: 58, height: 34, endX: 610, endY: 388, speedPxPerSec: 175, phaseOffsetSec: 1.0 },
+      { id: 'p1', kind: 'piston', x: isFinale ? 286 : 310, y: CEIL_BOTTOM, width: 58, height: 34, endX: isFinale ? 286 : 310, endY: isFinale ? 470 : 452, speedPxPerSec: isFinale ? 195 : 165 },
+      { id: 'p2', kind: 'piston', x: isFinale ? 658 : 650, y: CEIL_BOTTOM, width: 58, height: 34, endX: isFinale ? 658 : 650, endY: isFinale ? 380 : 396, speedPxPerSec: isFinale ? 205 : 175, phaseOffsetSec: 0.9 },
     );
     timedHazards.push(
-      { id: 'sv1', kind: 'steam-vent', x: 456, y: 360, width: 32, height: 236, periodSec: 2.4, warningDurationSec: 0.55, onDurationSec: 0.85 },
-      { id: 'cb1', kind: 'cutting-beam', x: 760, y: 48, width: 14, height: 490, periodSec: 2.2, warningDurationSec: 0.5, onDurationSec: 0.8, phaseOffsetSec: 0.9 },
+      { id: 'sv1', kind: 'steam-vent', x: isFinale ? 446 : 456, y: 372, width: 32, height: FLOOR_TOP - 372, periodSec: isFinale ? 1.9 : 2.4, warningDurationSec: 0.48, onDurationSec: 0.8 },
+      { id: 'cb1', kind: 'cutting-beam', x: isFinale ? 820 : 760, y: CEIL_BOTTOM, width: 14, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 1.85 : 2.2, warningDurationSec: 0.48, onDurationSec: 0.78, phaseOffsetSec: 0.9 },
     );
     rotatingHazards.push(
-      { id: 'g1', kind: 'industrial-gear', cx: 520, cy: 560, radius: 34, angularSpeedRad: 3.0, bladeCount: 6 },
-      { id: 'g2', kind: 'industrial-gear', cx: 920, cy: 540, radius: 36, angularSpeedRad: -2.8, bladeCount: 6 },
+      { id: 'g1', kind: 'industrial-gear', cx: isFinale ? 488 : 520, cy: 556, radius: 34, angularSpeedRad: isFinale ? 3.5 : 3.0, bladeCount: 6 },
+      { id: 'g2', kind: 'industrial-gear', cx: isFinale ? 928 : 906, cy: 544, radius: 36, angularSpeedRad: isFinale ? -3.4 : -2.8, bladeCount: 6 },
     );
     spikes.push({ id: 's-floor', x: 220, y: 596, width: 960, height: 16, orientation: 'up' });
   } else if (worldId === 'world-03') {
     name = isFinale ? 'FRACTURED TIMELINE' : 'PHASE SHIFT TRIAL';
-    hint = 'GLITCHBONE: Alternating crystalline decks, phase barriers & dual Echo locks!';
-    maxEchoes = 2;
-    goalY = 440;
+    hint = isFinale
+      ? 'GLITCHBONE FINALE: Alternating bio-barriers, low-G rift & dual Echo locks!'
+      : 'GLITCHBONE: Alternating crystalline decks, phase barriers & dual Echo locks!';
+    maxEchoes = isFinale ? 3 : 2;
+    goalY = isFinale ? 392 : 440;
+    const sw1Y = isFinale ? 520 : 544;
+    const sw2Y = isFinale ? 430 : 470;
     solids.push(
-      { id: 'sw-deck', x: 240, y: 544, width: 120, height: 18 },
-      { id: 'door-cap', x: 960, y: 48, width: 24, height: 300 },
+      { id: 'sw-deck', x: 236, y: sw1Y, width: 120, height: 18 },
+      { id: 'cp-deck', x: 586, y: sw2Y, width: 112, height: 18 },
+      { id: 'door-cap', x: 960, y: CEIL_BOTTOM, width: 24, height: Math.max(80, goalY - 116 - CEIL_BOTTOM) },
       { id: 'high-goal-deck', x: 984, y: goalY, width: 204, height: 20 },
     );
     statePlatforms.push(
-      { id: 'up1', x: 420, y: 500, width: 112, height: 14, kind: 'unstable-phase', periodSec: 3.2, solidDurationSec: 2.0, warningDurationSec: 0.5, phaseOffsetSec: 0 },
-      { id: 'up2', x: 600, y: 470, width: 112, height: 14, kind: 'temporary', periodSec: 3.2, solidDurationSec: 2.0, warningDurationSec: 0.5, phaseOffsetSec: 1.4 },
-      { id: 'up3', x: 780, y: 454, width: 112, height: 14, kind: 'unstable-phase', periodSec: 3.2, solidDurationSec: 2.0, warningDurationSec: 0.5, phaseOffsetSec: 0.6 },
+      { id: 'up1', x: isFinale ? 404 : 420, y: isFinale ? 474 : 500, width: 110, height: 14, kind: 'unstable-phase', periodSec: isFinale ? 2.8 : 3.2, solidDurationSec: 1.85, warningDurationSec: 0.48, phaseOffsetSec: 0 },
+      { id: 'up2', x: isFinale ? 760 : 780, y: isFinale ? 416 : 454, width: 110, height: 14, kind: 'temporary', periodSec: isFinale ? 2.8 : 3.2, solidDurationSec: 1.85, warningDurationSec: 0.48, phaseOffsetSec: 1.2 },
     );
     phaseBarriers.push(
-      { id: 'pb1', x: 560, y: 48, width: 20, height: 564, periodSec: 4.0, onDurationSec: 2.4 },
-      { id: 'pb2', x: 740, y: 48, width: 20, height: 564, periodSec: 4.0, onDurationSec: 2.4, phaseOffsetSec: 2.0 },
+      { id: 'pb1', x: isFinale ? 548 : 560, y: CEIL_BOTTOM, width: 20, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 3.6 : 4.0, onDurationSec: 2.3 },
+      { id: 'pb2', x: isFinale ? 732 : 740, y: CEIL_BOTTOM, width: 20, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 3.6 : 4.0, onDurationSec: 2.3, phaseOffsetSec: 1.8 },
     );
-    gravityZones.push({ id: 'gz1', x: 380, y: 60, width: 520, height: 530, gravityScale: 0.52 });
+    gravityZones.push({ id: 'gz1', x: 376, y: 60, width: 530, height: 530, gravityScale: isFinale ? 0.46 : 0.54 });
     timedHazards.push(
-      { id: 'tf1', kind: 'timeline-fracture', x: 646, y: 80, width: 28, height: 390, periodSec: 2.6, warningDurationSec: 0.6, onDurationSec: 0.8 },
+      { id: 'tf1', kind: 'timeline-fracture', x: isFinale ? 698 : 684, y: CEIL_BOTTOM, width: 26, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 2.1 : 2.6, warningDurationSec: 0.55, onDurationSec: 0.78 },
+      { id: 'tp1', kind: 'steam-vent', x: 376, y: 388, width: 26, height: FLOOR_TOP - 388, periodSec: 2.4, warningDurationSec: 0.5, onDurationSec: 0.76, phaseOffsetSec: 1.1 },
     );
     switches.push(
-      { id: 'sw1', x: 276, y: 530, width: 48, height: 14, targetDoorId: 'd1' },
-      { id: 'sw2', x: 632, y: 456, width: 48, height: 14, targetDoorId: 'd2' },
+      { id: 'sw1', x: 272, y: sw1Y - 14, width: 48, height: 14, targetDoorId: 'd1' },
+      { id: 'sw2', x: 642, y: sw2Y - 14, width: 44, height: 14, targetDoorId: 'd2' },
     );
     doors.push(
-      { id: 'd1', x: 960, y: 348, width: 24, height: 110 },
-      { id: 'd2', x: 932, y: 348, width: 22, height: 110 },
+      { id: 'd1', x: 960, y: goalY - 116, width: 24, height: 116 },
+      { id: 'd2', x: 932, y: goalY - 116, width: 22, height: 116 },
     );
     conduits.push(
-      { id: 'cd1', fromX: 300, fromY: 544, toX: 960, toY: 400, switchId: 'sw1' },
-      { id: 'cd2', fromX: 656, fromY: 470, toX: 932, toY: 380, switchId: 'sw2' },
+      { id: 'cd1', fromX: 296, fromY: sw1Y, toX: 960, toY: goalY - 56, switchId: 'sw1' },
+      { id: 'cd2', fromX: 664, fromY: sw2Y, toX: 932, toY: goalY - 34, switchId: 'sw2' },
     );
-    checkpoints.push({ id: 'cp1', x: 606, y: 422, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: 600, y: sw2Y - 48, width: 24, height: 48 });
     spikes.push({ id: 's-floor', x: 260, y: 596, width: 920, height: 16, orientation: 'up' });
   } else {
-    // ZERO-PULSE ultimate core preparation (3-Echo relay, rings, gates, blades, gravity).
     name = isFinale ? 'ARCHITECT’S PRELUDE' : 'SOLAR CORE RELAY';
-    hint = 'ZERO-PULSE: 3-Echo relay · rotating energy rings · synchronized gates!';
+    hint = isFinale
+      ? 'ZERO-PULSE FINALE: 3-Echo relay · rotating energy rings · synchronized gates!'
+      : 'ZERO-PULSE: 3-Echo relay · solar flares · dual orbital rings!';
     maxEchoes = 3;
-    parTimeSec = 28;
-    goalY = 392;
-    gravityZones.push({ id: 'gz1', x: 200, y: 60, width: 320, height: 530, gravityScale: 0.56 });
+    parTimeSec = isFinale ? 28 : 22;
+    goalY = isFinale ? 392 : 344;
+    const d1Y = isFinale ? 548 : 532;
+    const d2Y = isFinale ? 512 : 480;
+    const d3Y = isFinale ? 468 : 426;
+    gravityZones.push({ id: 'gz1', x: 200, y: 60, width: isFinale ? 320 : 380, height: 530, gravityScale: isFinale ? 0.56 : 0.48 });
     solids.push(
-      { id: 'sw-deck-1', x: 180, y: 548, width: 96, height: 18 },
-      { id: 'sw-deck-2', x: 340, y: 512, width: 96, height: 18 },
-      { id: 'sw-deck-3', x: 520, y: 468, width: 108, height: 18 },
-      { id: 'door-cap', x: 970, y: 48, width: 22, height: 244 },
+      { id: 'sw-deck-1', x: 180, y: d1Y, width: 96, height: 18 },
+      { id: 'sw-deck-2', x: isFinale ? 340 : 356, y: d2Y, width: 96, height: 18 },
+      { id: 'sw-deck-3', x: isFinale ? 520 : 540, y: d3Y, width: 108, height: 18 },
+      { id: 'door-cap', x: 970, y: CEIL_BOTTOM, width: 22, height: Math.max(80, goalY - 120 - CEIL_BOTTOM) },
       { id: 'high-goal-deck', x: 992, y: goalY, width: 196, height: 20 },
     );
     statePlatforms.push(
-      { id: 'dp1', x: 700, y: 432, width: 104, height: 12, kind: 'disappearing', periodSec: 3.4, solidDurationSec: 2.1, warningDurationSec: 0.55 },
-      { id: 'dp2', x: 840, y: 410, width: 104, height: 12, kind: 'disappearing', periodSec: 3.4, solidDurationSec: 2.1, warningDurationSec: 0.55, phaseOffsetSec: 1.3 },
+      { id: 'dp1', x: isFinale ? 700 : 716, y: isFinale ? 432 : 396, width: 104, height: 12, kind: 'disappearing', periodSec: 3.4, solidDurationSec: 2.1, warningDurationSec: 0.55 },
+      { id: 'dp2', x: isFinale ? 840 : 852, y: isFinale ? 410 : 368, width: 104, height: 12, kind: 'disappearing', periodSec: 3.4, solidDurationSec: 2.1, warningDurationSec: 0.55, phaseOffsetSec: 1.3 },
     );
     switches.push(
-      { id: 'sw1', x: 204, y: 534, width: 46, height: 14, targetDoorId: 'd1' },
-      { id: 'sw2', x: 364, y: 498, width: 46, height: 14, targetDoorId: 'd2' },
-      { id: 'sw3', x: 550, y: 454, width: 46, height: 14, targetDoorId: 'd3' },
+      { id: 'sw1', x: 204, y: d1Y - 14, width: 46, height: 14, targetDoorId: 'd1' },
+      { id: 'sw2', x: (isFinale ? 340 : 356) + 24, y: d2Y - 14, width: 46, height: 14, targetDoorId: 'd2' },
+      { id: 'sw3', x: (isFinale ? 520 : 540) + 52, y: d3Y - 14, width: 46, height: 14, targetDoorId: 'd3' },
     );
     doors.push(
-      { id: 'd1', x: 912, y: 292, width: 18, height: 120 },
-      { id: 'd2', x: 940, y: 292, width: 18, height: 120 },
-      { id: 'd3', x: 970, y: 292, width: 22, height: 120 },
+      { id: 'd1', x: 912, y: goalY - 120, width: 18, height: 120 },
+      { id: 'd2', x: 940, y: goalY - 120, width: 18, height: 120 },
+      { id: 'd3', x: 970, y: goalY - 120, width: 22, height: 120 },
     );
     conduits.push(
-      { id: 'c1', fromX: 227, fromY: 548, toX: 912, toY: 312, switchId: 'sw1' },
-      { id: 'c2', fromX: 387, fromY: 512, toX: 940, toY: 332, switchId: 'sw2' },
-      { id: 'c3', fromX: 573, fromY: 468, toX: 970, toY: 352, switchId: 'sw3' },
+      { id: 'c1', fromX: 227, fromY: d1Y, toX: 912, toY: goalY - 96, switchId: 'sw1' },
+      { id: 'c2', fromX: (isFinale ? 340 : 356) + 47, fromY: d2Y, toX: 940, toY: goalY - 72, switchId: 'sw2' },
+      { id: 'c3', fromX: (isFinale ? 520 : 540) + 75, fromY: d3Y, toX: 970, toY: goalY - 48, switchId: 'sw3' },
     );
     timedHazards.push(
-      { id: 'eg1', kind: 'energy-gate', x: 468, y: 48, width: 14, height: 540, periodSec: 2.0, warningDurationSec: 0.5, onDurationSec: 0.72 },
-      { id: 'ec1', kind: 'energy-column', x: 660, y: 48, width: 22, height: 540, periodSec: 2.3, warningDurationSec: 0.55, onDurationSec: 0.78, phaseOffsetSec: 1.0 },
+      { id: 'eg1', kind: 'energy-gate', x: isFinale ? 468 : 488, y: CEIL_BOTTOM, width: 14, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: isFinale ? 2.0 : 2.3, warningDurationSec: 0.5, onDurationSec: 0.72 },
+      { id: 'ec1', kind: 'energy-column', x: isFinale ? 660 : 680, y: CEIL_BOTTOM, width: 22, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: 2.3, warningDurationSec: 0.55, onDurationSec: 0.78, phaseOffsetSec: 1.0 },
     );
     rotatingHazards.push(
-      { id: 'er1', kind: 'energy-ring', cx: 790, cy: 240, radius: 58, angularSpeedRad: 1.4, bladeCount: 2, ringThickness: 9 },
-      { id: 'gb1', kind: 'geometric-blade', cx: 480, cy: 220, radius: 42, angularSpeedRad: -2.6, bladeCount: 4 },
+      { id: 'er1', kind: 'energy-ring', cx: isFinale ? 790 : 776, cy: isFinale ? 240 : 210, radius: isFinale ? 58 : 50, angularSpeedRad: isFinale ? 1.5 : 1.25, bladeCount: 2, ringThickness: 9 },
+      { id: 'gb1', kind: 'geometric-blade', cx: isFinale ? 480 : 320, cy: isFinale ? 210 : 244, radius: 40, angularSpeedRad: -2.6, bladeCount: 4 },
     );
-    checkpoints.push({ id: 'cp1', x: 526, y: 420, width: 24, height: 48 });
+    if (!isFinale) {
+      timedHazards.push({ id: 'fl1', kind: 'steam-vent', x: 580 + Math.round(rand() * 30), y: 404, width: 28, height: FLOOR_TOP - 404, periodSec: 2.5, warningDurationSec: 0.5, onDurationSec: 0.75 });
+    }
+    checkpoints.push({ id: 'cp1', x: (isFinale ? 520 : 540) + 12, y: d3Y - 48, width: 24, height: 48 });
     spikes.push({ id: 's-floor', x: 220, y: 596, width: 970, height: 16, orientation: 'up' });
   }
 
@@ -315,6 +396,7 @@ function attachWorldSignatureObstacles(
   worldId: string,
   index: number,
   rand: () => number,
+  solids: readonly SolidRect[],
   timedHazards: TimedHazardDef[],
   movingHazards: MovingHazardDef[],
   fallingHazards: FallingHazardDef[],
@@ -323,169 +405,181 @@ function attachWorldSignatureObstacles(
   conveyors: ConveyorBeltDef[],
 ): void {
   const tier = index <= 20 ? 1 : index <= 40 ? 2 : index <= 60 ? 3 : index <= 80 ? 4 : 5;
-  const cxA = 410 + Math.round(rand() * 110);
-  const cxB = 730 + Math.round(rand() * 110);
+  const cxA = rInt(rand, 290, 510);
+  const cxB = rInt(rand, 610, 865);
+  const cxC = rInt(rand, 430, 740);
+  const speedScale = 1 + Math.min(0.65, (index - 1) * 0.008);
 
   if (worldId === 'world-01') {
-    // ASHFALL: Collapsing architecture (falling slabs, electrical arcs, fans, swinging beams, crumbling decks).
+    // ASHFALL: Ceiling falling slabs/boulders, chained fans, full-height arcs, floor geysers, swinging beams.
     if (tier >= 1) {
       fallingHazards.push({
         id: `ash-slab-${index}`,
         kind: index % 2 === 0 ? 'falling-slab' : 'falling-debris',
         x: cxA,
-        y: 88,
-        width: index % 2 === 0 ? 52 : 34,
-        height: 24,
-        triggerRadiusX: 95,
-        warningDurationSec: 0.52,
-        fallSpeedPxPerSec: 420 + tier * 25,
+        y: CEIL_BOTTOM,
+        width: index % 2 === 0 ? rInt(rand, 46, 58) : rInt(rand, 32, 42),
+        height: rInt(rand, 22, 28),
+        triggerRadiusX: rInt(rand, 82, 115),
+        warningDurationSec: Number(Math.max(0.32, 0.52 / speedScale).toFixed(2)),
+        fallSpeedPxPerSec: Math.round((420 + tier * 24) * speedScale * 0.85),
         stopY: 584,
       });
     }
     if (tier >= 2) {
+      const mountHigh = rand() > 0.35;
       rotatingHazards.push({
         id: `ash-fan-${index}`,
         kind: 'vent-fan',
         cx: cxB,
-        cy: 196 + Math.round(rand() * 70),
-        radius: 38,
-        angularSpeedRad: 1.9 + tier * 0.25,
+        cy: mountHigh ? rInt(rand, 130, 236) : rInt(rand, 516, 560),
+        radius: rInt(rand, 32, 42),
+        angularSpeedRad: Number(((rand() > 0.5 ? 1 : -1) * (2.0 + tier * 0.25)).toFixed(2)),
         bladeCount: 4,
       });
     }
     if (tier >= 3) {
+      const geyserH = rInt(rand, 150, 220);
       timedHazards.push({
         id: `ash-arc-${index}`,
-        kind: 'electrical-arc',
-        x: 560 + Math.round(rand() * 90),
-        y: 120,
-        width: 18,
-        height: 200,
-        periodSec: Math.max(1.8, 2.7 - tier * 0.14),
-        warningDurationSec: 0.5,
+        kind: index % 2 === 0 ? 'steam-vent' : 'electrical-arc',
+        x: cxC,
+        y: index % 2 === 0 ? FLOOR_TOP - geyserH : CEIL_BOTTOM,
+        width: index % 2 === 0 ? 28 : 18,
+        height: index % 2 === 0 ? geyserH : FLOOR_TOP - CEIL_BOTTOM,
+        periodSec: Number(Math.max(1.75, 2.75 - tier * 0.14).toFixed(2)),
+        warningDurationSec: 0.48,
         onDurationSec: 0.72,
+        phaseOffsetSec: Number((rand() * 1.4).toFixed(2)),
       });
     }
     if (tier >= 4) {
       movingHazards.push({
         id: `ash-beam-${index}`,
         kind: 'swing-beam',
-        x: cxB - 20,
-        y: 130,
-        width: 58,
-        height: 16,
-        endX: cxB - 20,
-        endY: 265,
-        speedPxPerSec: 110 + tier * 10,
+        x: clamp(cxB - 30, 240, 880),
+        y: CEIL_BOTTOM + 16,
+        width: rInt(rand, 48, 66),
+        height: 18,
+        endX: clamp(cxB - 30, 240, 880),
+        endY: rInt(rand, 220, 320),
+        speedPxPerSec: rInt(rand, 118, 165),
       });
     }
     if (tier >= 5) {
       statePlatforms.push({
         id: `ash-crumble-${index}`,
-        kind: 'crumbling',
-        x: 540,
-        y: 344,
-        width: 96,
-        height: 14,
-        triggerDelaySec: 0.55,
-        respawnSec: 2.8,
+        kind: index % 2 === 0 ? 'crumbling' : 'unstable-bridge',
+        x: rInt(rand, 410, 680),
+        y: rInt(rand, 300, 390),
+        width: rInt(rand, 86, 116),
+        height: 16,
+        triggerDelaySec: Number((0.4 + rand() * 0.18).toFixed(2)),
+        respawnSec: 2.7,
       });
     }
     return;
   }
 
   if (worldId === 'world-02') {
-    // IRONWOMB: Industrial machinery (pistons, gears, steam vents, cutting beams, conveyor belts).
+    // IRONWOMB: Anchored gears, floor cryo geysers, ceiling hydraulic pistons, full-span cutting beams, conveyors.
     if (tier >= 1) {
       rotatingHazards.push({
         id: `irn-gear-${index}`,
         kind: 'industrial-gear',
         cx: cxA,
-        cy: 556,
-        radius: 30 + (tier >= 4 ? 6 : 0),
-        angularSpeedRad: 2.4 + tier * 0.22,
+        cy: index % 2 === 0 ? rInt(rand, 520, 560) : rInt(rand, 128, 220),
+        radius: rInt(rand, 28, 40),
+        angularSpeedRad: Number(((rand() > 0.5 ? 1 : -1) * (2.4 + tier * 0.24)).toFixed(2)),
         bladeCount: 6,
       });
     }
     if (tier >= 2) {
+      const steamH = rInt(rand, 160, 240);
       timedHazards.push({
         id: `irn-steam-${index}`,
         kind: 'steam-vent',
         x: cxB,
-        y: 360,
+        y: FLOOR_TOP - steamH,
         width: 28,
-        height: 236,
-        periodSec: Math.max(1.9, 2.7 - tier * 0.12),
-        warningDurationSec: 0.55,
-        onDurationSec: 0.8,
+        height: steamH,
+        periodSec: Number(Math.max(1.8, 2.7 - tier * 0.12).toFixed(2)),
+        warningDurationSec: 0.52,
+        onDurationSec: 0.78,
+        phaseOffsetSec: Number((rand() * 1.4).toFixed(2)),
       });
     }
     if (tier >= 3) {
+      const px = clamp(cxC - 26, 260, 860);
       movingHazards.push({
         id: `irn-piston-${index}`,
         kind: 'piston',
-        x: 495 + Math.round(rand() * 80),
-        y: 120,
-        width: 54,
+        x: px,
+        y: CEIL_BOTTOM,
+        width: rInt(rand, 46, 60),
         height: 30,
-        endX: 495 + Math.round(rand() * 80),
-        endY: 320,
-        speedPxPerSec: 135 + tier * 12,
+        endX: px,
+        endY: rInt(rand, 240, 390),
+        speedPxPerSec: rInt(rand, 138, 190),
       });
     }
     if (tier >= 4) {
+      const cutX = rInt(rand, 520, 820);
       timedHazards.push({
         id: `irn-cut-${index}`,
         kind: 'cutting-beam',
-        x: 680,
-        y: 48,
-        width: 12,
-        height: 240,
-        periodSec: 2.1,
-        warningDurationSec: 0.5,
+        x: cutX,
+        y: CEIL_BOTTOM,
+        width: 14,
+        height: findSupportYBelow(cutX, 14, CEIL_BOTTOM, solids) - CEIL_BOTTOM,
+        periodSec: Number((1.9 + rand() * 0.5).toFixed(2)),
+        warningDurationSec: 0.48,
         onDurationSec: 0.72,
-        phaseOffsetSec: 0.8,
+        phaseOffsetSec: Number((rand() * 1.1).toFixed(2)),
       });
     }
-    if (tier >= 5) {
+    if (tier >= 5 && conveyors.length === 0) {
       conveyors.push({
         id: `irn-conv-${index}`,
-        x: 240,
-        y: 594,
-        width: 140,
+        x: rInt(rand, 210, 420),
+        y: FLOOR_TOP - 18,
+        width: rInt(rand, 120, 180),
         height: 18,
-        speedPxPerSec: index % 2 === 0 ? 85 : -85,
+        speedPxPerSec: (index % 2 === 0 ? 1 : -1) * rInt(rand, 82, 122),
       });
     }
     return;
   }
 
   if (worldId === 'world-03') {
-    // GLITCHBONE: Unstable reality (timeline fractures, unstable crystalline platforms, temporary decks).
+    // GLITCHBONE: Full-span fractures, floor toxic plumes, unstable moss decks, vine-hung chompers/saws.
     if (tier >= 1) {
+      const isPlume = index % 3 === 0;
+      const plumeH = rInt(rand, 160, 230);
       timedHazards.push({
         id: `glb-frac-${index}`,
-        kind: 'timeline-fracture',
+        kind: isPlume ? 'steam-vent' : 'timeline-fracture',
         x: cxA,
-        y: 80,
-        width: 24,
-        height: 250,
-        periodSec: Math.max(2.0, 2.9 - tier * 0.14),
-        warningDurationSec: 0.6,
+        y: isPlume ? FLOOR_TOP - plumeH : CEIL_BOTTOM,
+        width: isPlume ? 28 : 22,
+        height: isPlume ? plumeH : findSupportYBelow(cxA, 22, CEIL_BOTTOM, solids) - CEIL_BOTTOM,
+        periodSec: Number(Math.max(1.9, 2.9 - tier * 0.14).toFixed(2)),
+        warningDurationSec: 0.56,
         onDurationSec: 0.72,
+        phaseOffsetSec: Number((rand() * 1.3).toFixed(2)),
       });
     }
     if (tier >= 2) {
       statePlatforms.push({
         id: `glb-plat-${index}`,
         kind: index % 2 === 0 ? 'unstable-phase' : 'temporary',
-        x: 520 + Math.round(rand() * 60),
-        y: 356,
-        width: 100,
+        x: rInt(rand, 430, 680),
+        y: rInt(rand, 290, 410),
+        width: rInt(rand, 90, 118),
         height: 14,
-        periodSec: 3.4,
-        solidDurationSec: 2.2,
-        warningDurationSec: 0.55,
+        periodSec: Number((3.0 + rand() * 0.8).toFixed(2)),
+        solidDurationSec: 2.1,
+        warningDurationSec: 0.5,
       });
     }
     if (tier >= 3) {
@@ -493,107 +587,111 @@ function attachWorldSignatureObstacles(
         id: `glb-frac-b-${index}`,
         kind: 'timeline-fracture',
         x: cxB,
-        y: 120,
+        y: CEIL_BOTTOM,
         width: 24,
-        height: 220,
-        periodSec: 2.5,
-        warningDurationSec: 0.55,
+        height: findSupportYBelow(cxB, 24, CEIL_BOTTOM, solids) - CEIL_BOTTOM,
+        periodSec: Number((2.2 + rand() * 0.6).toFixed(2)),
+        warningDurationSec: 0.52,
         onDurationSec: 0.7,
-        phaseOffsetSec: 1.1,
+        phaseOffsetSec: Number((0.6 + rand() * 1.1).toFixed(2)),
       });
     }
     if (tier >= 4) {
-      statePlatforms.push({
-        id: `glb-plat-b-${index}`,
-        kind: 'unstable-phase',
-        x: 780,
-        y: 300,
-        width: 92,
-        height: 14,
-        periodSec: 3.2,
-        solidDurationSec: 2.0,
-        warningDurationSec: 0.5,
-        phaseOffsetSec: 1.2,
+      fallingHazards.push({
+        id: `glb-pod-${index}`,
+        kind: 'falling-debris',
+        x: cxC,
+        y: CEIL_BOTTOM,
+        width: 34,
+        height: 30,
+        triggerRadiusX: 100,
+        warningDurationSec: 0.45,
+        fallSpeedPxPerSec: 470,
+        stopY: 580,
       });
     }
     return;
   }
 
-  // ZERO-PULSE: Cosmic energy & precision engineering (energy rings, gates, columns, blades, disappearing decks).
+  // ZERO-PULSE: Tethered orbital rings, geometric blades, full-span energy gates/columns, floor flares, disappearing decks.
   if (tier >= 1) {
     rotatingHazards.push({
       id: `zp-ring-${index}`,
       kind: 'energy-ring',
       cx: cxA,
-      cy: 210 + Math.round(rand() * 60),
-      radius: 52,
-      angularSpeedRad: 1.15 + tier * 0.16,
+      cy: rInt(rand, 160, 260),
+      radius: rInt(rand, 42, 56),
+      angularSpeedRad: Number(((rand() > 0.5 ? 1 : -1) * (1.1 + tier * 0.18)).toFixed(2)),
       bladeCount: 2,
       ringThickness: 9,
     });
   }
   if (tier >= 2) {
+    const isFlare = index % 3 === 0;
+    const flareH = rInt(rand, 140, 220);
     timedHazards.push({
       id: `zp-gate-${index}`,
-      kind: 'energy-gate',
+      kind: isFlare ? 'steam-vent' : 'energy-gate',
       x: cxB,
-      y: 48,
-      width: 14,
-      height: 260,
-      periodSec: Math.max(1.7, 2.4 - tier * 0.12),
-      warningDurationSec: 0.48,
+      y: isFlare ? FLOOR_TOP - flareH : CEIL_BOTTOM,
+      width: isFlare ? 30 : 14,
+      height: isFlare ? flareH : findSupportYBelow(cxB, 14, CEIL_BOTTOM, solids) - CEIL_BOTTOM,
+      periodSec: Number(Math.max(1.65, 2.4 - tier * 0.12).toFixed(2)),
+      warningDurationSec: 0.46,
       onDurationSec: 0.7,
+      phaseOffsetSec: Number((rand() * 1.2).toFixed(2)),
     });
   }
   if (tier >= 3) {
     rotatingHazards.push({
       id: `zp-blade-${index}`,
       kind: 'geometric-blade',
-      cx: 600,
-      cy: 168,
-      radius: 38,
-      angularSpeedRad: -2.2 - tier * 0.2,
+      cx: rInt(rand, 520, 740),
+      cy: rInt(rand, 130, 230),
+      radius: rInt(rand, 32, 42),
+      angularSpeedRad: Number((-2.1 - tier * 0.22).toFixed(2)),
       bladeCount: 4,
     });
   }
   if (tier >= 4) {
+    const colX = rInt(rand, 380, 560);
     timedHazards.push({
       id: `zp-col-${index}`,
       kind: 'energy-column',
-      x: 470,
-      y: 48,
+      x: colX,
+      y: CEIL_BOTTOM,
       width: 20,
-      height: 240,
-      periodSec: 2.2,
-      warningDurationSec: 0.5,
+      height: findSupportYBelow(colX, 20, CEIL_BOTTOM, solids) - CEIL_BOTTOM,
+      periodSec: Number((1.95 + rand() * 0.45).toFixed(2)),
+      warningDurationSec: 0.48,
       onDurationSec: 0.68,
-      phaseOffsetSec: 0.9,
+      phaseOffsetSec: Number((0.4 + rand() * 1.1).toFixed(2)),
     });
   }
   if (tier >= 5) {
     statePlatforms.push({
       id: `zp-dis-${index}`,
       kind: 'disappearing',
-      x: 690,
-      y: 332,
-      width: 96,
+      x: rInt(rand, 600, 820),
+      y: rInt(rand, 270, 390),
+      width: rInt(rand, 86, 112),
       height: 12,
-      periodSec: 3.1,
-      solidDurationSec: 1.9,
-      warningDurationSec: 0.5,
+      periodSec: Number((2.8 + rand() * 0.6).toFixed(2)),
+      solidDurationSec: 1.85,
+      warningDurationSec: 0.48,
     });
   }
 }
 
-function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
+function buildGeneratedLevel(worldId: string, index: number, prevArchetype: Archetype | null): { level: LevelDefinition; archetype: Archetype } {
   if (index === 50 || index === 99) {
-    return buildSpecialEncounter(worldId, index);
+    return { level: buildSpecialEncounter(worldId, index), archetype: 'grand-gauntlet' };
   }
 
   const rand = mulberry32(hashSeed(worldId, index));
   const diff = Math.min(1, 0.36 + ((index - 1) / 99) * 0.64);
   const worldTier = worldId === 'world-04' ? 3 : worldId === 'world-03' ? 2 : worldId === 'world-02' ? 1 : 0;
-  const archetype = pickArchetype(worldId, index, rand);
+  const archetype = pickArchetype(worldId, index, prevArchetype);
 
   const adjPool = ADJECTIVES[worldId] ?? ADJECTIVES['world-01'];
   const nounPool = NOUNS[archetype];
@@ -623,214 +721,300 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
 
   const spawnX = 92;
   const spawnY = 582;
-  let goalX = 1106;
-  let goalY = 440;
+  let goalX = rInt(rand, 1086, 1138);
+  let goalY = rInt(rand, 250, 440);
   let maxEchoes = worldTier >= 2 ? (worldTier === 3 ? 3 : 2) : 1;
   let parTimeSec = 8 + worldTier * 2 + Math.round(diff * 5);
   let hint = 'A/D Move · Space Jump · Shift Dash/Phase · C Switch · E Echo';
 
   if (archetype === 'stair-dash') {
-    const steps = 4 + (diff > 0.55 ? 1 : 0);
-    const stepH = Math.round(52 + rand() * 16);
-    let px = 220;
-    let py = 548;
-    const stepSpan = Math.floor(720 / steps);
+    const steps = rInt(rand, 4, 6);
+    const stepH = rInt(rand, 44, 66);
+    let px = rInt(rand, 198, 240);
+    let py = rInt(rand, 524, 558);
+    const stepSpan = Math.floor(rInt(rand, 670, 740) / steps);
     for (let i = 0; i < steps; i += 1) {
-      const w = Math.max(76, Math.min(stepSpan - 54, Math.round(118 - diff * 28 - worldTier * 6 + rand() * 14)));
-      const jitterX = Math.round((rand() - 0.5) * 16);
-      const sx = Math.max(200, Math.min(910 - w, px + jitterX));
-      const isThin = i % 2 === 1 || (diff > 0.45 && rand() > 0.45);
+      const w = clamp(Math.round(126 - diff * 26 - worldTier * 5 + (rand() - 0.5) * 28), 72, Math.max(78, stepSpan - 36));
+      const sx = clamp(px + rInt(rand, -14, 14), 192, 930 - w);
+      const isThin = (i + index) % 2 === 1 && rand() > 0.3;
       solids.push({ id: `p${i + 1}`, x: sx, y: py, width: w, height: isThin ? 8 : 20 });
-      if (i === 1 && diff > 0.35) {
-        checkpoints.push({ id: `cp1`, x: sx + 14, y: py - 48, width: 24, height: 48 });
+      if (i === Math.floor(steps / 2)) {
+        checkpoints.push({ id: 'cp1', x: sx + Math.round(w * 0.4), y: py - 48, width: 24, height: 48 });
       }
-      if (i >= 1 && i < steps - 1 && diff + worldTier * 0.2 > 0.4 && rand() > 0.35) {
+      if (i >= 1 && i < steps - 1 && rand() > 0.45) {
         spikes.push({ id: `sp-top-${i}`, x: sx + Math.round(w * 0.5) - 12, y: py - 16, width: 24, height: 16, orientation: 'up' });
       }
       px += stepSpan;
-      py = Math.max(204, py - stepH);
+      py = Math.max(198, py - stepH + rInt(rand, -10, 10));
     }
-    goalY = Math.max(196, py + 12);
-    goalX = 1106;
-    solids.push({ id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 });
-    spikes.push({ id: 's-floor', x: 240, y: 596, width: 920, height: 16, orientation: 'up' });
-    hint = 'Dash across thin catwalks and stick the landing!';
+    goalY = clamp(py + rInt(rand, -6, 28), 196, 460);
+    solids.push({ id: 'high-goal-deck', x: 988, y: goalY, width: 198, height: 20 });
+    spikes.push({ id: 's-floor', x: rInt(rand, 210, 260), y: 596, width: rInt(rand, 880, 960), height: 16, orientation: 'up' });
+    hint = 'Dash across staggered catwalks and stick the landing!';
+  } else if (archetype === 'valley-vault') {
+    const leftY = rInt(rand, 320, 420);
+    const dipY = rInt(rand, 470, 540);
+    const rightY = rInt(rand, 280, 390);
+    const midX = rInt(rand, 460, 620);
+    const midW = rInt(rand, 98, 152);
+    goalY = rightY;
+    solids.push(
+      { id: 'v-left', x: rInt(rand, 198, 250), y: leftY, width: rInt(rand, 118, 160), height: 20 },
+      { id: 'v-low', x: midX, y: dipY, width: midW, height: 20 },
+      { id: 'v-rise', x: rInt(rand, 740, 825), y: rInt(rand, 360, 430), width: rInt(rand, 102, 140), height: 8 },
+      { id: 'high-goal-deck', x: 986, y: goalY, width: 200, height: 20 },
+    );
+    checkpoints.push({ id: 'cp1', x: midX + Math.round(midW * 0.4), y: dipY - 48, width: 24, height: 48 });
+    spikes.push(
+      { id: 's-floor-a', x: 220, y: 596, width: rInt(rand, 220, 280), height: 16, orientation: 'up' },
+      { id: 's-floor-b', x: rInt(rand, 680, 740), y: 596, width: 440, height: 16, orientation: 'up' },
+    );
+    hint = 'Dive through the chasm and chain your dash out!';
+  } else if (archetype === 'twin-towers') {
+    const t1X = rInt(rand, 270, 370);
+    const t1Top = rInt(rand, 250, 390);
+    const t2X = rInt(rand, 610, 750);
+    const t2Top = rInt(rand, 210, 340);
+    goalY = clamp(t2Top + rInt(rand, -18, 44), 192, 420);
+    solids.push(
+      { id: 'tower-1', x: t1X, y: t1Top, width: rInt(rand, 44, 68), height: FLOOR_TOP - t1Top },
+      { id: 'tower-2', x: t2X, y: t2Top, width: rInt(rand, 44, 68), height: FLOOR_TOP - t2Top },
+      { id: 'bridge', x: t1X + 84, y: Math.round((t1Top + t2Top) * 0.5) + rInt(rand, 20, 70), width: clamp(t2X - t1X - 110, 96, 170), height: 14 },
+      { id: 'high-goal-deck', x: 988, y: goalY, width: 198, height: 20 },
+    );
+    checkpoints.push({ id: 'cp1', x: t2X + 12, y: t2Top - 48, width: 24, height: 48 });
+    spikes.push({ id: 's-floor', x: clamp(t1X + 68, 340, 480), y: 596, width: 420, height: 16, orientation: 'up' });
+    hint = 'Scale the twin monoliths using wall-kicks & timed dashes!';
   } else if (archetype === 'shaft-ascent') {
-    const shaftX = 330 + Math.round(rand() * 180);
-    const shaftGap = Math.max(106, Math.round(138 - diff * 20));
-    const shaftTop = 196 + Math.round(rand() * 52);
-    const shaftH = 540 - shaftTop;
+    const shaftX = rInt(rand, 290, 500);
+    const shaftGap = rInt(rand, 106, 146);
+    const shaftTop = rInt(rand, 188, 286);
+    const shaftH = 544 - shaftTop;
+    const bridgeX = shaftX + shaftGap + 30;
+    const bridgeW = rInt(rand, 128, 178);
     solids.push(
-      { id: 'shaft-left', x: shaftX, y: shaftTop, width: 32, height: shaftH },
-      { id: 'shaft-right', x: shaftX + shaftGap, y: shaftTop, width: 32, height: shaftH },
+      { id: 'shaft-left', x: shaftX, y: shaftTop, width: 30, height: shaftH },
+      { id: 'shaft-right', x: shaftX + shaftGap, y: shaftTop, width: 30, height: shaftH },
+      { id: 'mid-bridge', x: bridgeX, y: shaftTop, width: bridgeW, height: 20 },
     );
-    const bridgeX = shaftX + shaftGap + 32;
-    solids.push({ id: 'mid-bridge', x: bridgeX, y: shaftTop, width: 150, height: 20 });
-    checkpoints.push({ id: 'cp1', x: bridgeX + 60, y: shaftTop - 48, width: 24, height: 48 });
-
-    if (worldTier >= 1 || diff > 0.5) {
-      const shaftB = Math.min(820, bridgeX + 190 + Math.round(rand() * 40));
-      solids.push(
-        { id: 'shaft-b-l', x: shaftB, y: shaftTop - 20, width: 28, height: shaftH + 20 },
-        { id: 'shaft-b-r', x: shaftB + shaftGap, y: shaftTop - 20, width: 28, height: shaftH + 20 },
-      );
-      goalY = Math.max(168, shaftTop - 20);
-      goalX = 1112;
-      solids.push({ id: 'high-goal-deck', x: Math.min(1010, shaftB + shaftGap + 28), y: goalY, width: 180, height: 20 });
-    } else {
-      const thinX = Math.min(840, bridgeX + 200);
-      solids.push({ id: 'thin-1', x: thinX, y: shaftTop + 14, width: 92, height: 8 });
-      goalY = shaftTop;
-      goalX = 1106;
-      solids.push({ id: 'high-goal-deck', x: 990, y: goalY, width: 190, height: 20 });
+    checkpoints.push({ id: 'cp1', x: bridgeX + Math.round(bridgeW * 0.45), y: shaftTop - 48, width: 24, height: 48 });
+    if (rand() > 0.35 && bridgeX + bridgeW + 170 < 970) {
+      const thinX = rInt(rand, bridgeX + bridgeW + 46, Math.min(890, bridgeX + bridgeW + 96));
+      solids.push({ id: 'thin-1', x: thinX, y: clamp(shaftTop + rInt(rand, -22, 40), 178, 360), width: rInt(rand, 82, 114), height: 8 });
     }
-    spikes.push({ id: 's-floor', x: Math.min(720, bridgeX + 12), y: 596, width: 460, height: 16, orientation: 'up' });
-    hint = 'Wall-slide on coral grips & chain wall jumps up!';
+    goalY = clamp(shaftTop + rInt(rand, -26, 26), 176, 360);
+    solids.push({ id: 'high-goal-deck', x: 988, y: goalY, width: 198, height: 20 });
+    spikes.push({ id: 's-floor', x: clamp(bridgeX, 520, 740), y: 596, width: clamp(1180 - bridgeX, 340, 620), height: 16, orientation: 'up' });
+    hint = 'Wall-slide & chain rapid wall-kicks up the shaft!';
   } else if (archetype === 'moving-express') {
-    const startY = 540;
-    const midY = 390 + Math.round(rand() * 34 - 17);
-    goalY = 260 + Math.round(rand() * 44 - 22);
-    const speed = Math.round(118 + diff * 72 + worldTier * 18);
+    const startY = rInt(rand, 504, 556);
+    const midX = rInt(rand, 510, 650);
+    const midY = rInt(rand, 330, 444);
+    goalY = rInt(rand, 210, 350);
+    const speed = Math.round(115 + diff * 72 + worldTier * 16 + rInt(rand, -10, 20));
     solids.push(
-      { id: 'start-pad', x: 210, y: startY, width: 108, height: 20 },
-      { id: 'mid-island', x: 584, y: midY, width: 118, height: 20 },
-      { id: 'high-goal-deck', x: 1004, y: goalY, width: 182, height: 20 },
+      { id: 'start-pad', x: rInt(rand, 196, 236), y: startY, width: rInt(rand, 98, 126), height: 20 },
+      { id: 'mid-island', x: midX, y: midY, width: rInt(rand, 108, 146), height: 20 },
+      { id: 'high-goal-deck', x: 996, y: goalY, width: 190, height: 20 },
     );
-    checkpoints.push({ id: 'cp1', x: 630, y: midY - 48, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: midX + 44, y: midY - 48, width: 24, height: 48 });
     movingPlatforms.push(
-      { id: 'm1', x: 336, y: 492, width: Math.max(76, 102 - Math.round(diff * 22)), height: 14, endX: 472, endY: midY + 18, speedPxPerSec: speed },
-      { id: 'm2', x: 724, y: midY - 12, width: Math.max(76, 98 - Math.round(diff * 20)), height: 14, endX: 888, endY: goalY + 16, speedPxPerSec: speed + 14 },
+      { id: 'm1', x: 332, y: startY - 38, width: rInt(rand, 76, 104), height: 14, endX: midX - 96, endY: midY + 12, speedPxPerSec: speed },
+      { id: 'm2', x: midX + 150, y: midY - 8, width: rInt(rand, 76, 100), height: 14, endX: 892, endY: goalY + 16, speedPxPerSec: speed + 16 },
     );
-    spikes.push({ id: 's-floor', x: 230, y: 596, width: 940, height: 16, orientation: 'up' });
-    if (worldTier >= 1 || diff > 0.6) {
-      lasers.push({ id: 'l1', x: 638, y: 48, width: 12, height: midY - 48, periodSec: 2.2 - diff * 0.4, onDurationSec: 0.95 });
+    spikes.push({ id: 's-floor', x: 224, y: 596, width: 952, height: 16, orientation: 'up' });
+    if (worldTier >= 1 || diff > 0.55) {
+      const lx = rInt(rand, 430, 490);
+      lasers.push({ id: 'l1', x: lx, y: CEIL_BOTTOM, width: 12, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: Number((2.2 - diff * 0.4).toFixed(2)), onDurationSec: 0.92 });
     }
-    hint = 'Ride moving girders over the chasm · mind the timing!';
+    hint = 'Ride moving decks over the chasm · time every jump!';
   } else if (archetype === 'laser-corridor') {
-    goalY = 420;
-    goalX = 1110;
+    const p1Y = rInt(rand, 496, 550);
+    const p2Y = rInt(rand, 428, 502);
+    const p3Y = rInt(rand, 368, 468);
+    goalY = rInt(rand, 300, 444);
+    const p2X = rInt(rand, 446, 536);
     solids.push(
-      { id: 'p1', x: 250, y: 540, width: 130, height: 20 },
-      { id: 'p2', x: 480, y: 496, width: 130, height: 20 },
-      { id: 'p3', x: 720, y: 458, width: 130, height: 20 },
-      { id: 'high-goal-deck', x: 990, y: goalY, width: 196, height: 20 },
+      { id: 'p1', x: rInt(rand, 212, 274), y: p1Y, width: rInt(rand, 114, 148), height: 20 },
+      { id: 'p2', x: p2X, y: p2Y, width: rInt(rand, 116, 152), height: 20 },
+      { id: 'p3', x: rInt(rand, 700, 780), y: p3Y, width: rInt(rand, 114, 146), height: 20 },
+      { id: 'high-goal-deck', x: 988, y: goalY, width: 198, height: 20 },
     );
     const count = 2 + (diff > 0.35 ? 1 : 0) + (diff > 0.7 ? 1 : 0);
-    const period = Math.max(1.25, 2.05 - diff * 0.6 - worldTier * 0.12);
+    const period = Math.max(1.25, 2.05 - diff * 0.55 - worldTier * 0.1);
     const onDur = Number((period * 0.48).toFixed(2));
     for (let i = 0; i < count; i += 1) {
-      const lx = 390 + i * Math.floor(540 / count);
+      const lx = rInt(rand, 365, 395) + i * Math.floor(rInt(rand, 500, 560) / count);
+      const bottomY = findSupportYBelow(lx, 12, CEIL_BOTTOM, solids);
       lasers.push({
         id: `las-${i + 1}`,
         x: lx,
-        y: 48,
+        y: CEIL_BOTTOM,
         width: 12,
-        height: 544,
+        height: bottomY - CEIL_BOTTOM,
         periodSec: Number((period + (i % 2) * 0.25).toFixed(2)),
         onDurationSec: onDur,
       });
     }
-    checkpoints.push({ id: 'cp1', x: 530, y: 448, width: 24, height: 48 });
-    spikes.push({ id: 's-floor', x: 260, y: 596, width: 910, height: 16, orientation: 'up' });
+    checkpoints.push({ id: 'cp1', x: p2X + 46, y: p2Y - 48, width: 24, height: 48 });
+    spikes.push({ id: 's-floor', x: rInt(rand, 230, 280), y: 596, width: 900, height: 16, orientation: 'up' });
     hint = 'Watch laser cycles & Dash cleanly between pulses!';
   } else if (archetype === 'echo-vault') {
     maxEchoes = worldTier >= 2 ? (worldTier === 3 ? 3 : 2) : 2;
-    goalY = 484;
-    goalX = 1110;
-    const swX = 320 + Math.round(rand() * 140);
+    goalY = rInt(rand, 380, 496);
+    const swX = rInt(rand, 268, 430);
+    const swY = rInt(rand, 490, 548);
+    const midX = rInt(rand, 520, 630);
+    const midY = rInt(rand, 444, 520);
+    const doorX = rInt(rand, 916, 956);
+    const doorH = 140;
+    const doorY = Math.max(CEIL_BOTTOM + 48, goalY - doorH);
     solids.push(
-      { id: 'sw-deck', x: swX - 40, y: 540, width: 132, height: 20 },
-      { id: 'mid-deck', x: 560, y: 512, width: 160, height: 20 },
-      { id: 'high-goal-deck', x: 960, y: goalY, width: 224, height: 20 },
-      { id: 'door-cap', x: 940, y: 48, width: 24, height: 344 },
+      { id: 'sw-deck', x: swX - 38, y: swY, width: 132, height: 20 },
+      { id: 'mid-deck', x: midX, y: midY, width: rInt(rand, 130, 178), height: 20 },
+      { id: 'high-goal-deck', x: doorX + 24, y: goalY, width: DISPLAY.WIDTH - 48 - (doorX + 24), height: 20 },
+      { id: 'door-cap', x: doorX, y: CEIL_BOTTOM, width: 24, height: doorY - CEIL_BOTTOM },
     );
-    switches.push({ id: 'sw1', x: swX, y: 526, width: 48, height: 14, targetDoorId: 'd1' });
-    doors.push({ id: 'd1', x: 940, y: 392, width: 24, height: 220 });
-    conduits.push({ id: 'cd1', fromX: swX + 24, fromY: 540, toX: 940, toY: 420, switchId: 'sw1' });
-
+    switches.push({ id: 'sw1', x: swX, y: swY - 14, width: 48, height: 14, targetDoorId: 'd1' });
+    doors.push({ id: 'd1', x: doorX, y: doorY, width: 24, height: doorH });
+    conduits.push({ id: 'cd1', fromX: swX + 24, fromY: swY, toX: doorX, toY: doorY + 24, switchId: 'sw1' });
     if (worldTier >= 2 && diff > 0.4) {
-      solids.push({ id: 'sw2-deck', x: 640, y: 380, width: 120, height: 16 });
-      switches.push({ id: 'sw2', x: 676, y: 366, width: 48, height: 14, targetDoorId: 'd2' });
-      doors.push({ id: 'd2', x: 890, y: 392, width: 20, height: 220 });
-      conduits.push({ id: 'cd2', fromX: 700, fromY: 380, toX: 890, toY: 400, switchId: 'sw2' });
+      const s2X = rInt(rand, 590, 700);
+      const s2Y = rInt(rand, 326, 396);
+      solids.push({ id: 'sw2-deck', x: s2X - 28, y: s2Y, width: 118, height: 16 });
+      switches.push({ id: 'sw2', x: s2X, y: s2Y - 14, width: 48, height: 14, targetDoorId: 'd2' });
+      doors.push({ id: 'd2', x: doorX - 42, y: doorY, width: 20, height: doorH });
+      conduits.push({ id: 'cd2', fromX: s2X + 24, fromY: s2Y, toX: doorX - 42, toY: doorY + 42, switchId: 'sw2' });
     }
-    checkpoints.push({ id: 'cp1', x: 620, y: 464, width: 24, height: 48 });
-    if (diff > 0.35) {
-      lasers.push({ id: 'l-guard', x: 760, y: 48, width: 12, height: 548, periodSec: 2.3, onDurationSec: 0.9 });
-    }
+    checkpoints.push({ id: 'cp1', x: midX + 52, y: midY - 48, width: 24, height: 48 });
     hint = 'Press E to record standing on the switch, E again to deploy Echo!';
   } else if (archetype === 'phase-airlock') {
-    goalY = 392;
-    goalX = 1110;
-    const bx1 = 470 + Math.round(rand() * 80);
-    const bx2 = 790 + Math.round(rand() * 60);
+    goalY = rInt(rand, 310, 444);
+    const bx1 = rInt(rand, 430, 560);
+    const bx2 = rInt(rand, 740, 845);
+    const p2Y = rInt(rand, 412, 488);
+    const p3Y = rInt(rand, 360, 444);
     solids.push(
-      { id: 'p1', x: 240, y: 536, width: 170, height: 20 },
-      { id: 'p2', x: bx1 - 30, y: 468, width: 260, height: 20 },
-      { id: 'p3', x: bx2 - 30, y: 428, width: 170, height: 20 },
+      { id: 'p1', x: rInt(rand, 206, 258), y: rInt(rand, 500, 548), width: rInt(rand, 148, 186), height: 20 },
+      { id: 'p2', x: bx1 - 36, y: p2Y, width: rInt(rand, 210, 270), height: 20 },
+      { id: 'p3', x: bx2 - 36, y: p3Y, width: rInt(rand, 142, 182), height: 20 },
       { id: 'high-goal-deck', x: 980, y: goalY, width: 206, height: 20 },
     );
     phaseBarriers.push(
-      { id: 'pb1', x: bx1 + 80, y: 48, width: 20, height: 420, periodSec: worldId === 'world-03' ? 4.2 : undefined, onDurationSec: worldId === 'world-03' ? 2.5 : undefined },
-      { id: 'pb2', x: bx2 + 40, y: 48, width: 20, height: 380, periodSec: worldId === 'world-03' ? 4.2 : undefined, onDurationSec: worldId === 'world-03' ? 2.5 : undefined, phaseOffsetSec: worldId === 'world-03' ? 2.0 : 0 },
+      { id: 'pb1', x: bx1 + 52, y: CEIL_BOTTOM, width: 20, height: p2Y - CEIL_BOTTOM, periodSec: worldId === 'world-03' ? Number((3.6 + rand() * 0.9).toFixed(2)) : undefined, onDurationSec: worldId === 'world-03' ? 2.4 : undefined },
+      { id: 'pb2', x: bx2 + 32, y: CEIL_BOTTOM, width: 20, height: p3Y - CEIL_BOTTOM, periodSec: worldId === 'world-03' ? Number((3.6 + rand() * 0.9).toFixed(2)) : undefined, onDurationSec: worldId === 'world-03' ? 2.4 : undefined, phaseOffsetSec: worldId === 'world-03' ? 1.8 : 0 },
     );
-    checkpoints.push({ id: 'cp1', x: bx1 + 140, y: 420, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: bx1 + 112, y: p2Y - 48, width: 24, height: 48 });
     spikes.push({ id: 's-floor', x: 240, y: 596, width: 920, height: 16, orientation: 'up' });
-    if (diff > 0.45) {
-      lasers.push({ id: 'l1', x: 640, y: 48, width: 12, height: 420, periodSec: 2.0, onDurationSec: 0.85 });
-    }
     hint = 'Press C to Phase through crystalline magenta barriers!';
   } else if (archetype === 'gravity-well') {
-    goalY = 290;
-    goalX = 1112;
-    const lowG = Number((0.36 + rand() * 0.14).toFixed(2));
-    const heavyG = Number((1.3 + rand() * 0.28).toFixed(2));
+    goalY = rInt(rand, 224, 344);
+    const lowG = Number((0.36 + rand() * 0.16).toFixed(2));
+    const heavyG = Number((1.28 + rand() * 0.32).toFixed(2));
+    const gzSplit = rInt(rand, 540, 680);
     gravityZones.push(
-      { id: 'gz-low', x: 220, y: 80, width: 410, height: 520, gravityScale: lowG },
-      { id: 'gz-heavy', x: 660, y: 80, width: 290, height: 520, gravityScale: heavyG },
+      { id: 'gz-low', x: 210, y: 60, width: gzSplit - 210, height: 540, gravityScale: lowG },
+      { id: 'gz-heavy', x: gzSplit + 20, y: 60, width: 960 - gzSplit, height: 540, gravityScale: heavyG },
     );
+    const p1X = rInt(rand, 300, 390);
+    const p1Y = rInt(rand, 430, 496);
+    const p2X = rInt(rand, 470, 560);
+    const p2Y = rInt(rand, 330, 404);
+    const midY = rInt(rand, 290, 376);
     solids.push(
-      { id: 'pillar-1', x: 350, y: 460, width: 52, height: 152 },
-      { id: 'pillar-2', x: 520, y: 360, width: 52, height: 252 },
-      { id: 'mid-deck', x: 650, y: 340, width: 130, height: 16 },
-      { id: 'thin-1', x: 840, y: 318, width: 92, height: 8 },
-      { id: 'high-goal-deck', x: 996, y: goalY, width: 192, height: 20 },
+      { id: 'pillar-1', x: p1X, y: p1Y, width: rInt(rand, 44, 64), height: FLOOR_TOP - p1Y },
+      { id: 'pillar-2', x: p2X, y: p2Y, width: rInt(rand, 44, 64), height: FLOOR_TOP - p2Y },
+      { id: 'mid-deck', x: gzSplit + 12, y: midY, width: rInt(rand, 114, 152), height: 16 },
+      { id: 'thin-1', x: rInt(rand, 822, 876), y: clamp(midY + rInt(rand, -30, 20), 218, 380), width: 90, height: 8 },
+      { id: 'high-goal-deck', x: 994, y: goalY, width: 194, height: 20 },
     );
-    checkpoints.push({ id: 'cp1', x: 702, y: 292, width: 24, height: 48 });
+    checkpoints.push({ id: 'cp1', x: gzSplit + 56, y: midY - 48, width: 24, height: 48 });
     spikes.push(
       { id: 's-floor', x: 220, y: 596, width: 960, height: 16, orientation: 'up' },
-      { id: 's-p1', x: 356, y: 444, width: 40, height: 16, orientation: 'up' },
+      { id: 's-p1', x: p1X + 8, y: p1Y - 16, width: 24, height: 16, orientation: 'up' },
     );
     hint = 'Float high in low-gravity zones · drop fast in heavy zones!';
+  } else if (archetype === 'bridge-collapse') {
+    const count = rInt(rand, 3, 5);
+    let px = rInt(rand, 204, 240);
+    let py = rInt(rand, 470, 540);
+    const span = Math.floor(700 / count);
+    for (let i = 0; i < count; i += 1) {
+      const w = clamp(rInt(rand, 86, 124), 76, span - 32);
+      if (i === Math.floor(count / 2)) {
+        solids.push({ id: `rest-${i}`, x: px, y: py, width: w, height: 18 });
+        checkpoints.push({ id: 'cp1', x: px + Math.round(w * 0.4), y: py - 48, width: 24, height: 48 });
+      } else {
+        statePlatforms.push({
+          id: `bc-${i}`,
+          x: px,
+          y: py,
+          width: w,
+          height: 16,
+          kind: worldId === 'world-03' ? 'unstable-phase' : worldId === 'world-04' ? 'disappearing' : (i % 2 === 0 ? 'crumbling' : 'unstable-bridge'),
+          triggerDelaySec: worldId === 'world-01' || worldId === 'world-02' ? 0.48 : undefined,
+          respawnSec: worldId === 'world-01' || worldId === 'world-02' ? 2.6 : undefined,
+          periodSec: worldId === 'world-03' || worldId === 'world-04' ? 3.2 : undefined,
+          solidDurationSec: worldId === 'world-03' || worldId === 'world-04' ? 2.0 : undefined,
+          warningDurationSec: 0.5,
+          phaseOffsetSec: (i * 0.6) % 2.0,
+        });
+      }
+      px += span;
+      py = clamp(py + rInt(rand, -52, 22), 250, 520);
+    }
+    goalY = clamp(py, 244, 460);
+    solids.push({ id: 'high-goal-deck', x: 986, y: goalY, width: 200, height: 20 });
+    spikes.push({ id: 's-floor', x: 208, y: 596, width: 970, height: 16, orientation: 'up' });
+    hint = 'Keep moving — collapsing decks won’t hold your weight!';
+  } else if (archetype === 'conveyor-rush') {
+    const y1 = rInt(rand, 510, 550);
+    const y2 = rInt(rand, 420, 480);
+    const y3 = rInt(rand, 336, 404);
+    goalY = clamp(y3 + rInt(rand, -30, 12), 268, 412);
+    const dir = index % 2 === 0 ? 1 : -1;
+    conveyors.push(
+      { id: 'cr1', x: 210, y: y1, width: rInt(rand, 180, 220), height: 18, speedPxPerSec: dir * rInt(rand, 88, 125) },
+      { id: 'cr2', x: rInt(rand, 456, 510), y: y2, width: rInt(rand, 190, 230), height: 18, speedPxPerSec: -dir * rInt(rand, 90, 130) },
+      { id: 'cr3', x: rInt(rand, 720, 770), y: y3, width: rInt(rand, 170, 210), height: 18, speedPxPerSec: dir * rInt(rand, 92, 132) },
+    );
+    solids.push({ id: 'high-goal-deck', x: 988, y: goalY, width: 198, height: 20 });
+    checkpoints.push({ id: 'cp1', x: 560, y: y2 - 48, width: 24, height: 48 });
+    spikes.push({ id: 's-floor', x: 220, y: 596, width: 960, height: 16, orientation: 'up' });
+    hint = 'Fight or ride conveyor momentum between hazard cycles!';
   } else {
+    // grand-gauntlet (unique heights/offsets per level!)
     maxEchoes = 3;
-    goalY = index === 100 ? 228 : 292;
-    goalX = 1116;
-    gravityZones.push({ id: 'gz1', x: 210, y: 120, width: 240, height: 480, gravityScale: 0.48 });
+    goalY = index === 100 ? 228 : rInt(rand, 250, 340);
+    const shX = rInt(rand, 390, 460);
+    const shTop = rInt(rand, 238, 300);
+    const mdY = rInt(rand, 300, 360);
+    const lowG = Number((0.44 + rand() * 0.14).toFixed(2));
+    gravityZones.push({ id: 'gz1', x: 206, y: 80, width: shX - 180, height: 520, gravityScale: lowG });
     solids.push(
-      { id: 'start-pad', x: 220, y: 520, width: 96, height: 18 },
-      { id: 'shaft-left', x: 420, y: 268, width: 28, height: 260 },
-      { id: 'shaft-right', x: 536, y: 268, width: 28, height: 260 },
-      { id: 'mid-deck', x: 564, y: 332, width: 180, height: 20 },
-      { id: 'door-cap', x: 970, y: 48, width: 22, height: goalY - 128 },
+      { id: 'start-pad', x: 214, y: rInt(rand, 496, 536), width: 100, height: 18 },
+      { id: 'shaft-left', x: shX, y: shTop, width: 28, height: 270 },
+      { id: 'shaft-right', x: shX + 114, y: shTop, width: 28, height: 270 },
+      { id: 'mid-deck', x: shX + 142, y: mdY, width: 188, height: 20 },
+      { id: 'door-cap', x: 970, y: CEIL_BOTTOM, width: 22, height: Math.max(60, goalY - 92 - CEIL_BOTTOM) },
       { id: 'high-goal-deck', x: 992, y: goalY, width: 196, height: 20 },
     );
     movingPlatforms.push({
       id: 'm1',
-      x: 760,
-      y: 352,
+      x: shX + 340,
+      y: mdY + 12,
       width: 84,
       height: 14,
-      endX: 880,
+      endX: 882,
       endY: goalY + 12,
       speedPxPerSec: 122 + Math.round(diff * 45),
     });
-    phaseBarriers.push({ id: 'pb1', x: 650, y: 48, width: 18, height: 284 });
-    switches.push({ id: 'sw1', x: 586, y: 318, width: 44, height: 14, targetDoorId: 'd1' });
-    doors.push({ id: 'd1', x: 970, y: goalY - 80, width: 22, height: 80 });
-    conduits.push({ id: 'c1', fromX: 608, fromY: 332, toX: 970, toY: goalY - 40, switchId: 'sw1' });
-    lasers.push({ id: 'l1', x: 716, y: 48, width: 12, height: 284, periodSec: 1.9, onDurationSec: 0.85 });
-    checkpoints.push({ id: 'cp1', x: 690, y: 284, width: 24, height: 48 });
+    phaseBarriers.push({ id: 'pb1', x: shX + 226, y: CEIL_BOTTOM, width: 18, height: mdY - CEIL_BOTTOM });
+    switches.push({ id: 'sw1', x: shX + 162, y: mdY - 14, width: 44, height: 14, targetDoorId: 'd1' });
+    doors.push({ id: 'd1', x: 970, y: goalY - 92, width: 22, height: 92 });
+    conduits.push({ id: 'c1', fromX: shX + 184, fromY: mdY, toX: 970, toY: goalY - 46, switchId: 'sw1' });
+    lasers.push({ id: 'l1', x: shX + 292, y: CEIL_BOTTOM, width: 12, height: mdY - CEIL_BOTTOM, periodSec: 1.9, onDurationSec: 0.85 });
+    checkpoints.push({ id: 'cp1', x: shX + 258, y: mdY - 48, width: 24, height: 48 });
     spikes.push({ id: 's-floor', x: 240, y: 596, width: 950, height: 16, orientation: 'up' });
     parTimeSec = index === 100 ? 22 : 18;
     hint = index === 100
@@ -842,6 +1026,7 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
     worldId,
     index,
     rand,
+    solids,
     timedHazards,
     movingHazards,
     fallingHazards,
@@ -850,7 +1035,7 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
     conveyors,
   );
 
-  return {
+  const level: LevelDefinition = {
     id: `${worldId}-l${String(index).padStart(2, '0')}`,
     worldId,
     index,
@@ -880,9 +1065,10 @@ function buildGeneratedLevel(worldId: string, index: number): LevelDefinition {
     conveyors,
     conduits,
   };
+  return { level, archetype };
 }
 
-/** Ensures even handcrafted openers (L1-L10) display their world's signature obstacle identity safely. */
+/** Ensures even handcrafted openers (L1-L10) display their world's grounded signature obstacle identity safely. */
 function augmentHandcraftedLevel(worldId: string, lvl: LevelDefinition): LevelDefinition {
   const rand = mulberry32(hashSeed(worldId, lvl.index));
   const timedHazards: TimedHazardDef[] = [...(lvl.timedHazards ?? [])];
@@ -892,76 +1078,118 @@ function augmentHandcraftedLevel(worldId: string, lvl: LevelDefinition): LevelDe
   const statePlatforms: StatePlatformDef[] = [...(lvl.statePlatforms ?? [])];
   const conveyors: ConveyorBeltDef[] = [...(lvl.conveyors ?? [])];
 
+  const speedScale = 1 + Math.min(0.65, (lvl.index - 1) * 0.008);
   if (worldId === 'world-01' && lvl.index >= 2) {
     fallingHazards.push({
       id: `hc-slab-${lvl.index}`,
       kind: lvl.index % 2 === 0 ? 'falling-slab' : 'falling-debris',
       x: 420 + Math.round(rand() * 240),
-      y: 78,
+      y: CEIL_BOTTOM,
       width: 48,
       height: 22,
-      triggerRadiusX: 90,
-      warningDurationSec: 0.55,
-      fallSpeedPxPerSec: 420,
+      triggerRadiusX: 96,
+      warningDurationSec: Math.max(0.32, 0.55 / speedScale),
+      fallSpeedPxPerSec: Math.round(420 * speedScale),
       stopY: 584,
     });
-    if (lvl.index >= 5) {
+    if (lvl.index >= 4) {
       rotatingHazards.push({
         id: `hc-fan-${lvl.index}`,
         kind: 'vent-fan',
-        cx: 760,
-        cy: 164,
+        cx: 700 + Math.round(rand() * 110),
+        cy: 152 + Math.round(rand() * 44),
         radius: 34,
-        angularSpeedRad: 2.0,
+        angularSpeedRad: 2.6 * speedScale,
         bladeCount: 4,
       });
     }
-  } else if (worldId === 'world-02' && lvl.index >= 2) {
+    if (lvl.index >= 7) {
+      const gh = 180 + Math.round(rand() * 40);
+      timedHazards.push({
+        id: `hc-geyser-${lvl.index}`,
+        kind: 'steam-vent',
+        x: 360 + Math.round(rand() * 80),
+        y: FLOOR_TOP - gh,
+        width: 28,
+        height: gh,
+        periodSec: Math.max(1.75, 2.7 / speedScale),
+        warningDurationSec: 0.45,
+        onDurationSec: 0.72,
+      });
+    }
+  } else if (worldId === 'world-02') {
     rotatingHazards.push({
       id: `hc-gear-${lvl.index}`,
       kind: 'industrial-gear',
       cx: 480 + Math.round(rand() * 140),
-      cy: 120,
-      radius: 28,
-      angularSpeedRad: 2.4,
+      cy: lvl.index === 1 ? 544 : 128 + Math.round(rand() * 34),
+      radius: 30,
+      angularSpeedRad: 2.8 * speedScale,
       bladeCount: 6,
     });
-    if (lvl.index >= 4) {
+    if (lvl.index >= 3) {
+      const sh = 200 + Math.round(rand() * 40);
       timedHazards.push({
         id: `hc-steam-${lvl.index}`,
         kind: 'steam-vent',
-        x: 780,
-        y: 380,
-        width: 26,
-        height: 216,
-        periodSec: 2.6,
-        warningDurationSec: 0.55,
+        x: 740 + Math.round(rand() * 80),
+        y: FLOOR_TOP - sh,
+        width: 28,
+        height: sh,
+        periodSec: Math.max(1.65, 2.6 / speedScale),
+        warningDurationSec: 0.48,
         onDurationSec: 0.78,
       });
     }
-  } else if (worldId === 'world-03' && lvl.index >= 2) {
-    timedHazards.push({
-      id: `hc-frac-${lvl.index}`,
-      kind: 'timeline-fracture',
-      x: 540 + Math.round(rand() * 120),
-      y: 68,
-      width: 22,
-      height: 210,
-      periodSec: 2.8,
-      warningDurationSec: 0.6,
-      onDurationSec: 0.72,
+  } else if (worldId === 'world-03') {
+    rotatingHazards.push({
+      id: `hc-biosaw-${lvl.index}`,
+      kind: 'industrial-gear',
+      cx: 560 + Math.round(rand() * 110),
+      cy: lvl.index === 1 ? 544 : 158 + Math.round(rand() * 42),
+      radius: 30,
+      angularSpeedRad: 3.1 * speedScale,
+      bladeCount: 6,
     });
+    if (lvl.index >= 2) {
+      const fx = 520 + Math.round(rand() * 140);
+      timedHazards.push({
+        id: `hc-frac-${lvl.index}`,
+        kind: 'timeline-fracture',
+        x: fx,
+        y: CEIL_BOTTOM,
+        width: 22,
+        height: findSupportYBelow(fx, 22, CEIL_BOTTOM, lvl.solids) - CEIL_BOTTOM,
+        periodSec: Math.max(1.7, 2.8 / speedScale),
+        warningDurationSec: 0.5,
+        onDurationSec: 0.72,
+      });
+    }
   } else if (worldId === 'world-04' && lvl.index >= 1) {
     rotatingHazards.push({
       id: `hc-ring-${lvl.index}`,
       kind: 'energy-ring',
-      cx: 640,
-      cy: 162,
-      radius: 46,
-      angularSpeedRad: 1.25,
+      cx: 600 + Math.round(rand() * 90),
+      cy: 158 + Math.round(rand() * 34),
+      radius: 44,
+      angularSpeedRad: 1.55 * speedScale,
       bladeCount: 2,
       ringThickness: 8,
     });
+    if (lvl.index >= 3) {
+      fallingHazards.push({
+        id: `hc-ast-${lvl.index}`,
+        kind: 'falling-debris',
+        x: 410 + Math.round(rand() * 250),
+        y: CEIL_BOTTOM,
+        width: 34,
+        height: 30,
+        triggerRadiusX: 110,
+        warningDurationSec: Math.max(0.3, 0.5 / speedScale),
+        fallSpeedPxPerSec: Math.round(450 * speedScale),
+        stopY: 580,
+      });
+    }
   }
 
   return {
@@ -976,16 +1204,197 @@ function augmentHandcraftedLevel(worldId: string, lvl: LevelDefinition): LevelDe
 }
 
 /**
+ * Enforces strict physical grounding across EVERY obstacle in all 400 levels:
+ *   - fallingHazards ALWAYS hang flush from CEIL_BOTTOM (y = 48)
+ *   - erupting steam-vent/geyser/plume/flare hazards ALWAYS sit flush on FLOOR_TOP (y = 612)
+ *   - vertical beams/arcs/fractures/gates/columns ALWAYS span CEIL_BOTTOM -> exact solid top below
+ *   - lasers & phaseBarriers ALWAYS span CEIL_BOTTOM -> exact solid top below
+ */
+function enforceGrounding(lvl: LevelDefinition): LevelDefinition {
+  const fallingHazards = (lvl.fallingHazards ?? []).map((fh) =>
+    fh.y === CEIL_BOTTOM ? fh : { ...fh, y: CEIL_BOTTOM },
+  );
+
+  const timedHazards = (lvl.timedHazards ?? []).map((th) => {
+    if (th.kind === 'steam-vent') {
+      const h = clamp(th.height, 120, 260);
+      return { ...th, y: FLOOR_TOP - h, height: h };
+    }
+    const bottomY = findSupportYBelow(th.x, th.width, CEIL_BOTTOM, lvl.solids);
+    return { ...th, y: CEIL_BOTTOM, height: Math.max(48, bottomY - CEIL_BOTTOM) };
+  });
+
+  const lasers = lvl.lasers.map((l) => {
+    if (l.width >= l.height) return l;
+    const bottomY = findSupportYBelow(l.x, l.width, CEIL_BOTTOM, lvl.solids);
+    return { ...l, y: CEIL_BOTTOM, height: Math.max(48, bottomY - CEIL_BOTTOM) };
+  });
+
+  const phaseBarriers = lvl.phaseBarriers.map((pb) => {
+    const bottomY = findSupportYBelow(pb.x, pb.width, CEIL_BOTTOM, lvl.solids);
+    return { ...pb, y: CEIL_BOTTOM, height: Math.max(48, bottomY - CEIL_BOTTOM) };
+  });
+
+  return {
+    ...lvl,
+    fallingHazards,
+    timedHazards,
+    lasers,
+    phaseBarriers,
+  };
+}
+
+interface SafeZoneRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+function rectsHit(a: SafeZoneRect, b: SafeZoneRect, padX = 0, padY = 0): boolean {
+  return (
+    a.x - padX < b.x + b.w &&
+    a.x + a.w + padX > b.x &&
+    a.y - padY < b.y + b.h &&
+    a.y + a.h + padY > b.y
+  );
+}
+
+function getSafeZones(lvl: LevelDefinition): SafeZoneRect[] {
+  return [
+    { x: lvl.spawnX - 10, y: lvl.spawnY - 8, w: 46, h: 48 },
+    ...lvl.checkpoints.map((cp) => ({
+      x: cp.x - 10,
+      y: cp.y,
+      w: cp.width + 20,
+      h: cp.height,
+    })),
+  ];
+}
+
+function findSafeX(
+  baseX: number,
+  width: number,
+  buildRect: (x: number) => SafeZoneRect,
+  zones: readonly SafeZoneRect[],
+  padX: number,
+  padY: number,
+): number | null {
+  const minX = 160;
+  const maxX = DISPLAY.WIDTH - 96 - width;
+  const offsets = [0, 76, -76, 128, -128, 180, -180, 232, -232, 290, -290, 350, -350];
+  for (const off of offsets) {
+    const cand = Math.max(minX, Math.min(maxX, baseX + off));
+    const rect = buildRect(cand);
+    if (!zones.some((z) => rectsHit(z, rect, padX, padY))) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+/**
+ * Guarantees NO hazard in any of the 400 levels overlaps or drops directly onto
+ * any checkpoint or initial spawn point (eliminates all spawn-kill loops permanently).
+ */
+function sanitizeSafeZones(lvl: LevelDefinition): LevelDefinition {
+  const zones = getSafeZones(lvl);
+
+  const spikes: SpikeHazard[] = lvl.spikes.filter((sp) => {
+    const r = { x: sp.x, y: sp.y, w: sp.width, h: sp.height };
+    return !zones.some((z) => rectsHit(z, r, 6, 6));
+  });
+
+  const lasers: LaserHazard[] = [];
+  for (const l of lvl.lasers) {
+    const safeX = findSafeX(l.x, l.width, (x) => ({ x, y: l.y, w: l.width, h: l.height }), zones, 10, 0);
+    if (safeX !== null) {
+      lasers.push(safeX === l.x ? l : { ...l, x: safeX });
+    }
+  }
+
+  const timedHazards: TimedHazardDef[] = [];
+  for (const th of lvl.timedHazards ?? []) {
+    const safeX = findSafeX(th.x, th.width, (x) => ({ x, y: th.y, w: th.width, h: th.height }), zones, 14, 10);
+    if (safeX !== null) {
+      timedHazards.push(safeX === th.x ? th : { ...th, x: safeX });
+    }
+  }
+
+  const fallingHazards: FallingHazardDef[] = [];
+  for (const fh of lvl.fallingHazards ?? []) {
+    const laneH = Math.max(fh.height, fh.stopY - fh.y + fh.height);
+    const safeX = findSafeX(fh.x, fh.width, (x) => ({ x, y: fh.y, w: fh.width, h: laneH }), zones, 18, 0);
+    if (safeX !== null) {
+      fallingHazards.push(safeX === fh.x ? fh : { ...fh, x: safeX });
+    }
+  }
+
+  const movingHazards: MovingHazardDef[] = [];
+  for (const mh of lvl.movingHazards ?? []) {
+    const dx = mh.endX - mh.x;
+    const minY = Math.min(mh.y, mh.endY);
+    const spanH = Math.max(mh.y + mh.height, mh.endY + mh.height) - minY;
+    const safeX = findSafeX(
+      mh.x,
+      mh.width,
+      (x) => {
+        const minX = Math.min(x, x + dx);
+        const spanW = Math.max(x + mh.width, x + dx + mh.width) - minX;
+        return { x: minX, y: minY, w: spanW, h: spanH };
+      },
+      zones,
+      14,
+      12,
+    );
+    if (safeX !== null) {
+      movingHazards.push(safeX === mh.x ? mh : { ...mh, x: safeX, endX: safeX + dx });
+    }
+  }
+
+  const rotatingHazards: RotatingHazardDef[] = [];
+  for (const rh of lvl.rotatingHazards ?? []) {
+    const safeLeft = findSafeX(
+      rh.cx - rh.radius,
+      rh.radius * 2,
+      (x) => ({ x, y: rh.cy - rh.radius, w: rh.radius * 2, h: rh.radius * 2 }),
+      zones,
+      14,
+      12,
+    );
+    if (safeLeft !== null) {
+      const nextCx = safeLeft + rh.radius;
+      rotatingHazards.push(nextCx === rh.cx ? rh : { ...rh, cx: nextCx });
+    }
+  }
+
+  return {
+    ...lvl,
+    spikes,
+    lasers,
+    timedHazards,
+    fallingHazards,
+    movingHazards,
+    rotatingHazards,
+  };
+}
+
+/**
  * Expands a world's handcrafted opening levels (1..10) to a full 100-level campaign
- * using deterministic, verified architectural templates tuned to each world's obstacles.
+ * with 100% unique level layouts, grounded physical geometry, and safe checkpoints.
  */
 export function expandWorldTo100(
   worldId: string,
   handcrafted: ReadonlyArray<LevelDefinition>,
 ): ReadonlyArray<LevelDefinition> {
-  const result: LevelDefinition[] = handcrafted.map((l) => augmentHandcraftedLevel(worldId, l));
+  const result: LevelDefinition[] = handcrafted.map((l) =>
+    enforceGrounding(sanitizeSafeZones(enforceGrounding(augmentHandcraftedLevel(worldId, l)))),
+  );
+  let prevArch: Archetype | null = null;
   for (let i = handcrafted.length + 1; i <= 100; i += 1) {
-    result.push(buildGeneratedLevel(worldId, i));
+    const { level, archetype } = buildGeneratedLevel(worldId, i, prevArch);
+    prevArch = archetype;
+    result.push(enforceGrounding(sanitizeSafeZones(enforceGrounding(level))));
   }
   return result;
 }

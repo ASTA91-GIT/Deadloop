@@ -44,6 +44,7 @@ function mk(
     phaseBarriers: extra.phaseBarriers ?? [],
     checkpoints: extra.checkpoints ?? [],
     gravityZones: extra.gravityZones ?? [],
+    rotatingHazards: extra.rotatingHazards ?? [],
   };
 }
 
@@ -59,6 +60,17 @@ export const WORLD_01_LEVELS: ReadonlyArray<LevelDefinition> = [
     spikes: [
       { id: 's1', x: 230, y: 596, width: 950, height: 16, orientation: 'up' },
       { id: 's2', x: 678, y: 452, width: 24, height: 16, orientation: 'up' },
+    ],
+    rotatingHazards: [
+      {
+        id: 'w1-l1-saw-1',
+        kind: 'industrial-gear',
+        cx: 593,
+        cy: 520,
+        radius: 34,
+        angularSpeedRad: 4.5,
+        bladeCount: 14,
+      },
     ],
   }),
   mk(2, 'RAZOR OVERHANG', 'Low ceiling + timed beam — tap jump, dash right!', 7, 582, 1116, 336, {

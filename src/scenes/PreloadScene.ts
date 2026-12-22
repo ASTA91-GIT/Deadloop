@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ALL_CHARACTERS } from '../characters/RosterCatalog';
+import { OBSTACLE_SPRITE_MANIFEST } from '../systems/ObstacleSpriteCatalog';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_TITLE } from '../core/GameConfig';
 import { SceneKeys } from '../core/SceneKeys';
@@ -45,6 +46,13 @@ export class PreloadScene extends BaseScene {
 
     this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
     this.load.image('hub-bg', './assets/ui/hub-bg.jpg');
+    this.load.image('bg-world-01', './assets/worlds/world-01.jpg');
+    this.load.image('bg-world-02', './assets/worlds/world-02.jpg');
+    this.load.image('bg-world-03', './assets/worlds/world-03.jpg');
+    this.load.image('bg-world-04', './assets/worlds/world-04.jpg');
+    for (const entry of OBSTACLE_SPRITE_MANIFEST) {
+      this.load.image(entry.key, entry.path);
+    }
 
     for (const char of ALL_CHARACTERS) {
       this.load.image(char.previewTextureKey, char.path);
