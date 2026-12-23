@@ -120,6 +120,11 @@ describe('World-Specific Environmental Obstacles', () => {
     expect(playerHitsRotatingHazard({ x: 390, y: 390, width: 22, height: 30 }, gear, 0)).toBe(true);
     expect(playerHitsRotatingHazard({ x: 600, y: 600, width: 22, height: 30 }, gear, 0)).toBe(false);
 
+    // Vent-fan spinning saw hits reliably across the full wheel rim (even between 45° blade angles).
+    const saw = { id: 'vf1', kind: 'vent-fan' as const, cx: 400, cy: 400, radius: 35, angularSpeedRad: 2.5, bladeCount: 4 };
+    expect(playerHitsRotatingHazard({ x: 408, y: 363, width: 22, height: 30 }, saw, 0)).toBe(true);
+    expect(playerHitsRotatingHazard({ x: 470, y: 385, width: 22, height: 30 }, saw, 0)).toBe(false);
+
     // Energy ring leaves safe gap at angle 0 (right side) at t = 0.
     const ring = { id: 'er1', kind: 'energy-ring' as const, cx: 300, cy: 300, radius: 60, angularSpeedRad: 1, bladeCount: 2, ringThickness: 8 };
     expect(playerHitsRotatingHazard({ x: 349, y: 285, width: 22, height: 30 }, ring, 0)).toBe(false);

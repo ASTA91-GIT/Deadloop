@@ -1855,34 +1855,47 @@ const ASHFALL_ROTATING_OVERRIDES: Readonly<Record<string, { cx: number; cy: numb
   'world-01-l32': { cx: 726, cy: 332, radius: 34 },
   'world-01-l33': { cx: 896, cy: 298, radius: 32 },
   'world-01-l35': { cx: 846, cy: 278, radius: 38 },
+  'world-01-l36': { cx: 786, cy: 256, radius: 34 },
   'world-01-l37': { cx: 846, cy: 384, radius: 34 },
+  'world-01-l39': { cx: 852, cy: 294, radius: 36 },
+  'world-01-l40': { cx: 896, cy: 292, radius: 38 },
   'world-01-l41': { cx: 936, cy: 332, radius: 36 },
   'world-01-l43': { cx: 904, cy: 334, radius: 34 },
+  'world-01-l44': { cx: 816, cy: 306, radius: 34 },
+  'world-01-l45': { cx: 824, cy: 196, radius: 34 },
+  'world-01-l46': { cx: 790, cy: 262, radius: 36 },
   'world-01-l47': { cx: 924, cy: 302, radius: 34 },
+  'world-01-l48': { cx: 860, cy: 214, radius: 34 },
   'world-01-l49': { cx: 838, cy: 222, radius: 38 },
+  'world-01-l50': { cx: 432, cy: 412, radius: 36 },
   'world-01-l53': { cx: 722, cy: 356, radius: 34 },
 };
 
 function applyCuratedHazardOverrides(lvl: LevelDefinition): LevelDefinition {
+  if (!lvl.rotatingHazards || lvl.rotatingHazards.length === 0) return lvl;
+  // Preserve handcrafted final boss chamber choreography untouched.
+  if (lvl.id === 'world-04-l100') return lvl;
+
   const ov = ASHFALL_ROTATING_OVERRIDES[lvl.id];
-  if (ov && lvl.rotatingHazards && lvl.rotatingHazards.length > 0) {
+  if (ov) {
     const rotatingHazards = lvl.rotatingHazards.map((hz, idx) =>
       idx === 0 ? { ...hz, cx: ov.cx, cy: ov.cy, radius: ov.radius } : hz,
     );
-    return { ...lvl, rotatingHazards };
+    const updated = { ...lvl, rotatingHazards };
+    return rotatingHazards.length > 1 ? alignRotatingHazardsToLane(updated, new Set([0])) : updated;
   }
-  if (lvl.worldId === 'world-01' && lvl.index >= 54 && lvl.rotatingHazards && lvl.rotatingHazards.length > 0) {
-    return alignAshfallRotatingHazardsToLane(lvl);
-  }
-  return lvl;
+  return alignRotatingHazardsToLane(lvl);
 }
 
 /**
- * Aligns Ashfall L054–L100 rotating hazards (saws & swinging maces) into the active
- * jump lane whenever seeded coordinates float too high near the ceiling or sit uselessly
- * down on the pit floor far below the walkable platforms.
+ * Aligns rotating hazards (saws, gears, energy rings, geometric blades & swinging maces)
+ * across all four worlds into the active jump lane whenever seeded coordinates float too
+ * high near the ceiling or sit uselessly down on the pit floor below walkable platforms.
  */
-function alignAshfallRotatingHazardsToLane(lvl: LevelDefinition): LevelDefinition {
+function alignRotatingHazardsToLane(
+  lvl: LevelDefinition,
+  skipIndices: ReadonlySet<number> = new Set(),
+): LevelDefinition {
   const decks: Array<{ x: number; y: number; w: number; id: string }> = [];
   for (const s of lvl.solids) {
     if (s.id === 'ceiling-main' || s.id === 'floor-main' || s.id === 'wall-left' || s.id === 'wall-right') continue;
@@ -1894,7 +1907,7 @@ function alignAshfallRotatingHazardsToLane(lvl: LevelDefinition): LevelDefinitio
     decks.push({
       id: mp.id,
       x: Math.min(mp.x, mp.endX),
-      y: Math.min(mp.y, mp.endY),
+      y: Math.round((mp.y + mp.endY) * 0.5),
       w: mp.width + Math.abs(mp.endX - mp.x),
     });
   }
@@ -1906,10 +1919,14 @@ function alignAshfallRotatingHazardsToLane(lvl: LevelDefinition): LevelDefinitio
   }
   if (decks.length === 0) return lvl;
 
-  const rotatingHazards = (lvl.rotatingHazards ?? []).map((hz) => {
+  const isNearCheckpoint = (x: number, radius: number): boolean =>
+    lvl.checkpoints.some((cp) => Math.abs(x - (cp.x + cp.width * 0.5)) < radius + 48);
+
+  const rotatingHazards = (lvl.rotatingHazards ?? []).map((hz, idx) => {
+    if (skipIndices.has(idx)) return hz;
+
     const near = decks.filter((d) => d.x - 180 <= hz.cx && hz.cx <= d.x + d.w + 180);
     const pool = near.length > 0 ? near : decks;
-    // Prefer an elevated playable deck (not just a floor rest pad) near hz.cx.
     const refDeck = pool.reduce((best, d) => {
       const distD = Math.abs(d.x + d.w * 0.5 - hz.cx);
       const distB = Math.abs(best.x + best.w * 0.5 - hz.cx);
@@ -1920,15 +1937,37 @@ function alignAshfallRotatingHazardsToLane(lvl: LevelDefinition): LevelDefinitio
     const minNonGoalY = Math.min(
       ...pool.map((d) => (d.id === 'high-goal-deck' ? 999 : d.y)),
     );
-    const isTooHigh = aboveGap > 82;
+    const isTooHigh = aboveGap > 78;
     const isTooLow = hz.cy >= 475 && (minNonGoalY < 450 || refDeck.y < 450);
     const isOffLane = Math.abs(refDeck.y - hz.cy) > 130;
 
     if (!isTooHigh && !isTooLow && !isOffLane) return hz;
 
-    const targetRefY = isTooLow && minNonGoalY < refDeck.y ? minNonGoalY : refDeck.y;
-    const targetCy = clamp(Math.round(targetRefY - hz.radius - 46), CEIL_BOTTOM + hz.radius + 26, 386);
-    const nextCx = clamp(Math.round(refDeck.x + refDeck.w * 0.5), 290, 940);
+    const nonCpPool = pool.filter((d) => !isNearCheckpoint(d.x + d.w * 0.5, hz.radius));
+    const chosenDeck = nonCpPool.length > 0
+      ? nonCpPool.reduce((best, d) => {
+          const distD = Math.abs(d.x + d.w * 0.5 - hz.cx);
+          const distB = Math.abs(best.x + best.w * 0.5 - hz.cx);
+          return distD < distB ? d : best;
+        }, nonCpPool[0])
+      : refDeck;
+
+    const targetRefY = isTooLow && minNonGoalY < chosenDeck.y ? minNonGoalY : chosenDeck.y;
+    const verticalOffset = hz.kind === 'energy-ring' ? Math.round(hz.radius * 0.72 + 20) : hz.radius + 42;
+    const targetCy = clamp(Math.round(targetRefY - verticalOffset), CEIL_BOTTOM + hz.radius + 22, 488);
+    let nextCx = clamp(Math.round(chosenDeck.x + chosenDeck.w * 0.5), 290, 940);
+
+    // If the deck center still sits near a checkpoint, nudge horizontally onto the open approach.
+    if (isNearCheckpoint(nextCx, hz.radius)) {
+      const rightCand = clamp(nextCx + hz.radius + 64, 290, 960);
+      const leftCand = clamp(nextCx - (hz.radius + 64), 260, 940);
+      nextCx = !isNearCheckpoint(rightCand, hz.radius)
+        ? rightCand
+        : !isNearCheckpoint(leftCand, hz.radius)
+          ? leftCand
+          : nextCx;
+    }
+
     return { ...hz, cx: nextCx, cy: targetCy };
   });
 

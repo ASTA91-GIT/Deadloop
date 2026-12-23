@@ -254,13 +254,15 @@ export function playerHitsRotatingHazard(
 ): boolean {
   const px = player.x + player.width * 0.5;
   const py = player.y + player.height * 0.5;
-  const pRad = Math.min(player.width, player.height) * 0.38;
+  const pRad = Math.min(player.width, player.height) * 0.44;
   const dx = px - haz.cx;
   const dy = py - haz.cy;
   const dist = Math.hypot(dx, dy);
 
-  if (haz.kind === 'industrial-gear') {
-    return dist < haz.radius * 0.84 + pRad;
+  // Solid spinning wheels/saws/gears: hurt anywhere touching the visible wheel rim
+  // (previously vent-fan used 4 thin spoke rays leaving huge dead zones between teeth).
+  if (haz.kind === 'industrial-gear' || haz.kind === 'vent-fan') {
+    return dist < haz.radius * 0.88 + pRad;
   }
 
   const angle = elapsedSec * haz.angularSpeedRad + (haz.phaseOffsetRad ?? 0);
@@ -278,12 +280,12 @@ export function playerHitsRotatingHazard(
     return true;
   }
 
-  // Blade-based hazards: small center hub + sweeping straight blades.
-  if (dist < 7 + pRad) return true;
+  // Geometric blade hazards: center hub + sweeping blades matching visible sprite thickness.
+  if (dist < 10 + pRad) return true;
   if (dist > haz.radius + pRad) return false;
 
   const blades = Math.max(2, haz.bladeCount);
-  const bladeHalfThick = 4.5;
+  const bladeHalfThick = 7.5;
   for (let i = 0; i < blades; i += 1) {
     const a = angle + (i * Math.PI * 2) / blades;
     const bx = Math.cos(a);

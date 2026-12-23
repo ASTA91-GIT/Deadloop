@@ -647,9 +647,17 @@ export class PhysicsTestScene extends BaseScene {
         return;
       }
     }
+    // Visual-body hazard hitbox: solid physics stays 22x30 for jump/corridor determinism,
+    // while hazard checks extend upward 18px to cover the visible torso/head (sprite is 27x63px).
+    const hazardBox = {
+      x: updatedBox.x - 2,
+      y: updatedBox.y - 18,
+      width: updatedBox.width + 4,
+      height: updatedBox.height + 18,
+    };
     for (let i = 0; i < this.level.lasers.length; i += 1) {
       const l = this.level.lasers[i];
-      if (this.mechState.lasersActive[l.id] && rectsOverlap(updatedBox, l)) {
+      if (this.mechState.lasersActive[l.id] && rectsOverlap(hazardBox, l)) {
         this.triggerDeath();
         return;
       }
@@ -659,7 +667,7 @@ export class PhysicsTestScene extends BaseScene {
     if (timedList) {
       for (let i = 0; i < timedList.length; i += 1) {
         const th = timedList[i];
-        if (this.mechState.timedHazardPhases[th.id] === 'active' && playerHitsHazardRect(updatedBox, th, 3)) {
+        if (this.mechState.timedHazardPhases[th.id] === 'active' && playerHitsHazardRect(hazardBox, th, 2)) {
           this.triggerDeath();
           return;
         }
@@ -668,7 +676,7 @@ export class PhysicsTestScene extends BaseScene {
     // Check moving hazards (hydraulic pistons, swinging steel beams).
     for (let i = 0; i < this.mechState.movingHazards.length; i += 1) {
       const mh = this.mechState.movingHazards[i];
-      if (playerHitsHazardRect(updatedBox, { x: mh.x, y: mh.y, width: mh.def.width, height: mh.def.height }, 3)) {
+      if (playerHitsHazardRect(hazardBox, { x: mh.x, y: mh.y, width: mh.def.width, height: mh.def.height }, 2)) {
         this.triggerDeath();
         return;
       }
@@ -676,7 +684,7 @@ export class PhysicsTestScene extends BaseScene {
     // Check falling slabs & debris (lethal while falling).
     for (let i = 0; i < this.mechState.fallingHazards.length; i += 1) {
       const fh = this.mechState.fallingHazards[i];
-      if (fh.phase === 'falling' && playerHitsHazardRect(updatedBox, { x: fh.x, y: fh.y, width: fh.def.width, height: fh.def.height }, 3)) {
+      if (fh.phase === 'falling' && playerHitsHazardRect(hazardBox, { x: fh.x, y: fh.y, width: fh.def.width, height: fh.def.height }, 2)) {
         this.triggerDeath();
         return;
       }
@@ -685,7 +693,7 @@ export class PhysicsTestScene extends BaseScene {
     const rotList = this.level.rotatingHazards;
     if (rotList) {
       for (let i = 0; i < rotList.length; i += 1) {
-        if (playerHitsRotatingHazard(updatedBox, rotList[i], this.mechState.elapsedSec)) {
+        if (playerHitsRotatingHazard(hazardBox, rotList[i], this.mechState.elapsedSec)) {
           this.triggerDeath();
           return;
         }
