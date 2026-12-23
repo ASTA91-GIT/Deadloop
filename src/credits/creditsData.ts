@@ -11,14 +11,6 @@ export interface ContributionItem {
   readonly description: string;
 }
 
-export interface TechnologyItem {
-  readonly id: 'phaser' | 'typescript' | 'vite' | 'firebase' | 'crazygames';
-  readonly name: string;
-  readonly role: string;
-  readonly url: string;
-  readonly accent: string;
-}
-
 export const CREDITS_DATA = {
   sectionTitle: 'BEHIND THE LOOP',
   sectionSubtitle: 'The people, creativity and technology behind DEADLOOP.',
@@ -63,44 +55,6 @@ export const CREDITS_DATA = {
       description: 'Sound integration, music implementation, interaction feedback and polish.',
     },
   ] as ReadonlyArray<ContributionItem>,
-  technologiesHeading: 'BUILT WITH',
-  technologies: [
-    {
-      id: 'phaser',
-      name: 'Phaser',
-      role: 'HTML5 Game Engine',
-      url: 'https://phaser.io/',
-      accent: '#7cd1ff',
-    },
-    {
-      id: 'typescript',
-      name: 'TypeScript',
-      role: 'Typed Language',
-      url: 'https://www.typescriptlang.org/',
-      accent: '#5ea6e8',
-    },
-    {
-      id: 'vite',
-      name: 'Vite',
-      role: 'Build & Dev Tooling',
-      url: 'https://vite.dev/',
-      accent: '#b794f6',
-    },
-    {
-      id: 'firebase',
-      name: 'Firebase',
-      role: 'Auth & Cloud Firestore',
-      url: 'https://firebase.google.com/',
-      accent: '#ffca4b',
-    },
-    {
-      id: 'crazygames',
-      name: 'CrazyGames SDK',
-      role: 'Web Portal Integration',
-      url: 'https://docs.crazygames.com/',
-      accent: '#b997ff',
-    },
-  ] as ReadonlyArray<TechnologyItem>,
   footer: {
     brand: 'DEADLOOP',
     subtitle: 'AN INDEPENDENT GAME PROJECT',

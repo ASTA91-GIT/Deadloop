@@ -28,17 +28,6 @@ describe('BEHIND THE LOOP — Credits Data', () => {
     }
   });
 
-  it('lists only verified technologies genuinely used by DEADLOOP', () => {
-    expect(CREDITS_DATA.technologiesHeading).toBe('BUILT WITH');
-    expect(CREDITS_DATA.technologies.map((t) => t.name)).toEqual([
-      'Phaser',
-      'TypeScript',
-      'Vite',
-      'Firebase',
-      'CrazyGames SDK',
-    ]);
-  });
-
   it('matches exact footer copy and copyright', () => {
     expect(CREDITS_DATA.footer.brand).toBe('DEADLOOP');
     expect(CREDITS_DATA.footer.subtitle).toBe('AN INDEPENDENT GAME PROJECT');
