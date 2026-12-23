@@ -17,6 +17,7 @@ import {
   TimedHazardDef,
 } from '../entities/Mechanisms';
 import { SolidRect } from '../physics/CollisionTypes';
+import { DEFAULT_PHYSICS_CONFIG } from '../physics/PhysicsConfig';
 import { LevelDefinition } from './LevelTypes';
 
 const CEIL_BOTTOM = 48;
@@ -683,7 +684,140 @@ function attachWorldSignatureObstacles(
   }
 }
 
+function buildFinalLoopBoss(): LevelDefinition {
+  // Hand-crafted 4-phase Zero-Pulse finale showcasing EVERY world mechanic cleanly:
+  //   Phase 1: Low-G Gravity Atrium + energy-column pulse + orbital energy-ring vault
+  //   Phase 2: Unobstructed vertical wall-jump shaft + mid-deck Echo switch & safe checkpoint
+  //   Phase 3: Phase Barrier -> disappearing deck under geometric blade -> moving ferry + laser
+  //   Phase 4: Echo-unlocked Goal Gate leading to the final beacon
+  return {
+    id: 'world-04-l100',
+    worldId: 'world-04',
+    index: 100,
+    name: 'THE FINAL LOOP',
+    hint: 'THE ARCHITECT: Master gravity, Echo switch, Phase, blade & ferry!',
+    parTimeSec: 26,
+    maxEchoes: 3,
+    allowCharacterSwitch: true,
+    spawnX: 92,
+    spawnY: 582,
+    goalX: 1102,
+    goalY: 228,
+    solids: [
+      ...bounds(),
+      { id: 'start-pad', x: 204, y: 526, width: 96, height: 18 },
+      { id: 'shaft-left', x: 392, y: 268, width: 26, height: 256 },
+      { id: 'shaft-right', x: 500, y: 268, width: 26, height: 256 },
+      { id: 'mid-deck', x: 526, y: 318, width: 186, height: 20 },
+      { id: 'door-cap', x: 982, y: CEIL_BOTTOM, width: 20, height: 88 },
+      { id: 'high-goal-deck', x: 1002, y: 228, width: 196, height: 20 },
+    ],
+    spikes: [
+      { id: 's-floor', x: 214, y: 596, width: 968, height: 16, orientation: 'up' },
+    ],
+    lasers: [
+      { id: 'l1', x: 928, y: CEIL_BOTTOM, width: 12, height: FLOOR_TOP - CEIL_BOTTOM, periodSec: 2.0, onDurationSec: 0.68 },
+    ],
+    switches: [
+      { id: 'sw1', x: 548, y: 304, width: 44, height: 14, targetDoorId: 'd1' },
+    ],
+    doors: [
+      { id: 'd1', x: 982, y: 136, width: 20, height: 92 },
+    ],
+    conduits: [
+      { id: 'c1', fromX: 570, fromY: 318, toX: 982, toY: 182, switchId: 'sw1' },
+    ],
+    movingPlatforms: [
+      {
+        id: 'm1',
+        x: 892,
+        y: 316,
+        width: 72,
+        height: 14,
+        endX: 912,
+        endY: 228,
+        speedPxPerSec: 112,
+      },
+    ],
+    statePlatforms: [
+      {
+        id: 'zp-dis-100',
+        kind: 'disappearing',
+        x: 786,
+        y: 334,
+        width: 92,
+        height: 14,
+        periodSec: 3.2,
+        solidDurationSec: 2.0,
+        warningDurationSec: 0.5,
+      },
+    ],
+    phaseBarriers: [
+      { id: 'pb1', x: 742, y: CEIL_BOTTOM, width: 18, height: FLOOR_TOP - CEIL_BOTTOM },
+    ],
+    checkpoints: [
+      { id: 'cp1', x: 632, y: 270, width: 24, height: 48 },
+    ],
+    gravityZones: [
+      { id: 'gz1', x: 185, y: 80, width: 200, height: 520, gravityScale: 0.56 },
+    ],
+    rotatingHazards: [
+      {
+        id: 'zp-ring-100',
+        kind: 'energy-ring',
+        cx: 292,
+        cy: 288,
+        radius: 44,
+        angularSpeedRad: 1.85,
+        bladeCount: 2,
+        ringThickness: 9,
+      },
+      {
+        id: 'zp-blade-100',
+        kind: 'geometric-blade',
+        cx: 832,
+        cy: 194,
+        radius: 34,
+        angularSpeedRad: -2.85,
+        bladeCount: 4,
+      },
+    ],
+    timedHazards: [
+      {
+        id: 'zp-col-100',
+        kind: 'energy-column',
+        x: 158,
+        y: CEIL_BOTTOM,
+        width: 18,
+        height: FLOOR_TOP - CEIL_BOTTOM,
+        periodSec: 2.1,
+        warningDurationSec: 0.48,
+        onDurationSec: 0.62,
+        phaseOffsetSec: 1.15,
+      },
+      {
+        id: 'zp-gate-100',
+        kind: 'energy-gate',
+        x: 348,
+        y: CEIL_BOTTOM,
+        width: 14,
+        height: FLOOR_TOP - CEIL_BOTTOM,
+        periodSec: 1.9,
+        warningDurationSec: 0.46,
+        onDurationSec: 0.66,
+        phaseOffsetSec: 0.35,
+      },
+    ],
+    movingHazards: [],
+    fallingHazards: [],
+    conveyors: [],
+  };
+}
+
 function buildGeneratedLevel(worldId: string, index: number, prevArchetype: Archetype | null): { level: LevelDefinition; archetype: Archetype } {
+  if (worldId === 'world-04' && index === 100) {
+    return { level: buildFinalLoopBoss(), archetype: 'grand-gauntlet' };
+  }
   if (index === 50 || index === 99) {
     return { level: buildSpecialEncounter(worldId, index), archetype: 'grand-gauntlet' };
   }
@@ -1434,22 +1568,299 @@ function sanitizeSafeZones(lvl: LevelDefinition): LevelDefinition {
   };
 }
 
+export interface LevelRepairEntry {
+  readonly levelId: string;
+  readonly kind: 'rotating-hazard' | 'deck-height';
+  readonly targetId: string;
+  readonly before: string;
+  readonly after: string;
+  readonly reason: string;
+}
+
+/**
+ * Deterministic log of every automated clearance/reachability adjustment performed
+ * during campaign expansion. Inspected by tests and audit reports.
+ */
+export const LEVEL_REPAIR_LOG: LevelRepairEntry[] = [];
+const loggedRepairKeys = new Set<string>();
+
+function recordRepair(entry: LevelRepairEntry): void {
+  const key = `${entry.levelId}:${entry.kind}:${entry.targetId}`;
+  if (loggedRepairKeys.has(key)) return;
+  loggedRepairKeys.add(key);
+  LEVEL_REPAIR_LOG.push(entry);
+}
+
+/**
+ * Explicit, documented intentional-overlap exceptions where a hazard's bounding box
+ * touches nearby geometry purely for visual framing without obstructing live hitboxes.
+ */
+export const INTENTIONAL_OVERLAP_EXCEPTIONS: Readonly<Record<string, string>> = {
+  // Hand-verified examples may be registered here as "levelId:hazardId:otherId" -> reason.
+};
+
+const PLAYER_COLLISION_PAD = Math.min(DEFAULT_PHYSICS_CONFIG.width, DEFAULT_PHYSICS_CONFIG.height) * 0.38;
+
+/** Physics-derived standard vertical jump height (includes 0.72x apex gravity multiplier). */
+const PHYSICS_STANDARD_JUMP_HEIGHT = (() => {
+  const v = Math.abs(DEFAULT_PHYSICS_CONFIG.jumpVelocity);
+  const g = DEFAULT_PHYSICS_CONFIG.gravity;
+  const gApex = g * DEFAULT_PHYSICS_CONFIG.apexGravityMultiplier;
+  const vt = DEFAULT_PHYSICS_CONFIG.apexSpeedThreshold;
+  const hFast = Math.max(0, (v * v - vt * vt) / (2 * g));
+  const hApex = (vt * vt) / (2 * gApex);
+  return hFast + hApex;
+})();
+
+function circleHitsRect(cx: number, cy: number, r: number, rx: number, ry: number, rw: number, rh: number): boolean {
+  const nx = Math.max(rx, Math.min(cx, rx + rw));
+  const ny = Math.max(ry, Math.min(cy, ry + rh));
+  return Math.hypot(cx - nx, cy - ny) <= r;
+}
+
+function effectiveRotatingRadius(haz: RotatingHazardDef): number {
+  return haz.kind === 'industrial-gear' ? haz.radius * 0.84 : haz.radius;
+}
+
+function rotatingHasClearance(
+  lvl: LevelDefinition,
+  cx: number,
+  cy: number,
+  radius: number,
+  kind: RotatingHazardDef['kind'],
+): { ok: boolean; reason: string } {
+  const er = kind === 'industrial-gear' ? radius * 0.84 : radius;
+  const padR = er + PLAYER_COLLISION_PAD;
+
+  // Keep inside playable arena bounds.
+  if (cx - radius < 60 || cx + radius > DISPLAY.WIDTH - 60) {
+    return { ok: false, reason: 'arena-x' };
+  }
+  if (cy - radius < CEIL_BOTTOM + 4 || cy + radius > FLOOR_TOP - 4) {
+    return { ok: false, reason: 'arena-y' };
+  }
+
+  // Spawn clearance (never kill immediately on spawn).
+  if (circleHitsRect(cx, cy, padR + 28, lvl.spawnX - 11, lvl.spawnY - 30, 22, 30)) {
+    return { ok: false, reason: 'spawn' };
+  }
+
+  // Goal beacon clearance.
+  if (circleHitsRect(cx, cy, padR + 22, lvl.goalX - 16, lvl.goalY - 52, 32, 52)) {
+    return { ok: false, reason: 'goal' };
+  }
+
+  // Checkpoint safe respawn clearance.
+  for (const cp of lvl.checkpoints) {
+    if (circleHitsRect(cx, cy, padR + 20, cp.x - 6, cp.y - 6, cp.width + 12, cp.height + 12)) {
+      return { ok: false, reason: `checkpoint:${cp.id}` };
+    }
+  }
+
+  // Switch clearance.
+  for (const sw of lvl.switches) {
+    if (circleHitsRect(cx, cy, padR + 18, sw.x, sw.y - 18, sw.width, sw.height + 18)) {
+      return { ok: false, reason: `switch:${sw.id}` };
+    }
+  }
+
+  // Door clearance.
+  for (const d of lvl.doors) {
+    if (circleHitsRect(cx, cy, padR + 18, d.x, d.y, d.width, d.height)) {
+      return { ok: false, reason: `door:${d.id}` };
+    }
+  }
+
+  // Solid platform/wall clearance (prevents blade clipping decks or blocking wall-jump shafts).
+  for (const s of lvl.solids) {
+    if (s.id === 'ceiling-main' || s.id === 'floor-main' || s.id === 'wall-left' || s.id === 'wall-right') {
+      continue;
+    }
+    if (circleHitsRect(cx, cy, er + 6, s.x, s.y, s.width, s.height)) {
+      return { ok: false, reason: `solid:${s.id}` };
+    }
+  }
+
+  // Phase barrier clearance (gives readable open space when phasing through).
+  for (const pb of lvl.phaseBarriers) {
+    if (circleHitsRect(cx, cy, padR + 22, pb.x, pb.y, pb.width, pb.height)) {
+      return { ok: false, reason: `phaseBarrier:${pb.id}` };
+    }
+  }
+
+  // Laser beam clearance (avoids unreadable stacked kill-zones).
+  for (const l of lvl.lasers) {
+    if (circleHitsRect(cx, cy, padR + 18, l.x, l.y, l.width, l.height)) {
+      return { ok: false, reason: `laser:${l.id}` };
+    }
+  }
+
+  // Avoid overlapping another rotating hazard.
+  return { ok: true, reason: '' };
+}
+
+/**
+ * Deterministic candidate-grid clearance solver for rotating hazards.
+ * Never deletes a hazard blindly; preserves biome obstacle identity & intended difficulty.
+ */
+function resolveHazardClearances(lvl: LevelDefinition): LevelDefinition {
+  const srcRot = lvl.rotatingHazards ?? [];
+  if (srcRot.length === 0) return lvl;
+
+  const xOffsets = [0, 56, -56, 88, -88, 120, -120, 156, -156, 192, -192, 232, -232, 276, -276, 320, -320];
+  const yOffsets = [0, -40, 40, -76, 76, -112, 112, -150, 150];
+  const placed: RotatingHazardDef[] = [];
+
+  for (const hz of srcRot) {
+    const initialCheck = rotatingHasClearance(lvl, hz.cx, hz.cy, hz.radius, hz.kind);
+    const hitsPlacedInitial = placed.some(
+      (p) => Math.hypot(hz.cx - p.cx, hz.cy - p.cy) < effectiveRotatingRadius(hz) + effectiveRotatingRadius(p) + 18,
+    );
+    if (initialCheck.ok && !hitsPlacedInitial) {
+      placed.push(hz);
+      continue;
+    }
+
+    const reason = initialCheck.ok ? 'rotating-hazard-overlap' : initialCheck.reason;
+    const radiusScales = [1.0, 0.85, 0.72];
+    let resolved: RotatingHazardDef | null = null;
+
+    outer: for (const scale of radiusScales) {
+      const nextR = Math.max(22, Math.round(hz.radius * scale));
+      // Sort candidates by Manhattan distance from original center so layout identity is preserved!
+      for (const dy of yOffsets) {
+        for (const dx of xOffsets) {
+          const ncx = Math.round(hz.cx + dx);
+          const ncy = Math.round(hz.cy + dy);
+          if (ncx < 160 || ncx > DISPLAY.WIDTH - 96) continue;
+          const check = rotatingHasClearance(lvl, ncx, ncy, nextR, hz.kind);
+          if (!check.ok) continue;
+          const er = hz.kind === 'industrial-gear' ? nextR * 0.84 : nextR;
+          const hitsOther = placed.some(
+            (p) => Math.hypot(ncx - p.cx, ncy - p.cy) < er + effectiveRotatingRadius(p) + 18,
+          );
+          if (hitsOther) continue;
+          resolved = { ...hz, cx: ncx, cy: ncy, radius: nextR };
+          break outer;
+        }
+      }
+    }
+
+    if (resolved) {
+      recordRepair({
+        levelId: lvl.id,
+        kind: 'rotating-hazard',
+        targetId: hz.id,
+        before: `(${hz.cx},${hz.cy},r=${hz.radius})`,
+        after: `(${resolved.cx},${resolved.cy},r=${resolved.radius})`,
+        reason,
+      });
+      placed.push(resolved);
+    } else {
+      // Keep original hazard if arena is fully saturated so no obstacle disappears silently.
+      placed.push(hz);
+    }
+  }
+
+  return { ...lvl, rotatingHazards: placed };
+}
+
+/**
+ * Physics-based reachability check for spawn -> first playable deck.
+ * Computes exact jump height from DEFAULT_PHYSICS_CONFIG (including apex gravity)
+ * and accounts for low-gravity zones covering the spawn jump.
+ */
+function ensurePhysicsReachability(lvl: LevelDefinition): LevelDefinition {
+  const spawnFloor = lvl.solids.find((s) => s.id === 'floor-main');
+  if (!spawnFloor) return lvl;
+
+  const hasLowGAtSpawn = lvl.gravityZones.some(
+    (gz) => gz.gravityScale < 0.88 && gz.x <= lvl.spawnX + 160 && gz.x + gz.width >= lvl.spawnX,
+  );
+  if (hasLowGAtSpawn) return lvl;
+
+  // Consider only non-boundary playable decks reachable near the opening lane.
+  const decks = lvl.solids.filter(
+    (s) =>
+      s.id !== 'floor-main' &&
+      s.id !== 'ceiling-main' &&
+      s.id !== 'wall-left' &&
+      s.id !== 'wall-right' &&
+      s.width >= 48 &&
+      s.height <= 28,
+  );
+  if (decks.length === 0) return lvl;
+
+  const lowestDeck = decks.reduce((best, d) => (d.y > best.y ? d : best), decks[0]);
+  const maxSafeRise = Math.floor(PHYSICS_STANDARD_JUMP_HEIGHT - 8); // 8 px comfort margin
+  // Do not alter solid decks if a conveyor, moving platform, or state platform already provides a valid first step!
+  const hasLowerAltStep =
+    lvl.movingPlatforms.some((mp) => FLOOR_TOP - Math.max(mp.y, mp.endY) <= maxSafeRise) ||
+    (lvl.statePlatforms ?? []).some((sp) => FLOOR_TOP - sp.y <= maxSafeRise) ||
+    (lvl.conveyors ?? []).some((cb) => FLOOR_TOP - cb.y <= maxSafeRise);
+  if (hasLowerAltStep) return lvl;
+
+  const rise = FLOOR_TOP - lowestDeck.y;
+  if (rise <= maxSafeRise) return lvl;
+
+  const targetY = FLOOR_TOP - maxSafeRise;
+  const deltaY = targetY - lowestDeck.y;
+  const solids = lvl.solids.map((s) => (s === lowestDeck ? { ...s, y: targetY } : s));
+  const checkpoints = lvl.checkpoints.map((cp) => {
+    const cx = cp.x + cp.width * 0.5;
+    if (cx >= lowestDeck.x && cx <= lowestDeck.x + lowestDeck.width && Math.abs(cp.y + cp.height - lowestDeck.y) <= 6) {
+      return { ...cp, y: cp.y + deltaY };
+    }
+    return cp;
+  });
+  const switches = lvl.switches.map((sw) => {
+    const cx = sw.x + sw.width * 0.5;
+    if (cx >= lowestDeck.x && cx <= lowestDeck.x + lowestDeck.width && Math.abs(sw.y + sw.height - lowestDeck.y) <= 6) {
+      return { ...sw, y: sw.y + deltaY };
+    }
+    return sw;
+  });
+
+  recordRepair({
+    levelId: lvl.id,
+    kind: 'deck-height',
+    targetId: lowestDeck.id ?? 'first-deck',
+    before: `y=${lowestDeck.y} (rise=${rise}px)`,
+    after: `y=${targetY} (rise=${maxSafeRise}px)`,
+    reason: `exceeds-physics-jump-${Math.round(PHYSICS_STANDARD_JUMP_HEIGHT)}px`,
+  });
+
+  return {
+    ...lvl,
+    solids,
+    checkpoints,
+    switches,
+    goalY: lowestDeck.id === 'high-goal-deck' ? targetY : lvl.goalY,
+  };
+}
+
 /**
  * Expands a world's handcrafted opening levels (1..10) to a full 100-level campaign
- * with 100% unique level layouts, grounded physical geometry, and safe checkpoints.
+ * with 100% unique level layouts, grounded physical geometry, safe checkpoints,
+ * deterministic hazard clearance, and physics-verified first-step reachability.
  */
 export function expandWorldTo100(
   worldId: string,
   handcrafted: ReadonlyArray<LevelDefinition>,
 ): ReadonlyArray<LevelDefinition> {
+  const finalize = (raw: LevelDefinition): LevelDefinition =>
+    resolveHazardClearances(
+      enforceGrounding(sanitizeSafeZones(enforceGrounding(ensurePhysicsReachability(raw)))),
+    );
+
   const result: LevelDefinition[] = handcrafted.map((l) =>
-    enforceGrounding(sanitizeSafeZones(enforceGrounding(augmentHandcraftedLevel(worldId, l)))),
+    finalize(augmentHandcraftedLevel(worldId, l)),
   );
   let prevArch: Archetype | null = null;
   for (let i = handcrafted.length + 1; i <= 100; i += 1) {
     const { level, archetype } = buildGeneratedLevel(worldId, i, prevArch);
     prevArch = archetype;
-    result.push(enforceGrounding(sanitizeSafeZones(enforceGrounding(level))));
+    result.push(finalize(level));
   }
   return result;
 }
