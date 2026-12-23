@@ -1,0 +1,22 @@
+{
+  "name": "DEADLOOP — The Last Reset",
+  "short_name": "DEADLOOP",
+  "description": "Hardcore 2D precision platformer. Every failure brings you closer to the truth.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#06050e",
+  "theme_color": "#1f1425",
+  "icons": [
+    {
+      "src": "./assets/ui/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/ui/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ]
+}

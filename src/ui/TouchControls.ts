@@ -149,9 +149,10 @@ export class TouchControls {
     // Top-right utility buttons (clear of left level title and center playfield).
     const util = document.createElement('div');
     util.className = 'dl-touch-util';
+    const fsBtn = this.createButton('⛶', 'dl-touch-btn dl-btn-util', '#38d9a9', 'Enter horizontal fullscreen');
     const resetBtn = this.createButton('↻', 'dl-touch-btn dl-btn-util', '#ff924c', 'Restart level');
     const pauseBtn = this.createButton('⏸', 'dl-touch-btn dl-btn-util', '#ffe4b8', 'Pause game');
-    util.append(resetBtn, pauseBtn);
+    util.append(fsBtn, resetBtn, pauseBtn);
 
     // Top-left crisp viewport-native HUD strip (readable Retina text at any phone/tablet zoom).
     const hud = document.createElement('div');
@@ -194,6 +195,12 @@ export class TouchControls {
     );
     this.bindTapButton(echoBtn, () => this.input.triggerVirtualEcho());
     this.bindTapButton(swapBtn, () => this.input.triggerVirtualSwitch());
+    this.bindTapButton(fsBtn, () => {
+      const enter = (window as unknown as { __deadloopEnterLandscape?: () => void }).__deadloopEnterLandscape;
+      if (typeof enter === 'function') {
+        enter();
+      }
+    });
     this.bindTapButton(resetBtn, () => this.input.triggerVirtualRestart());
     this.bindTapButton(pauseBtn, () => this.input.triggerVirtualPause());
 

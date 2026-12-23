@@ -12,26 +12,36 @@ export {
   SIMULATION,
 } from './Constants';
 
+/** Capped Retina/HiDPI scale factor so phones stay razor-sharp AND locked at 60 FPS. */
+export function getRenderDpr(): number {
+  if (typeof window === 'undefined') return 1;
+  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+}
+
 export function createPhaserConfig(
   parent: string | HTMLElement,
   scenes: Phaser.Types.Scenes.SceneType[],
 ): Phaser.Types.Core.GameConfig {
+  const dpr = getRenderDpr();
+  const cssW = typeof window !== 'undefined' ? Math.max(1, window.innerWidth) : DISPLAY.WIDTH;
+  const cssH = typeof window !== 'undefined' ? Math.max(1, window.innerHeight) : DISPLAY.HEIGHT;
+
   return {
     type: Phaser.AUTO,
     parent,
-    width: DISPLAY.WIDTH,
-    height: DISPLAY.HEIGHT,
+    width: Math.round(cssW * dpr),
+    height: Math.round(cssH * dpr),
     backgroundColor: PALETTE.bgVoid,
     scene: scenes,
     scale: {
-      mode: Phaser.Scale.RESIZE,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: '100%',
-      height: '100%',
+      mode: Phaser.Scale.NONE,
+      autoCenter: Phaser.Scale.NO_CENTER,
+      width: Math.round(cssW * dpr),
+      height: Math.round(cssH * dpr),
     },
     render: {
-      pixelArt: true,
-      antialias: false,
+      pixelArt: false,
+      antialias: true,
       roundPixels: true,
       powerPreference: 'high-performance',
     },

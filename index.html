@@ -14,6 +14,7 @@
     <title>DEADLOOP — The Last Reset</title>
     <link rel="icon" type="image/png" sizes="64x64" href="./assets/ui/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/ui/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.json" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="DEADLOOP" />
     <meta property="og:title" content="DEADLOOP — The Last Reset" />
@@ -115,6 +116,23 @@
         touch-action: manipulation;
       }
 
+      #rotate-hint button.primary-landscape {
+        background: #f56b2b;
+        color: #ffffff;
+        border-color: #ffe377;
+        font-size: 13px;
+        min-width: 240px;
+        min-height: 48px;
+      }
+
+      #rotate-hint button.secondary-portrait {
+        background: rgba(59, 43, 69, 0.72);
+        color: #d2d8e8;
+        border-color: rgba(160, 174, 210, 0.6);
+        font-size: 11px;
+        min-height: 40px;
+      }
+
       @keyframes deadloop-tilt {
         0%, 100% { transform: rotate(0deg); }
         50% { transform: rotate(-90deg); }
@@ -186,7 +204,7 @@
         position: fixed;
         top: calc(env(safe-area-inset-top) + 8px);
         left: calc(env(safe-area-inset-left) + 10px);
-        right: calc(env(safe-area-inset-right) + 122px);
+        right: calc(env(safe-area-inset-right) + 178px);
         max-width: 390px;
         padding: 6px 10px;
         background: rgba(16, 10, 26, 0.8);
@@ -335,6 +353,7 @@
         width: 100% !important;
         height: 100% !important;
         outline: none;
+        image-rendering: auto;
       }
 
       noscript {
@@ -353,9 +372,28 @@
     <div id="rotate-hint" role="dialog" aria-label="Rotate device to landscape">
       <div class="icon">⟳</div>
       <div style="font-size:18px;font-weight:700;letter-spacing:0.14em;color:#ffd166;">ROTATE FOR BEST PLAY</div>
-      <div style="font-size:13px;color:#e6d8e8;max-width:280px;">DEADLOOP plays best in landscape mode with dual-thumb controls.</div>
-      <button type="button" onclick="this.parentElement.classList.add('dismissed')">PLAY IN PORTRAIT</button>
+      <div style="font-size:13px;color:#e6d8e8;max-width:290px;">Tap below to lock horizontal fullscreen with sharp Retina quality and dual-thumb controls.</div>
+      <button type="button" class="primary-landscape" onclick="window.__deadloopEnterLandscape && window.__deadloopEnterLandscape()">⛶  PLAY HORIZONTAL FULLSCREEN</button>
+      <button type="button" class="secondary-portrait" onclick="this.parentElement.classList.add('dismissed')">CONTINUE IN PORTRAIT</button>
     </div>
+    <script>
+      window.__deadloopEnterLandscape = async function () {
+        var el = document.documentElement;
+        try {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+        } catch (e) {}
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock('landscape');
+          }
+        } catch (e) {}
+        var hint = document.getElementById('rotate-hint');
+        if (hint && window.innerWidth > window.innerHeight) {
+          hint.classList.add('dismissed');
+        }
+      };
+    </script>
     <noscript>DEADLOOP requires JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
