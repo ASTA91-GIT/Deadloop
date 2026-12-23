@@ -30,6 +30,9 @@ export class PreloadScene extends BaseScene {
 
     this.loadProgress = 0;
     this.elapsedSec = 0;
+    if (typeof document !== 'undefined' && document.fonts?.load) {
+      void document.fonts.load('16px "Aero"');
+    }
     this.cameras.main.setBackgroundColor(0x05080d);
     this.buildKernelBackdrop();
     this.buildLoadingVisuals();

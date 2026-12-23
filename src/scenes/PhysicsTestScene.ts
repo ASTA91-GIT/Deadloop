@@ -371,7 +371,9 @@ export class PhysicsTestScene extends BaseScene {
     soundFX.updateFallWind(this.respawnTimer > 0 ? 0 : this.player.fallWindIntensity);
     soundFX.updateWallSlide(this.respawnTimer <= 0 && this.player.state.wallSliding);
 
-    this.timerText?.setText(`${this.runTimeSec.toFixed(2)}s`);
+    const timeLabel = `${this.runTimeSec.toFixed(2)}s`;
+    this.timerText?.setText(timeLabel);
+    this.touchControls?.updateHudTimer(timeLabel);
     this.updateStatusStrip();
 
     this.telemetryTimerMs += delta;
@@ -998,68 +1000,68 @@ export class PhysicsTestScene extends BaseScene {
 
   private buildHUDLabels(): void {
     const touch = isTouchDevice();
-    const rightMargin = touch ? 196 : 60;
-    const hudTop = touch ? 18 : 56;
-    const levelFont = touch ? '16px' : '12px';
-    const statusFont = touch ? '13px' : '10px';
-    const pillBg = touch ? '#181022' : undefined;
-    const pillPad = touch ? { x: 8, y: 3 } : undefined;
+    const titleStr = `W${this.world.index}-${String(this.level.index).padStart(2, '0')} // ${this.level.name}`;
 
-    this.add
-      .text(
-        touch ? 24 : 60,
-        hudTop,
-        `W${this.world.index}-${String(this.level.index).padStart(2, '0')} // ${this.level.name}`,
-        {
+    // On touch devices, use the crisp viewport-native CSS-pixel HUD strip instead of zoomed canvas text.
+    if (touch) {
+      this.touchControls?.setHudTitle(titleStr, this.world.accent);
+      this.toastText = this.add
+        .text(DISPLAY.WIDTH / 2, 118, '', {
           fontFamily: FONT_FAMILY,
-          fontSize: levelFont,
+          fontSize: '20px',
           fontStyle: 'bold',
-          color: this.world.accent,
-          letterSpacing: touch ? 1.5 : 2,
-          backgroundColor: pillBg,
-          padding: pillPad,
-        },
-      )
-      .setDepth(25);
-
-    if (!touch) {
-      this.add
-        .text(60, 74, this.level.hint, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
-          color: PALETTE.textSecondary,
+          color: '#38d9a9',
+          backgroundColor: '#181126',
+          padding: { x: 16, y: 8 },
         })
-        .setDepth(25);
+        .setOrigin(0.5)
+        .setAlpha(0)
+        .setDepth(35);
+      return;
     }
 
-    this.timerText = this.add
-      .text(DISPLAY.WIDTH - rightMargin, hudTop, '0.00s', {
+    this.add
+      .text(60, 56, titleStr, {
         fontFamily: FONT_FAMILY,
-        fontSize: touch ? '18px' : '15px',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: this.world.accent,
+        letterSpacing: 2,
+      })
+      .setDepth(25);
+
+    this.add
+      .text(60, 74, this.level.hint, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '10px',
+        color: PALETTE.textSecondary,
+      })
+      .setDepth(25);
+
+    this.timerText = this.add
+      .text(DISPLAY.WIDTH - 60, 56, '0.00s', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '15px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
-        backgroundColor: pillBg,
-        padding: pillPad,
       })
       .setOrigin(1, 0)
       .setDepth(25);
 
     this.statusText = this.add
-      .text(touch ? 24 : DISPLAY.WIDTH - 60, touch ? 48 : 76, '', {
+      .text(DISPLAY.WIDTH - 60, 76, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: statusFont,
+        fontSize: '10px',
         fontStyle: 'bold',
         color: '#9bf6ff',
-        backgroundColor: pillBg,
-        padding: pillPad,
       })
-      .setOrigin(touch ? 0 : 1, 0)
+      .setOrigin(1, 0)
       .setDepth(25);
 
     this.toastText = this.add
-      .text(DISPLAY.WIDTH / 2, touch ? 104 : 74, '', {
+      .text(DISPLAY.WIDTH / 2, 74, '', {
         fontFamily: FONT_FAMILY,
-        fontSize: touch ? '15px' : '12px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#38d9a9',
         backgroundColor: '#181126',
@@ -1071,12 +1073,12 @@ export class PhysicsTestScene extends BaseScene {
   }
 
   private updateStatusStrip(): void {
-    if (!this.statusText) return;
-    const abilityLabel = this.abilityState.kind === 'dash' ? 'DASH' : 'PHASE';
+    const isPhase = this.abilityState.characterId !== 'male';
+    const abilityLabel = isPhase ? 'PHASE' : 'DASH';
     const echoLabel = this.echoManager.isRecording
       ? '● REC ECHO'
       : `ECHO ${this.echoManager.echoCount}/${this.level.maxEchoes}`;
-    this.touchControls?.updateActionLabel(this.abilityState.kind === 'phase');
+    this.touchControls?.updateActionLabel(isPhase);
     this.touchControls?.updateEchoStatus(
       this.echoManager.isRecording,
       this.echoManager.echoCount,
@@ -1085,9 +1087,9 @@ export class PhysicsTestScene extends BaseScene {
     const streakLabel = PhysicsTestScene.flowStreak >= 2 ? `  ·  🔥 ×${PhysicsTestScene.flowStreak}` : '';
     const attempts = playerDataManager.getLevelRecord(this.level.id).attempts;
     const attemptPart = isTouchDevice() ? `  ·  TRY ${attempts}` : '';
-    this.statusText.setText(
-      `${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${attemptPart}${streakLabel}`,
-    );
+    const fullText = `${this.activeCharacter.name} [${abilityLabel}]  ·  ${echoLabel}  ·  ☠ ${this.deathsThisRun}${attemptPart}${streakLabel}`;
+    this.touchControls?.updateHudStatus(fullText);
+    this.statusText?.setText(fullText);
   }
 
   private renderStaticGeometry(): void {

@@ -100,10 +100,15 @@ export class TouchControls {
   private jumpBtn?: HTMLButtonElement;
   private actionBtn?: HTMLButtonElement;
   private echoBtn?: HTMLButtonElement;
+  private hudTitleEl?: HTMLSpanElement;
+  private hudTimerEl?: HTMLSpanElement;
+  private hudStatusEl?: HTMLDivElement;
   private destroyed = false;
   private lastActionIsPhase: boolean | null = null;
   private lastEchoLabel = '';
   private lastEchoRecording: boolean | null = null;
+  private lastHudTimer = '';
+  private lastHudStatus = '';
 
   constructor(_scene: Phaser.Scene, input: InputManager) {
     this.input = input;
@@ -148,7 +153,22 @@ export class TouchControls {
     const pauseBtn = this.createButton('⏸', 'dl-touch-btn dl-btn-util', '#ffe4b8', 'Pause game');
     util.append(resetBtn, pauseBtn);
 
-    root.append(dpad, actions, util);
+    // Top-left crisp viewport-native HUD strip (readable Retina text at any phone/tablet zoom).
+    const hud = document.createElement('div');
+    hud.className = 'dl-touch-hud';
+    const hudTop = document.createElement('div');
+    hudTop.className = 'dl-touch-hud-top';
+    const hudTitle = document.createElement('span');
+    hudTitle.className = 'dl-touch-hud-title';
+    const hudTimer = document.createElement('span');
+    hudTimer.className = 'dl-touch-hud-timer';
+    hudTimer.textContent = '0.00s';
+    hudTop.append(hudTitle, hudTimer);
+    const hudStatus = document.createElement('div');
+    hudStatus.className = 'dl-touch-hud-status';
+    hud.append(hudTop, hudStatus);
+
+    root.append(dpad, actions, util, hud);
     document.body.appendChild(root);
 
     this.rootEl = root;
@@ -157,6 +177,9 @@ export class TouchControls {
     this.jumpBtn = jumpBtn;
     this.actionBtn = actionBtn;
     this.echoBtn = echoBtn;
+    this.hudTitleEl = hudTitle;
+    this.hudTimerEl = hudTimer;
+    this.hudStatusEl = hudStatus;
 
     this.bindDirectionalPad(dpad, leftBtn, rightBtn);
     this.bindHeldButton(
@@ -356,6 +379,24 @@ export class TouchControls {
     }
   }
 
+  setHudTitle(title: string, accentHexColor: string): void {
+    if (!this.hudTitleEl) return;
+    this.hudTitleEl.textContent = title;
+    this.hudTitleEl.style.color = accentHexColor;
+  }
+
+  updateHudTimer(label: string): void {
+    if (!this.hudTimerEl || label === this.lastHudTimer) return;
+    this.lastHudTimer = label;
+    this.hudTimerEl.textContent = label;
+  }
+
+  updateHudStatus(label: string): void {
+    if (!this.hudStatusEl || label === this.lastHudStatus) return;
+    this.lastHudStatus = label;
+    this.hudStatusEl.textContent = label;
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -371,5 +412,8 @@ export class TouchControls {
     this.jumpBtn = undefined;
     this.actionBtn = undefined;
     this.echoBtn = undefined;
+    this.hudTitleEl = undefined;
+    this.hudTimerEl = undefined;
+    this.hudStatusEl = undefined;
   }
 }

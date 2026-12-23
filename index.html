@@ -26,6 +26,7 @@
     <meta name="twitter:title" content="DEADLOOP — The Last Reset" />
     <meta name="twitter:description" content="Hardcore 2D precision platformer. Every failure brings you closer to the truth." />
     <meta name="twitter:image" content="https://deadloopv1.vercel.app/assets/ui/og-image.jpg" />
+    <link rel="preload" href="./assets/fonts/Aero.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -34,6 +35,14 @@
     />
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
     <style>
+      @font-face {
+        font-family: "Aero";
+        src: url("./assets/fonts/Aero.ttf") format("truetype");
+        font-weight: 400 800;
+        font-style: normal;
+        font-display: swap;
+      }
+
       *,
       *::before,
       *::after {
@@ -49,7 +58,7 @@
         overflow: hidden;
         background-color: #1f1425;
         color: #fff6e9;
-        font-family: "Oxanium", "Segoe UI", system-ui, -apple-system, sans-serif;
+        font-family: "Aero", "Oxanium", "Segoe UI", system-ui, -apple-system, sans-serif;
         -webkit-user-select: none;
         user-select: none;
         -webkit-touch-callout: none;
@@ -127,7 +136,7 @@
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
-        font-family: "Oxanium", "Segoe UI", system-ui, sans-serif;
+        font-family: "Aero", "Oxanium", "Segoe UI", system-ui, sans-serif;
       }
 
       .dl-touch-root.is-hidden {
@@ -170,6 +179,59 @@
         display: flex;
         gap: 8px;
         pointer-events: none;
+      }
+
+      /* Crisp viewport-native mobile HUD (replaces unreadable zoomed canvas text on touch devices). */
+      .dl-touch-hud {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + 8px);
+        left: calc(env(safe-area-inset-left) + 10px);
+        right: calc(env(safe-area-inset-right) + 122px);
+        max-width: 390px;
+        padding: 6px 10px;
+        background: rgba(16, 10, 26, 0.8);
+        border: 1.5px solid rgba(245, 136, 53, 0.55);
+        border-radius: 6px;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      }
+
+      .dl-touch-hud-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .dl-touch-hud-title {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #f58835;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .dl-touch-hud-timer {
+        font-size: 12px;
+        font-weight: 700;
+        color: #fff6e9;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .dl-touch-hud-status {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: #9bf6ff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .dl-touch-btn {
