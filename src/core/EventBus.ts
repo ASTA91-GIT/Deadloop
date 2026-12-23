@@ -1,3 +1,5 @@
+import type { GraphicsPreset } from './GraphicsSettings';
+
 export type EventHandler<TPayload = void> = (payload: TPayload) => void;
 
 /**
@@ -17,6 +19,10 @@ export interface GameEventMap {
   };
   'window:blur': undefined;
   'window:focus': undefined;
+  'graphics:changed': {
+    preset: GraphicsPreset;
+    showFpsCounter: boolean;
+  };
 }
 
 type EventKey = keyof GameEventMap;

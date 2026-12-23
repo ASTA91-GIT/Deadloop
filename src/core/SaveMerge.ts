@@ -117,6 +117,14 @@ function sanitizeLegacy(raw: unknown): SaveDataV1 {
         typeof p.settings?.debugOverlayDefault === 'boolean'
           ? p.settings.debugOverlayDefault
           : base.settings.debugOverlayDefault,
+      graphicsPreset:
+        p.settings?.graphicsPreset === 'balanced' || p.settings?.graphicsPreset === 'performance'
+          ? p.settings.graphicsPreset
+          : 'quality',
+      showFpsCounter:
+        typeof p.settings?.showFpsCounter === 'boolean'
+          ? p.settings.showFpsCounter
+          : base.settings.showFpsCounter,
     },
   };
 }

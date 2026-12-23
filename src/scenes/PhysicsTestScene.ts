@@ -10,6 +10,7 @@ import { BaseScene } from './BaseScene';
 import { gameEvents } from '../core/EventBus';
 import { FixedTimestep } from '../core/FixedTimestep';
 import { DISPLAY, FONT_FAMILY, PALETTE, SIMULATION } from '../core/GameConfig';
+import { getGraphicsProfile } from '../core/GraphicsSettings';
 import { gameState } from '../core/GameState';
 import { InputManager } from '../core/InputManager';
 import { playerDataManager } from '../core/PlayerDataManager';
@@ -234,19 +235,19 @@ export class PhysicsTestScene extends BaseScene {
         onFootstep: (running) => soundFX.footstep(running),
         onLand: (impact) => {
           soundFX.land(impact);
-          if (saveManager.current.settings.screenShake && impact > 0.72) {
+          if (this.canShake() && impact > 0.72) {
             this.cameras.main.shake(90, 0.004 * impact);
           }
         },
         onFlatSplat: () => {
           soundFX.flatSplat();
-          if (saveManager.current.settings.screenShake) {
+          if (this.canShake()) {
             this.cameras.main.shake(210, 0.014);
           }
         },
         onHurt: () => {
           soundFX.hurt();
-          if (saveManager.current.settings.screenShake) {
+          if (this.canShake()) {
             this.cameras.main.shake(120, 0.007);
           }
         },
@@ -478,7 +479,7 @@ export class PhysicsTestScene extends BaseScene {
         );
         this.abilities.reset(this.abilityState, this.activeCharacter.group);
         this.echoManager.resetPlaybacks();
-        if (saveManager.current.settings.particlesEnabled) {
+        if (this.canDecorParticles()) {
           this.cameras.main.flash(90, 255, 228, 184, false);
         }
       }
@@ -508,7 +509,7 @@ export class PhysicsTestScene extends BaseScene {
       this.level.checkpoints,
       extras,
     );
-    if (mechEvents.slabFell && saveManager.current.settings.screenShake) {
+    if (mechEvents.slabFell && this.canShake()) {
       this.cameras.main.shake(90, 0.005);
     }
     if (mechEvents.platformCrumbled) {
@@ -583,7 +584,7 @@ export class PhysicsTestScene extends BaseScene {
     );
     if (triggered === 'dash') {
       soundFX.dash();
-      if (saveManager.current.settings.screenShake) this.cameras.main.shake(75, 0.005);
+      if (this.canShake()) this.cameras.main.shake(75, 0.005);
     } else if (triggered === 'phase') {
       soundFX.phase();
     }
@@ -694,13 +695,23 @@ export class PhysicsTestScene extends BaseScene {
     this.checkGoalReached();
   }
 
+  private canShake(): boolean {
+    const st = saveManager.current.settings;
+    return st.screenShake && getGraphicsProfile(st.graphicsPreset).allowScreenShake;
+  }
+
+  private canDecorParticles(): boolean {
+    const st = saveManager.current.settings;
+    return st.particlesEnabled && getGraphicsProfile(st.graphicsPreset).particleFactor > 0;
+  }
+
   private triggerDeath(): void {
     this.respawnTimer = 0.18;
     this.deathsThisRun += 1;
     PhysicsTestScene.flowStreak = 0;
     soundFX.death();
     this.player?.triggerHurt();
-    if (saveManager.current.settings.screenShake) {
+    if (this.canShake()) {
       this.cameras.main.shake(160, 0.014);
     }
     const unlocked = playerDataManager.recordDeath(this.level.id);
@@ -727,7 +738,7 @@ export class PhysicsTestScene extends BaseScene {
     crazyGames.gameplayStop();
     crazyGames.happytime();
 
-    if (saveManager.current.settings.screenShake) {
+    if (this.canShake()) {
       this.cameras.main.shake(160, 0.008);
     }
 

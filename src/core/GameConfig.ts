@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { DISPLAY, PALETTE } from './Constants';
+import { getEffectiveDpr, GraphicsPreset } from './GraphicsSettings';
+import { saveManager } from './SaveManager';
 
 export {
   DISPLAY,
@@ -12,10 +14,10 @@ export {
   SIMULATION,
 } from './Constants';
 
-/** Capped Retina/HiDPI scale factor so phones stay razor-sharp AND locked at 60 FPS. */
-export function getRenderDpr(): number {
+/** Capped Retina/HiDPI scale factor honoring the active graphics preset without altering world coords. */
+export function getRenderDpr(preset: GraphicsPreset = saveManager.current.settings.graphicsPreset): number {
   if (typeof window === 'undefined') return 1;
-  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+  return getEffectiveDpr(preset, window.devicePixelRatio || 1);
 }
 
 export function createPhaserConfig(

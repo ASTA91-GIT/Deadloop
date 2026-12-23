@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ANIMATED_SUITS, CharacterEntry } from '../characters/RosterCatalog';
 import { PALETTE } from '../core/Constants';
+import { getGraphicsProfile } from '../core/GraphicsSettings';
 import { saveManager } from '../core/SaveManager';
 import { PlayerPhysicsInput, PlayerPhysicsState, SolidRect } from '../physics/CollisionTypes';
 import { DEFAULT_PHYSICS_CONFIG, PhysicsConfig } from '../physics/PhysicsConfig';
@@ -216,7 +217,8 @@ export class Player {
       s.vy = -170;
       s.grounded = false;
     }
-    if (saveManager.current.settings.particlesEnabled) {
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
+    if (saveManager.current.settings.particlesEnabled && gfx.particleFactor > 0) {
       this.emitBurst(s.x + s.width * 0.5, s.y + s.height * 0.5, 9, 0xff4d6d, 1.35);
     }
     this.hooks.onHurt?.();
@@ -296,7 +298,8 @@ export class Player {
       this.lastFallDistance = 0;
     }
 
-    const particlesOn = saveManager.current.settings.particlesEnabled;
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
+    const particlesOn = saveManager.current.settings.particlesEnabled && gfx.particleFactor > 0;
     const accent = this.character.accentHex;
 
     // Takeoff burst.
@@ -462,8 +465,11 @@ export class Player {
   }
 
   private emitBurst(cx: number, cy: number, count: number, color: number, power: number): void {
-    for (let i = 0; i < count; i += 1) {
-      const spread = (i / Math.max(1, count - 1) - 0.5) * 2;
+    const factor = getGraphicsProfile(saveManager.current.settings.graphicsPreset).particleFactor;
+    if (factor <= 0) return;
+    const scaledCount = Math.max(1, Math.round(count * factor));
+    for (let i = 0; i < scaledCount; i += 1) {
+      const spread = (i / Math.max(1, scaledCount - 1) - 0.5) * 2;
       this.spawnParticle(
         cx + spread * 6,
         cy - 2,
@@ -541,15 +547,17 @@ export class Player {
     this.sprite.setPosition(rx + s.width * 0.5, ry + s.height + 1);
     this.sprite.setFlipX(s.wallSliding ? s.touchingWallLeft : s.facing < 0);
 
-    const auraCol =
-      this.hurtTimer > 0
-        ? 0xff4d6d
-        : this.flatTimer > 0
-          ? PALETTE.amberHex
-          : this.character.accentHex;
-    const auraY = this.flatTimer > 0 ? ry + s.height - 6 : ry + s.height - 26;
-    g.fillStyle(auraCol, this.hurtTimer > 0 || this.flatTimer > 0 ? 0.22 : 0.12);
-    g.fillCircle(rx + s.width * 0.5, auraY, this.flatTimer > 0 ? 22 : 16);
+    if (getGraphicsProfile(saveManager.current.settings.graphicsPreset).decorativeGlow) {
+      const auraCol =
+        this.hurtTimer > 0
+          ? 0xff4d6d
+          : this.flatTimer > 0
+            ? PALETTE.amberHex
+            : this.character.accentHex;
+      const auraY = this.flatTimer > 0 ? ry + s.height - 6 : ry + s.height - 26;
+      g.fillStyle(auraCol, this.hurtTimer > 0 || this.flatTimer > 0 ? 0.22 : 0.12);
+      g.fillCircle(rx + s.width * 0.5, auraY, this.flatTimer > 0 ? 22 : 16);
+    }
 
     const dg = this.debugGraphics;
     dg.clear();

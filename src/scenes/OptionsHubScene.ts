@@ -13,6 +13,12 @@ import {
 import { BaseScene } from './BaseScene';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import {
+  detectRecommendedPreset,
+  getGraphicsProfile,
+  GRAPHICS_PRESET_ORDER,
+  readBrowserCapabilities,
+} from '../core/GraphicsSettings';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
@@ -1388,12 +1394,17 @@ export class OptionsHubScene extends BaseScene {
         value: st.debugOverlayDefault,
         onToggle: () => { st.debugOverlayDefault = !st.debugOverlayDefault; },
       },
+      {
+        label: 'FPS & FRAME-TIME COUNTER',
+        value: st.showFpsCounter,
+        onToggle: () => { saveManager.setShowFpsCounter(!st.showFpsCounter); },
+      },
     ];
 
     toggles.forEach((item, idx) => {
-      const y = 226 + idx * 54;
+      const y = 216 + idx * 48;
       c.add(
-        this.add.rectangle(460, y, 740, 44, PALETTE.deepSteelHex, 0.94)
+        this.add.rectangle(460, y, 740, 40, PALETTE.deepSteelHex, 0.94)
           .setStrokeStyle(1.5, PALETTE.edgeHex, 0.8),
       );
       c.add(
@@ -1410,7 +1421,7 @@ export class OptionsHubScene extends BaseScene {
           x: 750,
           y,
           width: 112,
-          height: 32,
+          height: 30,
           label: item.value ? 'ON' : 'OFF',
           accentHex: item.value ? PALETTE.thinDeckHex : PALETTE.edgeHex,
           onClick: () => {
@@ -1423,7 +1434,7 @@ export class OptionsHubScene extends BaseScene {
       );
     });
 
-    const vy = 226 + 5 * 54;
+    const vy = 216 + 6 * 48;
     c.add(
       this.add.rectangle(460, vy, 740, 44, PALETTE.deepSteelHex, 0.94)
         .setStrokeStyle(1.5, PALETTE.edgeHex, 0.8),
@@ -1505,9 +1516,55 @@ export class OptionsHubScene extends BaseScene {
       }),
     );
 
+    // Graphics Quality Preset selector (live switching, zero restart required).
+    const gy = vy + 58;
+    const rec = detectRecommendedPreset(readBrowserCapabilities());
+    const activeProf = getGraphicsProfile(st.graphicsPreset);
+    c.add(
+      this.add.rectangle(460, gy + 16, 740, 74, PALETTE.deepSteelHex, 0.94)
+        .setStrokeStyle(1.5, 0xf58835, 0.72),
+    );
+    c.add(
+      this.add.text(114, gy - 2, `GRAPHICS MODE   (REC: ${rec.toUpperCase()})`, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#f58835',
+        letterSpacing: 1.2,
+      }).setOrigin(0, 0.5),
+    );
+    c.add(
+      this.add.text(114, gy + 34, activeProf.summary, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '10.5px',
+        color: PALETTE.textMuted,
+      }).setOrigin(0, 0.5),
+    );
+    GRAPHICS_PRESET_ORDER.forEach((presetId, idx) => {
+      const selected = st.graphicsPreset === presetId;
+      const prof = getGraphicsProfile(presetId);
+      c.add(
+        new IndustrialButton(this, {
+          x: 526 + idx * 116,
+          y: gy + 2,
+          width: 108,
+          height: 30,
+          label: prof.label,
+          fontSize: '10px',
+          letterSpacing: 0.6,
+          accentHex: selected ? 0xf58835 : PALETTE.edgeHex,
+          onClick: () => {
+            saveManager.setGraphicsPreset(presetId);
+            soundFX.click();
+            this.renderActiveTab();
+          },
+        }),
+      );
+    });
+
     if (audioManager.isPlatformMuted) {
       c.add(
-        this.add.text(114, vy + 36, 'PORTAL AUDIO MUTED — CrazyGames setting overrides local volume.', {
+        this.add.text(114, gy + 66, 'PORTAL AUDIO MUTED — CrazyGames setting overrides local volume.', {
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
           fontStyle: 'bold',

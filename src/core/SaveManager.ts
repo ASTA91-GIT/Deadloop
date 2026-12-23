@@ -4,6 +4,11 @@ import {
   getCharacterById,
 } from '../characters/RosterCatalog';
 import { CharacterId } from './GameState';
+import {
+  GraphicsPreset,
+  isValidGraphicsPreset,
+  notifyGraphicsChanged,
+} from './GraphicsSettings';
 
 export const SAVE_STORAGE_KEY = 'deadloop_save_v1';
 export const SAVE_VERSION = 1;
@@ -16,6 +21,8 @@ export interface GameSettings {
   particlesEnabled: boolean;
   screenShake: boolean;
   debugOverlayDefault: boolean;
+  graphicsPreset: GraphicsPreset;
+  showFpsCounter: boolean;
 }
 
 export interface PlayerStats {
@@ -94,6 +101,8 @@ export function createDefaultSave(): SaveDataV1 {
       particlesEnabled: true,
       screenShake: true,
       debugOverlayDefault: false,
+      graphicsPreset: 'quality',
+      showFpsCounter: false,
     },
   };
 }
@@ -179,6 +188,13 @@ function mergeSave(parsed: unknown): SaveDataV1 {
         typeof p.settings?.debugOverlayDefault === 'boolean'
           ? p.settings.debugOverlayDefault
           : def.settings.debugOverlayDefault,
+      graphicsPreset: isValidGraphicsPreset(p.settings?.graphicsPreset)
+        ? p.settings.graphicsPreset
+        : def.settings.graphicsPreset,
+      showFpsCounter:
+        typeof p.settings?.showFpsCounter === 'boolean'
+          ? p.settings.showFpsCounter
+          : def.settings.showFpsCounter,
     },
   };
 }
@@ -333,6 +349,19 @@ class SaveManagerImpl {
     this.data.profile.displayNameCustomized = true;
     this.save(true);
     return clean;
+  }
+
+  setGraphicsPreset(preset: GraphicsPreset): void {
+    if (!isValidGraphicsPreset(preset)) return;
+    this.data.settings.graphicsPreset = preset;
+    this.save();
+    notifyGraphicsChanged(preset, this.data.settings.showFpsCounter);
+  }
+
+  setShowFpsCounter(show: boolean): void {
+    this.data.settings.showFpsCounter = Boolean(show);
+    this.save();
+    notifyGraphicsChanged(this.data.settings.graphicsPreset, this.data.settings.showFpsCounter);
   }
 
   resetAllProgress(): void {

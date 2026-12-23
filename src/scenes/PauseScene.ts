@@ -3,7 +3,9 @@ import { musicEngine } from '../audio/MusicEngine';
 import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { gameState } from '../core/GameState';
+import { getGraphicsProfile, nextGraphicsPreset } from '../core/GraphicsSettings';
 import { playerDataManager } from '../core/PlayerDataManager';
+import { saveManager } from '../core/SaveManager';
 import { PauseSceneInitData, SceneKey, SceneKeys } from '../core/SceneKeys';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { isTouchDevice } from '../ui/TouchControls';
@@ -26,12 +28,12 @@ export class PauseScene extends BaseScene {
     const cx = DISPLAY.WIDTH / 2;
     const cy = DISPLAY.HEIGHT / 2;
     const touch = isTouchDevice();
-    const cardW = touch ? 448 : 380;
-    const cardH = touch ? 386 : 322;
-    const btnW = touch ? 328 : 240;
-    const btnH = touch ? 62 : 44;
-    const btnGap = touch ? 78 : 60;
-    const btnFont = touch ? '17px' : '14px';
+    const cardW = touch ? 464 : 400;
+    const cardH = touch ? 454 : 382;
+    const btnW = touch ? 336 : 256;
+    const btnH = touch ? 56 : 42;
+    const btnGap = touch ? 68 : 54;
+    const btnFont = touch ? '16px' : '13px';
 
     this.add
       .rectangle(cx, cy, DISPLAY.WIDTH + 2600, DISPLAY.HEIGHT + 1600, PALETTE.concreteShadowHex, 0.68)
@@ -45,7 +47,7 @@ export class PauseScene extends BaseScene {
       .setStrokeStyle(2, PALETTE.concreteTopHex, 0.85);
 
     this.add
-      .text(cx, cy - (touch ? 142 : 116), 'PAUSED', {
+      .text(cx, cy - (touch ? 182 : 148), 'PAUSED', {
         fontFamily: FONT_FAMILY,
         fontSize: touch ? '34px' : '30px',
         fontStyle: 'bold',
@@ -55,7 +57,7 @@ export class PauseScene extends BaseScene {
       .setOrigin(0.5);
 
     const rule = this.add.graphics();
-    const ruleY = cy - (touch ? 102 : 82);
+    const ruleY = cy - (touch ? 142 : 114);
     rule.fillStyle(PALETTE.cyanHex, 1);
     rule.fillRect(cx - 84, ruleY, 56, 4);
     rule.fillStyle(PALETTE.amberHex, 1);
@@ -63,7 +65,7 @@ export class PauseScene extends BaseScene {
     rule.fillStyle(PALETTE.magentaHex, 1);
     rule.fillRect(cx + 28, ruleY, 56, 4);
 
-    const firstBtnY = cy - (touch ? 36 : 22);
+    const firstBtnY = cy - (touch ? 82 : 58);
     this.add.existing(
       new IndustrialButton(this, {
         x: cx,
@@ -100,6 +102,45 @@ export class PauseScene extends BaseScene {
         fontSize: btnFont,
         accentHex: PALETTE.wallGripHex,
         onClick: () => this.returnToMenu(),
+      }),
+    );
+
+    // Live graphics preset & FPS counter controls (zero restart required).
+    const activePreset = saveManager.current.settings.graphicsPreset;
+    const gfxY = firstBtnY + btnGap * 3 + (touch ? 14 : 10);
+    const gfxW = Math.round(btnW * 0.62);
+    const fpsW = Math.round(btnW * 0.34);
+    const gapX = btnW - gfxW - fpsW;
+
+    this.add.existing(
+      new IndustrialButton(this, {
+        x: cx - btnW * 0.5 + gfxW * 0.5,
+        y: gfxY,
+        width: gfxW,
+        height: touch ? 48 : 36,
+        label: `GFX: ${getGraphicsProfile(activePreset).label}`,
+        fontSize: touch ? '12px' : '11px',
+        accentHex: 0xf58835,
+        onClick: () => {
+          saveManager.setGraphicsPreset(nextGraphicsPreset(saveManager.current.settings.graphicsPreset));
+          this.scene.restart({ parentSceneKey: this.parentSceneKey });
+        },
+      }),
+    );
+
+    this.add.existing(
+      new IndustrialButton(this, {
+        x: cx - btnW * 0.5 + gfxW + gapX + fpsW * 0.5,
+        y: gfxY,
+        width: fpsW,
+        height: touch ? 48 : 36,
+        label: saveManager.current.settings.showFpsCounter ? 'FPS: ON' : 'FPS: OFF',
+        fontSize: touch ? '12px' : '11px',
+        accentHex: saveManager.current.settings.showFpsCounter ? PALETTE.thinDeckHex : PALETTE.edgeHex,
+        onClick: () => {
+          saveManager.setShowFpsCounter(!saveManager.current.settings.showFpsCounter);
+          this.scene.restart({ parentSceneKey: this.parentSceneKey });
+        },
       }),
     );
 

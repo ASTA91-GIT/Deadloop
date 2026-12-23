@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
 import { audioManager } from './audio/AudioManager';
 import { cloudSync } from './core/CloudSyncController';
+import { gameEvents } from './core/EventBus';
 import { createPhaserConfig, getRenderDpr } from './core/GameConfig';
+import { saveManager } from './core/SaveManager';
 import { crazyGames } from './platform/CrazyGamesIntegration';
+import { fpsOverlay } from './ui/FpsOverlay';
 import { BootScene } from './scenes/BootScene';
 import { CharacterStoryScene } from './scenes/CharacterStoryScene';
 import { GameScene } from './scenes/GameScene';
@@ -109,6 +112,14 @@ if (isFeedbackRoute || isAdminFeedbackRoute || isCreditsRoute) {
   window.addEventListener('orientationchange', onViewportChange);
   document.addEventListener('fullscreenchange', onViewportChange);
   syncCanvasDpr();
+  fpsOverlay.setConfig(
+    saveManager.current.settings.showFpsCounter,
+    saveManager.current.settings.graphicsPreset,
+  );
+  const unbindGraphics = gameEvents.on('graphics:changed', ({ preset, showFpsCounter }) => {
+    syncCanvasDpr();
+    fpsOverlay.setConfig(showFpsCounter, preset);
+  });
 
   // Initialize CrazyGames check + Firebase Auth/Cloud Sync non-blockingly (guest play stays instant).
   void cloudSync.init();
@@ -120,6 +131,8 @@ if (isFeedbackRoute || isAdminFeedbackRoute || isCreditsRoute) {
       window.removeEventListener('orientationchange', onViewportChange);
       document.removeEventListener('fullscreenchange', onViewportChange);
       if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
+      unbindGraphics();
+      fpsOverlay.destroy();
       unbindPortalMute();
       audioManager.dispose();
       game.destroy(true);

@@ -4,7 +4,9 @@ import { soundFX } from '../audio/SoundFX';
 import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION } from '../core/GameConfig';
+import { gameEvents } from '../core/EventBus';
 import { resetTransientGameState } from '../core/GameState';
+import { getGraphicsProfile } from '../core/GraphicsSettings';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
@@ -77,6 +79,13 @@ export class MenuScene extends BaseScene {
     musicEngine.setPaused(false, 'user');
     musicEngine.playForScene(this.scene.key);
 
+    // Live graphics preset listener (updates ambient motes & halo without restarting).
+    this.trackCleanup(
+      gameEvents.on('graphics:changed', () => {
+        this.rebuildAmbientMotes();
+      }),
+    );
+
     // Keyboard quick-start.
     const kb = this.input.keyboard;
     if (kb) {
@@ -119,16 +128,28 @@ export class MenuScene extends BaseScene {
     shade.fillRect(-BACKDROP_PAD_X, -BACKDROP_PAD_Y, fullW, fullH);
 
     // Subtle soft radial halo behind the official emblem.
-    shade.fillStyle(0xf58835, 0.08);
-    shade.fillCircle(cx, 178, 220);
-    shade.fillStyle(0xffe377, 0.06);
-    shade.fillCircle(cx, 178, 128);
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
+    if (gfx.decorativeGlow) {
+      shade.fillStyle(0xf58835, 0.08);
+      shade.fillCircle(cx, 178, 220);
+      shade.fillStyle(0xffe377, 0.06);
+      shade.fillCircle(cx, 178, 128);
+    }
   }
 
   private buildAmbientMotes(): void {
     this.ambientGfx = this.add.graphics().setDepth(2);
+    this.rebuildAmbientMotes();
+  }
+
+  private rebuildAmbientMotes(): void {
     this.motes = [];
-    const count = isTouchDevice() ? 10 : 38;
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
+    const count = isTouchDevice() ? gfx.menuMotesTouch : gfx.menuMotesDesktop;
+    if (count === 0) {
+      this.ambientGfx?.clear();
+      return;
+    }
     for (let i = 0; i < count; i += 1) {
       this.motes.push({
         x: 32 + Math.random() * (DISPLAY.WIDTH - 64),
@@ -144,24 +165,28 @@ export class MenuScene extends BaseScene {
 
   private updateAmbient(dt: number): void {
     const g = this.ambientGfx;
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
     if (!g) return;
-    g.clear();
-
-    // Gentle floating golden & molten-orange ember motes.
-    for (let i = 0; i < this.motes.length; i += 1) {
-      const m = this.motes[i];
-      m.y += m.vy * dt;
-      if (m.y < 16) {
-        m.y = DISPLAY.HEIGHT - 54;
-        m.x = 32 + Math.random() * (DISPLAY.WIDTH - 64);
+    if (this.motes.length === 0) {
+      g.clear();
+    } else {
+      g.clear();
+      // Gentle floating golden & molten-orange ember motes.
+      for (let i = 0; i < this.motes.length; i += 1) {
+        const m = this.motes[i];
+        m.y += m.vy * dt;
+        if (m.y < 16) {
+          m.y = DISPLAY.HEIGHT - 54;
+          m.x = 32 + Math.random() * (DISPLAY.WIDTH - 64);
+        }
+        g.fillStyle(m.gold ? 0xffe377 : 0xf58835, m.alpha * (0.7 + Math.sin(this.elapsedSec * 2 + i) * 0.3));
+        g.fillCircle(m.x + Math.sin(this.elapsedSec * m.drift + i) * 6, m.y, m.r);
       }
-      g.fillStyle(m.gold ? 0xffe377 : 0xf58835, m.alpha * (0.7 + Math.sin(this.elapsedSec * 2 + i) * 0.3));
-      g.fillCircle(m.x + Math.sin(this.elapsedSec * m.drift + i) * 6, m.y, m.r);
     }
 
     // Subtle floating idle motion on the official logo.
     if (this.logoImg) {
-      this.logoImg.y = 172 + Math.sin(this.elapsedSec * 1.55) * 3.5;
+      this.logoImg.y = gfx.ambientMotion ? 172 + Math.sin(this.elapsedSec * 1.55) * 3.5 : 172;
     }
   }
 
