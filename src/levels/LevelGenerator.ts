@@ -1840,6 +1840,31 @@ function ensurePhysicsReachability(lvl: LevelDefinition): LevelDefinition {
 }
 
 /**
+ * Hand-tuned rotating hazard placements for Ashfall levels where seeded positions
+ * sat uselessly below high platforms or floated too high above the jump lane.
+ */
+const ASHFALL_ROTATING_OVERRIDES: Readonly<Record<string, { cx: number; cy: number; radius: number }>> = {
+  'world-01-l21': { cx: 766, cy: 332, radius: 34 },
+  'world-01-l22': { cx: 828, cy: 176, radius: 36 },
+  'world-01-l23': { cx: 892, cy: 268, radius: 32 },
+  'world-01-l25': { cx: 798, cy: 236, radius: 34 },
+  'world-01-l26': { cx: 814, cy: 224, radius: 32 },
+  'world-01-l27': { cx: 742, cy: 368, radius: 36 },
+  'world-01-l30': { cx: 720, cy: 378, radius: 38 },
+  'world-01-l31': { cx: 816, cy: 262, radius: 36 },
+  'world-01-l32': { cx: 726, cy: 332, radius: 34 },
+};
+
+function applyCuratedHazardOverrides(lvl: LevelDefinition): LevelDefinition {
+  const ov = ASHFALL_ROTATING_OVERRIDES[lvl.id];
+  if (!ov || !lvl.rotatingHazards || lvl.rotatingHazards.length === 0) return lvl;
+  const rotatingHazards = lvl.rotatingHazards.map((hz, idx) =>
+    idx === 0 ? { ...hz, cx: ov.cx, cy: ov.cy, radius: ov.radius } : hz,
+  );
+  return { ...lvl, rotatingHazards };
+}
+
+/**
  * Expands a world's handcrafted opening levels (1..10) to a full 100-level campaign
  * with 100% unique level layouts, grounded physical geometry, safe checkpoints,
  * deterministic hazard clearance, and physics-verified first-step reachability.
@@ -1850,7 +1875,9 @@ export function expandWorldTo100(
 ): ReadonlyArray<LevelDefinition> {
   const finalize = (raw: LevelDefinition): LevelDefinition =>
     resolveHazardClearances(
-      enforceGrounding(sanitizeSafeZones(enforceGrounding(ensurePhysicsReachability(raw)))),
+      applyCuratedHazardOverrides(
+        enforceGrounding(sanitizeSafeZones(enforceGrounding(ensurePhysicsReachability(raw)))),
+      ),
     );
 
   const result: LevelDefinition[] = handcrafted.map((l) =>
