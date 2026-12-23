@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Existing player cloud-save isolation (preserved untouched).
+    match /players/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Player Feedback collection — ALL public submissions and developer dashboard
+    // operations execute through the authenticated Vercel Serverless API using
+    // server-only Firebase Admin credentials. Direct client access is denied.
+    match /feedback/{feedbackId} {
+      allow read, write: if false;
+
+      match /history/{entryId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Rate-limit tracking buckets (server-only).
+    match /feedback_rate_limits/{ipHash} {
+      allow read, write: if false;
+    }
+
+    // Default deny for everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
