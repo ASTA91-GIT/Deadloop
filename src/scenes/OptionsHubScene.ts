@@ -12,7 +12,7 @@ import {
 } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
 import { cloudSync } from '../core/CloudSyncController';
-import { DISPLAY, FONT_FAMILY, GAME_VERSION, PALETTE } from '../core/GameConfig';
+import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
@@ -1545,37 +1545,53 @@ export class OptionsHubScene extends BaseScene {
   // ---- CREDITS ----
   private buildCreditsTab(): void {
     const c = this.contentContainer!;
-    this.addHeading('CREDITS', `DEADLOOP v${GAME_VERSION} — Sunburst Industrial Edition`);
+    this.addHeading('BEHIND THE LOOP', 'The people, creativity and technology behind DEADLOOP.');
 
     const lines = [
-      ['GAME DESIGN & ENGINEERING', 'ASTA91-GIT & DEADLOOP Team'],
+      ['CREATED & DEVELOPED BY', 'Ram Khandekar'],
+      ['ROLES', 'Game Creator · Developer · Creative Direction'],
       ['ENGINE & PHYSICS', 'Phaser 3.90 · Custom 60 Hz Swept AABB'],
       ['BUILD & TESTS', 'TypeScript · Vite 8 · Vitest'],
-      ['AUDIO', 'Procedural Web Audio API Synthesizer'],
-      ['CHARACTER ROSTER', '20 Pixel Runners + 2 Animated Cyber-Armor Suits'],
-      ['TARGET PLATFORM', 'CrazyGames HTML5 Portal'],
+      ['AUDIO', '5-Track OST (AudioManager) + Web Audio SFX'],
+      ['CLOUD & PLATFORM', 'Firebase (Auth & Firestore) · CrazyGames SDK'],
     ];
 
     lines.forEach(([role, name], idx) => {
-      const y = 248 + idx * 54;
+      const y = 244 + idx * 46;
       c.add(
         this.add.text(160, y, role, {
           fontFamily: FONT_FAMILY,
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffd166',
+          color: '#f58835',
           letterSpacing: 2,
         }),
       );
       c.add(
-        this.add.text(520, y, name, {
+        this.add.text(500, y, name, {
           fontFamily: FONT_FAMILY,
-          fontSize: '15px',
+          fontSize: '14px',
           fontStyle: 'bold',
           color: PALETTE.textPrimary,
         }),
       );
     });
+
+    c.add(
+      new IndustrialButton(this, {
+        x: 640,
+        y: 562,
+        width: 280,
+        height: 40,
+        label: 'OPEN FULL CREDITS PAGE',
+        fontSize: '12px',
+        accentHex: 0xf58835,
+        onClick: () => {
+          soundFX.click();
+          if (typeof window !== 'undefined') window.location.href = '/credits';
+        },
+      }),
+    );
   }
 
   protected override onBeforeCleanup(): void {

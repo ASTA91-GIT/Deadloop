@@ -361,14 +361,15 @@ export class MenuScene extends BaseScene {
       this.makeGlassButton(startX + i * (bw + gap), 490, bw, bh, item.label, false, item.action);
     });
 
-    // Subtle tertiary text links.
-    const links: Array<{ label: string; tab: HubTabId; w: number }> = [
-      { label: 'ACHIEVEMENTS', tab: 'achievements', w: 132 },
-      { label: 'STATISTICS', tab: 'statistics', w: 108 },
-      { label: 'SETTINGS', tab: 'settings', w: 96 },
-      { label: 'CREDITS', tab: 'credits', w: 88 },
+    // Subtle tertiary text links (includes public FEEDBACK portal).
+    const links: Array<{ label: string; w: number; action: () => void }> = [
+      { label: 'ACHIEVEMENTS', w: 126, action: () => this.openHub('achievements') },
+      { label: 'STATISTICS', w: 102, action: () => this.openHub('statistics') },
+      { label: 'SETTINGS', w: 92, action: () => this.openHub('settings') },
+      { label: 'CREDITS', w: 84, action: () => this.openCreditsPage() },
+      { label: 'FEEDBACK', w: 96, action: () => this.openFeedbackPortal() },
     ];
-    const linkGap = 24;
+    const linkGap = 20;
     const lTotalW = links.reduce((sum, l) => sum + l.w, 0) + (links.length - 1) * linkGap;
     let lx = cx - lTotalW * 0.5;
     const ly = 550;
@@ -380,7 +381,7 @@ export class MenuScene extends BaseScene {
           fontFamily: FONT_FAMILY,
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#d2d8e8',
+          color: item.label === 'FEEDBACK' ? '#f58835' : '#d2d8e8',
           letterSpacing: 1,
         })
         .setOrigin(0.5)
@@ -391,8 +392,8 @@ export class MenuScene extends BaseScene {
         .setInteractive({ useHandCursor: true })
         .setDepth(9);
       zone.on('pointerover', () => t.setColor('#ffe377'));
-      zone.on('pointerout', () => t.setColor('#d2d8e8'));
-      zone.on('pointerup', () => this.openHub(item.tab));
+      zone.on('pointerout', () => t.setColor(item.label === 'FEEDBACK' ? '#f58835' : '#d2d8e8'));
+      zone.on('pointerup', item.action);
 
       if (idx < links.length - 1) {
         this.add
@@ -517,7 +518,25 @@ export class MenuScene extends BaseScene {
       .setOrigin(0, 0.5)
       .setDepth(9);
 
-    // Version + clickable fullscreen toggle.
+    // Footer Feedback link + version + clickable fullscreen toggle.
+    const fbFooter = this.add
+      .text(DISPLAY.WIDTH - 242, barY + 21, 'FEEDBACK', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f58835',
+        letterSpacing: 1,
+      })
+      .setOrigin(1, 0.5)
+      .setDepth(9);
+    const fbFooterZone = this.add
+      .zone(DISPLAY.WIDTH - 278, barY + 21, 86, 38)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(10);
+    fbFooterZone.on('pointerover', () => fbFooter.setColor('#ffe377'));
+    fbFooterZone.on('pointerout', () => fbFooter.setColor('#f58835'));
+    fbFooterZone.on('pointerup', () => this.openFeedbackPortal());
+
     const fsLabel = this.add
       .text(DISPLAY.WIDTH - 24, barY + 21, `v${GAME_VERSION}  ·  FULLSCREEN [ ]`, {
         fontFamily: FONT_FAMILY,
@@ -545,6 +564,20 @@ export class MenuScene extends BaseScene {
   private openHub(tab: HubTabId): void {
     soundFX.click();
     this.scene.start(SceneKeys.OPTIONS_HUB, { tab });
+  }
+
+  private openFeedbackPortal(): void {
+    soundFX.click();
+    if (typeof window !== 'undefined') {
+      window.location.href = '/feedback';
+    }
+  }
+
+  private openCreditsPage(): void {
+    soundFX.click();
+    if (typeof window !== 'undefined') {
+      window.location.href = '/credits';
+    }
   }
 
   private enterGame(worldId: string, forcedLevelIndex?: number): void {

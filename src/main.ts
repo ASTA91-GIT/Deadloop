@@ -38,49 +38,91 @@ function bootstrap(): Phaser.Game {
   return new Phaser.Game(config);
 }
 
-const game = bootstrap();
-audioManager.bindPhaserGame(game);
-const unbindPortalMute = crazyGames.onAudioMuteChange((muted) => {
-  audioManager.setPlatformMuted(muted);
-});
+function getNormalizedPath(): string {
+  if (typeof window === 'undefined') return '/';
+  const clean = window.location.pathname.replace(/\/+$/, '');
+  return clean || '/';
+}
 
-// Keep the WebGL/Canvas buffer locked to Retina HiDPI pixels across resizes, rotations & fullscreen.
-const syncCanvasDpr = (): void => {
-  const rootEl = document.getElementById(ROOT_ELEMENT_ID);
-  const rect = rootEl?.getBoundingClientRect();
-  const cssW = Math.max(1, rect?.width || window.innerWidth);
-  const cssH = Math.max(1, rect?.height || window.innerHeight);
-  const dpr = getRenderDpr();
-  const targetW = Math.round(cssW * dpr);
-  const targetH = Math.round(cssH * dpr);
-  if (game.scale.width !== targetW || game.scale.height !== targetH) {
-    game.scale.resize(targetW, targetH);
+const currentPath = getNormalizedPath();
+const isFeedbackRoute = currentPath === '/feedback';
+const isAdminFeedbackRoute = currentPath === '/admin/feedback';
+const isCreditsRoute = currentPath === '/credits';
+
+function mountStandaloneFeedbackRoute(): (() => void) | null {
+  const host = document.createElement('div');
+  host.id = isCreditsRoute ? 'credits-root' : 'feedback-root';
+  document.body.appendChild(host);
+  let cleanup: (() => void) | null = null;
+  if (isFeedbackRoute) {
+    void import('./feedback/FeedbackPortal').then(({ mountFeedbackPortal }) => {
+      cleanup = mountFeedbackPortal(host);
+    });
+  } else if (isAdminFeedbackRoute) {
+    void import('./feedback/AdminFeedbackDashboard').then(({ mountAdminFeedbackDashboard }) => {
+      cleanup = mountAdminFeedbackDashboard(host);
+    });
+  } else if (isCreditsRoute) {
+    void import('./credits/CreditsPage').then(({ mountCreditsPage }) => {
+      cleanup = mountCreditsPage(host);
+    });
   }
-  game.scale.refresh();
-};
-let resizeTimer: number | undefined;
-const onViewportChange = (): void => {
-  syncCanvasDpr();
-  if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(syncCanvasDpr, 150);
-};
-window.addEventListener('resize', onViewportChange);
-window.addEventListener('orientationchange', onViewportChange);
-document.addEventListener('fullscreenchange', onViewportChange);
-syncCanvasDpr();
+  return () => {
+    cleanup?.();
+    host.remove();
+  };
+}
 
-// Initialize CrazyGames check + Firebase Auth/Cloud Sync non-blockingly (guest play stays instant).
-void cloudSync.init();
-
-// Ensure clean Vite HMR reloads without duplicate canvases.
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    window.removeEventListener('resize', onViewportChange);
-    window.removeEventListener('orientationchange', onViewportChange);
-    document.removeEventListener('fullscreenchange', onViewportChange);
-    if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
-    unbindPortalMute();
-    audioManager.dispose();
-    game.destroy(true);
+if (isFeedbackRoute || isAdminFeedbackRoute || isCreditsRoute) {
+  const dispose = mountStandaloneFeedbackRoute();
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => dispose?.());
+  }
+} else {
+  const game = bootstrap();
+  audioManager.bindPhaserGame(game);
+  const unbindPortalMute = crazyGames.onAudioMuteChange((muted) => {
+    audioManager.setPlatformMuted(muted);
   });
+
+  // Keep the WebGL/Canvas buffer locked to Retina HiDPI pixels across resizes, rotations & fullscreen.
+  const syncCanvasDpr = (): void => {
+    const rootEl = document.getElementById(ROOT_ELEMENT_ID);
+    const rect = rootEl?.getBoundingClientRect();
+    const cssW = Math.max(1, rect?.width || window.innerWidth);
+    const cssH = Math.max(1, rect?.height || window.innerHeight);
+    const dpr = getRenderDpr();
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (game.scale.width !== targetW || game.scale.height !== targetH) {
+      game.scale.resize(targetW, targetH);
+    }
+    game.scale.refresh();
+  };
+  let resizeTimer: number | undefined;
+  const onViewportChange = (): void => {
+    syncCanvasDpr();
+    if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(syncCanvasDpr, 150);
+  };
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  document.addEventListener('fullscreenchange', onViewportChange);
+  syncCanvasDpr();
+
+  // Initialize CrazyGames check + Firebase Auth/Cloud Sync non-blockingly (guest play stays instant).
+  void cloudSync.init();
+
+  // Ensure clean Vite HMR reloads without duplicate canvases.
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('orientationchange', onViewportChange);
+      document.removeEventListener('fullscreenchange', onViewportChange);
+      if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
+      unbindPortalMute();
+      audioManager.dispose();
+      game.destroy(true);
+    });
+  }
 }

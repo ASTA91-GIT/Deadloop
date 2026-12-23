@@ -7,6 +7,18 @@
     {
       "source": "/__/firebase/init.json",
       "destination": "https://deadloop-c4f5c.firebaseapp.com/__/firebase/init.json"
+    },
+    {
+      "source": "/feedback",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/feedback",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/credits",
+      "destination": "/index.html"
     }
   ]
 }
