@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioManager } from '../audio/AudioManager';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import {
@@ -73,7 +74,8 @@ export class OptionsHubScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(0x1f1425);
-    musicEngine.play('menu');
+    musicEngine.setPaused(false, 'user');
+    musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();
 
     // Match the exact main menu sunset megacity artwork (text-free plate).
@@ -1361,16 +1363,14 @@ export class OptionsHubScene extends BaseScene {
         label: 'BACKGROUND MUSIC (OST)',
         value: st.musicEnabled,
         onToggle: () => {
-          st.musicEnabled = !st.musicEnabled;
-          musicEngine.updateVolume();
+          audioManager.setMusicEnabled(!st.musicEnabled);
         },
       },
       {
         label: 'SOUND EFFECTS (FALL, STEPS, SPLAT)',
         value: st.sfxEnabled,
         onToggle: () => {
-          st.sfxEnabled = !st.sfxEnabled;
-          if (!st.sfxEnabled) soundFX.silenceLoops();
+          audioManager.setSfxEnabled(!st.sfxEnabled);
         },
       },
       {
@@ -1447,9 +1447,7 @@ export class OptionsHubScene extends BaseScene {
         letterSpacing: 0,
         accentHex: PALETTE.cyanHex,
         onClick: () => {
-          st.musicVolume = Math.max(0, Number((st.musicVolume - 0.1).toFixed(1)));
-          saveManager.save();
-          musicEngine.updateVolume();
+          audioManager.setMusicVolume(st.musicVolume - 0.1);
           soundFX.click();
           this.renderActiveTab();
         },
@@ -1466,9 +1464,7 @@ export class OptionsHubScene extends BaseScene {
         letterSpacing: 0,
         accentHex: PALETTE.cyanHex,
         onClick: () => {
-          st.musicVolume = Math.min(1, Number((st.musicVolume + 0.1).toFixed(1)));
-          saveManager.save();
-          musicEngine.updateVolume();
+          audioManager.setMusicVolume(st.musicVolume + 0.1);
           soundFX.click();
           this.renderActiveTab();
         },
@@ -1485,8 +1481,7 @@ export class OptionsHubScene extends BaseScene {
         letterSpacing: 0,
         accentHex: PALETTE.amberHex,
         onClick: () => {
-          st.sfxVolume = Math.max(0, Number((st.sfxVolume - 0.1).toFixed(1)));
-          saveManager.save();
+          audioManager.setSfxVolume(st.sfxVolume - 0.1);
           soundFX.click();
           this.renderActiveTab();
         },
@@ -1503,13 +1498,23 @@ export class OptionsHubScene extends BaseScene {
         letterSpacing: 0,
         accentHex: PALETTE.amberHex,
         onClick: () => {
-          st.sfxVolume = Math.min(1, Number((st.sfxVolume + 0.1).toFixed(1)));
-          saveManager.save();
+          audioManager.setSfxVolume(st.sfxVolume + 0.1);
           soundFX.click();
           this.renderActiveTab();
         },
       }),
     );
+
+    if (audioManager.isPlatformMuted) {
+      c.add(
+        this.add.text(114, vy + 36, 'PORTAL AUDIO MUTED — CrazyGames setting overrides local volume.', {
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffbe0b',
+        }).setOrigin(0, 0.5),
+      );
+    }
 
     c.add(
       this.add.rectangle(1024, 360, 310, 290, PALETTE.deepSteelHex, 0.94)

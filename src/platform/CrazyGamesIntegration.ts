@@ -4,6 +4,11 @@ interface CrazyGamesSDKShape {
   init?: () => Promise<void>;
   environment?: string;
   game?: {
+    settings?: {
+      muteAudio?: boolean;
+    };
+    addSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
+    removeSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
     gameplayStart?: () => void;
     gameplayStop?: () => void;
     happytime?: () => void;
@@ -51,6 +56,9 @@ export class CrazyGamesIntegration {
   private sdk: CrazyGamesSDKShape | null = null;
   private initialized = false;
   private gameplayActive = false;
+  private audioMuteListeners = new Set<(muted: boolean) => void>();
+  private settingsListenerBound = false;
+  private platformMuteAudio = false;
 
   get isAvailable(): boolean {
     return this.initialized && this.sdk !== null;
@@ -80,10 +88,54 @@ export class CrazyGamesIntegration {
         await candidate.init();
       }
       this.sdk = candidate;
+      this.syncAudioSettingsFromSdk();
       return true;
     } catch {
       this.sdk = null;
       return false;
+    }
+  }
+
+  /** Returns true when CrazyGames portal settings request muted game audio. */
+  isAudioMuted(): boolean {
+    if (typeof this.sdk?.game?.settings?.muteAudio === 'boolean') {
+      return this.sdk.game.settings.muteAudio;
+    }
+    return this.platformMuteAudio;
+  }
+
+  /** Subscribes to CrazyGames muteAudio updates; returns an unsubscribe function. */
+  onAudioMuteChange(cb: (muted: boolean) => void): () => void {
+    this.audioMuteListeners.add(cb);
+    cb(this.isAudioMuted());
+    return () => {
+      this.audioMuteListeners.delete(cb);
+    };
+  }
+
+  private syncAudioSettingsFromSdk(): void {
+    if (!this.sdk?.game) return;
+    if (typeof this.sdk.game.settings?.muteAudio === 'boolean') {
+      this.applyPlatformMute(this.sdk.game.settings.muteAudio);
+    }
+    if (!this.settingsListenerBound && typeof this.sdk.game.addSettingsChangeListener === 'function') {
+      this.settingsListenerBound = true;
+      try {
+        this.sdk.game.addSettingsChangeListener((next) => {
+          if (typeof next?.muteAudio === 'boolean') {
+            this.applyPlatformMute(next.muteAudio);
+          }
+        });
+      } catch {
+        this.settingsListenerBound = false;
+      }
+    }
+  }
+
+  private applyPlatformMute(muted: boolean): void {
+    this.platformMuteAudio = Boolean(muted);
+    for (const cb of this.audioMuteListeners) {
+      cb(this.platformMuteAudio);
     }
   }
 

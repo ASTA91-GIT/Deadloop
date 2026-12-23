@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { musicEngine } from '../audio/MusicEngine';
 import { BaseScene } from './BaseScene';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { gameState } from '../core/GameState';
@@ -117,11 +118,13 @@ export class PauseScene extends BaseScene {
   }
 
   private resumeParent(): void {
+    musicEngine.setPaused(false, 'user');
     this.scene.stop();
     this.scene.resume(this.parentSceneKey);
   }
 
   private restartParent(): void {
+    musicEngine.setPaused(false, 'user');
     this.scene.stop();
     this.scene.stop(SceneKeys.UI);
     if (this.parentSceneKey === SceneKeys.PHYSICS_TEST) {
@@ -135,6 +138,7 @@ export class PauseScene extends BaseScene {
   }
 
   private returnToMenu(): void {
+    musicEngine.setPaused(false, 'user');
     this.scene.stop();
     this.scene.stop(SceneKeys.UI);
     this.scene.stop(this.parentSceneKey);

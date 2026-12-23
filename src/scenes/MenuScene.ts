@@ -74,7 +74,8 @@ export class MenuScene extends BaseScene {
 
     // Audio.
     soundFX.silenceLoops();
-    musicEngine.play('menu');
+    musicEngine.setPaused(false, 'user');
+    musicEngine.playForScene(this.scene.key);
 
     // Keyboard quick-start.
     const kb = this.input.keyboard;

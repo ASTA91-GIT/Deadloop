@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
+import { audioManager } from './audio/AudioManager';
 import { cloudSync } from './core/CloudSyncController';
 import { createPhaserConfig, getRenderDpr } from './core/GameConfig';
+import { crazyGames } from './platform/CrazyGamesIntegration';
 import { BootScene } from './scenes/BootScene';
 import { CharacterStoryScene } from './scenes/CharacterStoryScene';
 import { GameScene } from './scenes/GameScene';
@@ -37,6 +39,10 @@ function bootstrap(): Phaser.Game {
 }
 
 const game = bootstrap();
+audioManager.bindPhaserGame(game);
+const unbindPortalMute = crazyGames.onAudioMuteChange((muted) => {
+  audioManager.setPlatformMuted(muted);
+});
 
 // Keep the WebGL/Canvas buffer locked to Retina HiDPI pixels across resizes, rotations & fullscreen.
 const syncCanvasDpr = (): void => {
@@ -73,6 +79,8 @@ if (import.meta.hot) {
     window.removeEventListener('orientationchange', onViewportChange);
     document.removeEventListener('fullscreenchange', onViewportChange);
     if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
+    unbindPortalMute();
+    audioManager.dispose();
     game.destroy(true);
   });
 }

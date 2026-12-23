@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ALL_TRACK_CONFIGS } from '../audio/AudioManager';
 import { ALL_CHARACTERS } from '../characters/RosterCatalog';
 import { OBSTACLE_SPRITE_MANIFEST } from '../systems/ObstacleSpriteCatalog';
 import { cloudSync } from '../core/CloudSyncController';
@@ -64,6 +65,13 @@ export class PreloadScene extends BaseScene {
         frameWidth: 80,
         frameHeight: 74,
       });
+    }
+
+    // Load each soundtrack exactly once (guarded against scene restarts / HMR).
+    for (const track of ALL_TRACK_CONFIGS) {
+      if (!this.cache.audio.exists(track.key)) {
+        this.load.audio(track.key, track.path);
+      }
     }
   }
 

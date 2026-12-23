@@ -65,7 +65,8 @@ export class NarrativeEndingScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
-    musicEngine.play('world-04');
+    musicEngine.setPaused(false, 'user');
+    musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();
 
     drawSunburstBackdrop(this, {

@@ -75,7 +75,8 @@ export class CharacterStoryScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
-    musicEngine.play('menu');
+    musicEngine.setPaused(false, 'user');
+    musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();
 
     drawSunburstBackdrop(this, {

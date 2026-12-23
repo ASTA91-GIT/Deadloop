@@ -178,7 +178,8 @@ export class PhysicsTestScene extends BaseScene {
     playerDataManager.recordAttempt(this.level.id);
 
     this.cameras.main.setBackgroundColor(this.world.theme.skyTop);
-    musicEngine.play(this.world.id);
+    musicEngine.setPaused(false, 'user');
+    musicEngine.playForScene(this.scene.key, this.world.id);
     soundFX.silenceLoops();
     crazyGames.gameplayStart();
 
@@ -289,13 +290,11 @@ export class PhysicsTestScene extends BaseScene {
         this.latchedJumpPress = false;
         this.latchedActionPress = false;
         soundFX.silenceLoops();
-        musicEngine.setPaused(true);
       }),
     );
     this.trackCleanup(
       gameEvents.on('window:focus', () => {
         this.timestep.flushAccumulator();
-        if (!gameState.paused) musicEngine.setPaused(false);
       }),
     );
 
@@ -305,7 +304,7 @@ export class PhysicsTestScene extends BaseScene {
       this.inputManager?.resetAll();
       this.latchedJumpPress = false;
       this.latchedActionPress = false;
-      musicEngine.setPaused(false);
+      musicEngine.setPaused(false, 'user');
       this.touchControls?.setVisible(!this.levelCleared);
       crazyGames.gameplayStart();
       gameEvents.emit('game:paused', { paused: false });
@@ -966,7 +965,7 @@ export class PhysicsTestScene extends BaseScene {
     this.latchedJumpPress = false;
     this.latchedActionPress = false;
     soundFX.silenceLoops();
-    musicEngine.setPaused(true);
+    musicEngine.setPaused(true, 'user');
     this.touchControls?.setVisible(false);
     crazyGames.gameplayStop();
     gameEvents.emit('game:paused', { paused: true });
@@ -1382,6 +1381,7 @@ export class PhysicsTestScene extends BaseScene {
 
   protected override onBeforeCleanup(): void {
     soundFX.silenceLoops();
+    musicEngine.setPaused(false, 'user');
     crazyGames.gameplayStop();
     playerDataManager.flushIfDirty();
     this.inputManager?.destroy();

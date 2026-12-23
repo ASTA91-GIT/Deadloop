@@ -15,9 +15,23 @@ class SoundFXImpl {
   private fallGain: GainNode | null = null;
   private fallFilter: BiquadFilterNode | null = null;
   private slideGain: GainNode | null = null;
+  private externalMuted = false;
+
+  get isExternallyMuted(): boolean {
+    return this.externalMuted;
+  }
+
+  setExternalMute(muted: boolean): void {
+    this.externalMuted = Boolean(muted);
+    if (this.externalMuted) this.silenceLoops();
+  }
+
+  private isAudible(): boolean {
+    return !this.externalMuted && saveManager.current.settings.sfxEnabled;
+  }
 
   private ensureContext(): AudioContext | null {
-    if (!saveManager.current.settings.sfxEnabled) {
+    if (!this.isAudible()) {
       this.silenceLoops();
       return null;
     }
@@ -93,7 +107,7 @@ class SoundFXImpl {
 
   /** Modulates continuous falling wind sound smoothly (ratio in [0..1]). */
   updateFallWind(ratio: number): void {
-    if (!saveManager.current.settings.sfxEnabled || !this.ctx || !this.fallGain || !this.fallFilter) {
+    if (!this.isAudible() || !this.ctx || !this.fallGain || !this.fallFilter) {
       if (this.fallGain && this.ctx) {
         this.fallGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
       }
@@ -110,7 +124,7 @@ class SoundFXImpl {
   /** Toggles continuous soft wall-slide scrape texture. */
   updateWallSlide(active: boolean): void {
     if (!this.ctx || !this.slideGain) return;
-    const vol = saveManager.current.settings.sfxEnabled ? saveManager.current.settings.sfxVolume : 0;
+    const vol = this.isAudible() ? saveManager.current.settings.sfxVolume : 0;
     this.slideGain.gain.setTargetAtTime(active ? 0.055 * vol : 0, this.ctx.currentTime, 0.04);
   }
 
