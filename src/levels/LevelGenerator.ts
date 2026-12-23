@@ -1853,14 +1853,85 @@ const ASHFALL_ROTATING_OVERRIDES: Readonly<Record<string, { cx: number; cy: numb
   'world-01-l30': { cx: 720, cy: 378, radius: 38 },
   'world-01-l31': { cx: 816, cy: 262, radius: 36 },
   'world-01-l32': { cx: 726, cy: 332, radius: 34 },
+  'world-01-l33': { cx: 896, cy: 298, radius: 32 },
+  'world-01-l35': { cx: 846, cy: 278, radius: 38 },
+  'world-01-l37': { cx: 846, cy: 384, radius: 34 },
+  'world-01-l41': { cx: 936, cy: 332, radius: 36 },
+  'world-01-l43': { cx: 904, cy: 334, radius: 34 },
+  'world-01-l47': { cx: 924, cy: 302, radius: 34 },
+  'world-01-l49': { cx: 838, cy: 222, radius: 38 },
+  'world-01-l53': { cx: 722, cy: 356, radius: 34 },
 };
 
 function applyCuratedHazardOverrides(lvl: LevelDefinition): LevelDefinition {
   const ov = ASHFALL_ROTATING_OVERRIDES[lvl.id];
-  if (!ov || !lvl.rotatingHazards || lvl.rotatingHazards.length === 0) return lvl;
-  const rotatingHazards = lvl.rotatingHazards.map((hz, idx) =>
-    idx === 0 ? { ...hz, cx: ov.cx, cy: ov.cy, radius: ov.radius } : hz,
-  );
+  if (ov && lvl.rotatingHazards && lvl.rotatingHazards.length > 0) {
+    const rotatingHazards = lvl.rotatingHazards.map((hz, idx) =>
+      idx === 0 ? { ...hz, cx: ov.cx, cy: ov.cy, radius: ov.radius } : hz,
+    );
+    return { ...lvl, rotatingHazards };
+  }
+  if (lvl.worldId === 'world-01' && lvl.index >= 54 && lvl.rotatingHazards && lvl.rotatingHazards.length > 0) {
+    return alignAshfallRotatingHazardsToLane(lvl);
+  }
+  return lvl;
+}
+
+/**
+ * Aligns Ashfall L054–L100 rotating hazards (saws & swinging maces) into the active
+ * jump lane whenever seeded coordinates float too high near the ceiling or sit uselessly
+ * down on the pit floor far below the walkable platforms.
+ */
+function alignAshfallRotatingHazardsToLane(lvl: LevelDefinition): LevelDefinition {
+  const decks: Array<{ x: number; y: number; w: number; id: string }> = [];
+  for (const s of lvl.solids) {
+    if (s.id === 'ceiling-main' || s.id === 'floor-main' || s.id === 'wall-left' || s.id === 'wall-right') continue;
+    if (s.height <= 28 && s.width >= 40) {
+      decks.push({ id: s.id ?? '', x: s.x, y: s.y, w: s.width });
+    }
+  }
+  for (const mp of lvl.movingPlatforms) {
+    decks.push({
+      id: mp.id,
+      x: Math.min(mp.x, mp.endX),
+      y: Math.min(mp.y, mp.endY),
+      w: mp.width + Math.abs(mp.endX - mp.x),
+    });
+  }
+  for (const sp of lvl.statePlatforms ?? []) {
+    decks.push({ id: sp.id, x: sp.x, y: sp.y, w: sp.width });
+  }
+  for (const cb of lvl.conveyors ?? []) {
+    decks.push({ id: cb.id, x: cb.x, y: cb.y, w: cb.width });
+  }
+  if (decks.length === 0) return lvl;
+
+  const rotatingHazards = (lvl.rotatingHazards ?? []).map((hz) => {
+    const near = decks.filter((d) => d.x - 180 <= hz.cx && hz.cx <= d.x + d.w + 180);
+    const pool = near.length > 0 ? near : decks;
+    // Prefer an elevated playable deck (not just a floor rest pad) near hz.cx.
+    const refDeck = pool.reduce((best, d) => {
+      const distD = Math.abs(d.x + d.w * 0.5 - hz.cx);
+      const distB = Math.abs(best.x + best.w * 0.5 - hz.cx);
+      return distD < distB ? d : best;
+    }, pool[0]);
+
+    const aboveGap = refDeck.y - (hz.cy + hz.radius);
+    const minNonGoalY = Math.min(
+      ...pool.map((d) => (d.id === 'high-goal-deck' ? 999 : d.y)),
+    );
+    const isTooHigh = aboveGap > 82;
+    const isTooLow = hz.cy >= 475 && (minNonGoalY < 450 || refDeck.y < 450);
+    const isOffLane = Math.abs(refDeck.y - hz.cy) > 130;
+
+    if (!isTooHigh && !isTooLow && !isOffLane) return hz;
+
+    const targetRefY = isTooLow && minNonGoalY < refDeck.y ? minNonGoalY : refDeck.y;
+    const targetCy = clamp(Math.round(targetRefY - hz.radius - 46), CEIL_BOTTOM + hz.radius + 26, 386);
+    const nextCx = clamp(Math.round(refDeck.x + refDeck.w * 0.5), 290, 940);
+    return { ...hz, cx: nextCx, cy: targetCy };
+  });
+
   return { ...lvl, rotatingHazards };
 }
 
