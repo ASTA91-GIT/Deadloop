@@ -56,8 +56,13 @@ export class GameScene extends BaseScene {
 
     this.inputManager = new InputManager(this);
 
+    const isDevBuild = Boolean(import.meta.env?.DEV);
+    if (!isDevBuild) {
+      gameState.debugOverlay = false;
+    }
+
     const kb = this.input.keyboard;
-    if (kb) {
+    if (kb && isDevBuild) {
       const debugKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.F3);
       const onDebugKey = (): void => {
         gameState.debugOverlay = !gameState.debugOverlay;

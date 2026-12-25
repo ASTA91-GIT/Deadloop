@@ -11,6 +11,15 @@ import {
   ROSTER_SKINS,
 } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
+import {
+  areAllCharacterAssetsLoaded,
+  ensureAllCharacterAssets,
+  ensureCharacterAssets,
+  ensureHubBackdrop,
+  ensureTrackLoaded,
+  ensureWorldAssets,
+  HUB_BG_KEY,
+} from '../core/AssetLoader';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import {
@@ -31,6 +40,7 @@ import {
   MEMORY_SHARDS,
   WORLD_NARRATIVES,
 } from '../narrative/StoryLore';
+import { navigateToSitePage } from '../platform/CrazyGamesIntegration';
 import { IndustrialButton } from '../ui/IndustrialButton';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 import { isTouchDevice } from '../ui/TouchControls';
@@ -84,10 +94,11 @@ export class OptionsHubScene extends BaseScene {
     musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();
 
-    // Match the exact main menu sunset megacity artwork (text-free plate).
-    if (this.textures.exists('hub-bg')) {
-      const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, 'hub-bg');
-      bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
+    // Match the exact main menu sunset megacity artwork (lazy-loaded on first Hub visit).
+    const mountHubBackdrop = (): void => {
+      if (!this.textures.exists(HUB_BG_KEY)) return;
+      const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, HUB_BG_KEY);
+      bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(-1);
       this.add
         .rectangle(
           DISPLAY.WIDTH / 2,
@@ -97,7 +108,14 @@ export class OptionsHubScene extends BaseScene {
           0x180f20,
           0.36,
         )
-        .setDepth(0);
+        .setDepth(-1);
+    };
+    if (this.textures.exists(HUB_BG_KEY)) {
+      mountHubBackdrop();
+    } else {
+      void ensureHubBackdrop(this).then(() => {
+        if (this.scene.isActive(this.scene.key)) mountHubBackdrop();
+      });
     }
 
     // Bottom ground band matching the title screen dark plum footer strip.
@@ -385,7 +403,14 @@ export class OptionsHubScene extends BaseScene {
             playerDataManager.current.lastWorldId = world.id;
             playerDataManager.current.lastLevelIndex = lvl;
             playerDataManager.save();
-            this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: lvl });
+            void Promise.all([
+              ensureWorldAssets(this, world.id),
+              ensureCharacterAssets(this, saveManager.getActiveCharacter().id),
+            ]).then(() => {
+              if (this.scene.isActive(this.scene.key)) {
+                this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: lvl });
+              }
+            });
           });
         }
         c.add(btnBg);
@@ -420,7 +445,14 @@ export class OptionsHubScene extends BaseScene {
               soundFX.click();
               save.profile.lastWorldId = world.id;
               saveManager.save();
-              this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: highestUnlocked });
+              void Promise.all([
+                ensureWorldAssets(this, world.id),
+                ensureCharacterAssets(this, saveManager.getActiveCharacter().id),
+              ]).then(() => {
+                if (this.scene.isActive(this.scene.key)) {
+                  this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: world.id, levelIndex: highestUnlocked });
+                }
+              });
             },
           }),
         );
@@ -431,6 +463,13 @@ export class OptionsHubScene extends BaseScene {
   // ---- CHARACTERS (clean 2-column arcade roster screen with 20-shard unlock progression) ----
   private buildCharactersTab(): void {
     const c = this.contentContainer!;
+    if (!areAllCharacterAssetsLoaded((k) => this.textures.exists(k))) {
+      void ensureAllCharacterAssets(this).then(() => {
+        if (this.scene.isActive(this.scene.key) && this.activeTab === 'characters') {
+          this.renderActiveTab();
+        }
+      });
+    }
     const totalShards = playerDataManager.getTotalShards();
     const unlockedCount = playerDataManager.getUnlockedCharacterCount();
     this.addHeading(
@@ -673,8 +712,14 @@ export class OptionsHubScene extends BaseScene {
           accentHex: active.accentHex,
           onClick: () => {
             soundFX.click();
-            this.scene.start(SceneKeys.PHYSICS_TEST, {
-              worldId: saveManager.current.profile.lastWorldId,
+            const targetWorld = saveManager.current.profile.lastWorldId;
+            void Promise.all([
+              ensureWorldAssets(this, targetWorld),
+              ensureCharacterAssets(this, active.id),
+            ]).then(() => {
+              if (this.scene.isActive(this.scene.key)) {
+                this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: targetWorld });
+              }
             });
           },
         }),
@@ -708,8 +753,10 @@ export class OptionsHubScene extends BaseScene {
         accentHex: PALETTE.amberHex,
         onClick: () => {
           soundFX.click();
-          this.scene.start(SceneKeys.CHARACTER_STORY, {
-            characterId: active.id,
+          void ensureCharacterAssets(this, active.id).then(() => {
+            if (this.scene.isActive(this.scene.key)) {
+              this.scene.start(SceneKeys.CHARACTER_STORY, { characterId: active.id });
+            }
           });
         },
       }),
@@ -908,7 +955,11 @@ export class OptionsHubScene extends BaseScene {
           accentHex: PALETTE.amberHex,
           onClick: () => {
             soundFX.click();
-            this.scene.start(SceneKeys.CHARACTER_STORY, { characterId: active.id });
+            void ensureCharacterAssets(this, active.id).then(() => {
+              if (this.scene.isActive(this.scene.key)) {
+                this.scene.start(SceneKeys.CHARACTER_STORY, { characterId: active.id });
+              }
+            });
           },
         }),
       );
@@ -957,7 +1008,11 @@ export class OptionsHubScene extends BaseScene {
             accentHex: end.accentHex,
             onClick: () => {
               soundFX.click();
-              this.scene.start(SceneKeys.NARRATIVE_ENDING, { endingId: end.id, showChoices: false });
+              void ensureTrackLoaded(this, 'world-04').then(() => {
+                if (this.scene.isActive(this.scene.key)) {
+                  this.scene.start(SceneKeys.NARRATIVE_ENDING, { endingId: end.id, showChoices: false });
+                }
+              });
             },
           }),
         );
@@ -975,7 +1030,11 @@ export class OptionsHubScene extends BaseScene {
         accentHex: PALETTE.magentaHex,
         onClick: () => {
           soundFX.click();
-          this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+          void ensureTrackLoaded(this, 'world-04').then(() => {
+            if (this.scene.isActive(this.scene.key)) {
+              this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+            }
+          });
         },
       }),
     );
@@ -1645,7 +1704,7 @@ export class OptionsHubScene extends BaseScene {
         accentHex: 0xf58835,
         onClick: () => {
           soundFX.click();
-          if (typeof window !== 'undefined') window.location.href = '/credits';
+          navigateToSitePage('/credits');
         },
       }),
     );

@@ -60,6 +60,11 @@ export const OBSTACLE_SPRITE_MANIFEST: ReadonlyArray<SpriteAssetEntry> = [
   ...buildEntries('world-04', W4_FILES),
 ];
 
+export function getObstacleSpritesForWorld(worldId: string): ReadonlyArray<SpriteAssetEntry> {
+  const prefix = `obs-${worldId}-`;
+  return OBSTACLE_SPRITE_MANIFEST.filter((entry) => entry.key.startsWith(prefix));
+}
+
 export const WORLD_OBSTACLE_SPRITES: Record<string, WorldSpriteSet> = {
   'world-01': {
     worldId: 'world-01',

@@ -306,6 +306,17 @@ export class AudioManager {
     return trackId;
   }
 
+  /** Starts or crossfades to a lazy-loaded track if it is currently desired. */
+  notifyTrackLoaded(trackId: string): void {
+    const resolved = normalizeTrackId(trackId);
+    if (!resolved) return;
+    const config = TRACK_CONFIG[resolved];
+    this.warnedMissingKeys.delete(config.key);
+    if (this.desiredTrackId === resolved && (!this.activeEntry || this.activeEntry.id !== resolved)) {
+      this.playTrack(resolved);
+    }
+  }
+
   /** Starts or crossfades to the specified track, preventing duplicate playback instances. */
   playTrack(trackId: string, fadeMs = this.crossfadeMs): void {
     const resolved = normalizeTrackId(trackId) ?? 'menu';

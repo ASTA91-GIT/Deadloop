@@ -7,10 +7,23 @@ import {
 } from '../characters/CharacterAbilities';
 import { ALL_CHARACTERS, CharacterEntry, DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
 import { BaseScene } from './BaseScene';
+import {
+  ensureCharacterAssets,
+  ensureTrackLoaded,
+  ensureWorldAssets,
+  isCharacterAssetsLoaded,
+  isWorldAssetsLoaded,
+} from '../core/AssetLoader';
 import { gameEvents } from '../core/EventBus';
 import { FixedTimestep } from '../core/FixedTimestep';
 import { DISPLAY, FONT_FAMILY, PALETTE, SIMULATION } from '../core/GameConfig';
 import { getGraphicsProfile } from '../core/GraphicsSettings';
+import { hasExistingPlayerProgress } from '../core/MenuState';
+import {
+  createOnboardingFlags,
+  getActiveOnboardingPrompt,
+} from '../core/OnboardingState';
+import { getWorldGrading } from '../core/WorldPalette';
 import { gameState } from '../core/GameState';
 import { InputManager } from '../core/InputManager';
 import { playerDataManager } from '../core/PlayerDataManager';
@@ -100,6 +113,10 @@ export class PhysicsTestScene extends BaseScene {
   private toastText?: Phaser.GameObjects.Text;
   private timerText?: Phaser.GameObjects.Text;
   private statusText?: Phaser.GameObjects.Text;
+  private onboardingText?: Phaser.GameObjects.Text;
+  private objectiveText?: Phaser.GameObjects.Text;
+  private hasPriorPlayerProgress = false;
+  private static onboardingFlags = createOnboardingFlags();
 
   private activeCharacter!: CharacterEntry;
   private telemetryTimerMs = 0;
@@ -146,6 +163,7 @@ export class PhysicsTestScene extends BaseScene {
     this.respawnTimer = 0;
     this.levelCleared = false;
     this.playtimeSaveAccum = 0;
+    this.hasPriorPlayerProgress = hasExistingPlayerProgress(playerDataManager.current);
     this.levelShards = getShardsForLevel(this.world.id, this.level.index);
 
     const rawActive = saveManager.getActiveCharacter();
@@ -154,6 +172,26 @@ export class PhysicsTestScene extends BaseScene {
       : getCharacterById(DEFAULT_CHARACTER_ID);
     if (!playerDataManager.isCharacterUnlocked(rawActive.id)) {
       saveManager.selectCharacter(DEFAULT_CHARACTER_ID);
+    }
+
+    // Safety net: if launched directly into a lazy world/character (e.g. dev jump), load first then restart.
+    const worldReady = isWorldAssetsLoaded(
+      this.world.id,
+      (k) => this.textures.exists(k),
+      (k) => this.cache.audio.exists(k),
+    );
+    const charReady = isCharacterAssetsLoaded(this.activeCharacter, (k) => this.textures.exists(k));
+    if (!worldReady || !charReady) {
+      this.cameras.main.setBackgroundColor(this.world.theme.skyTop);
+      void Promise.all([
+        ensureWorldAssets(this, this.world.id),
+        ensureCharacterAssets(this, this.activeCharacter.id),
+      ]).then(() => {
+        if (this.scene.isActive(this.scene.key)) {
+          this.scene.restart({ worldId: this.world.id, levelIndex: this.level.index });
+        }
+      });
+      return;
     }
     this.abilities.reset(this.abilityState, this.activeCharacter.group);
     this.echoManager.setMaxEchoes(this.level.maxEchoes);
@@ -170,7 +208,8 @@ export class PhysicsTestScene extends BaseScene {
     gameState.activeLevelId = this.level.id;
     gameState.selectedCharacter = this.activeCharacter.group;
     gameState.simulationTick = 0;
-    gameState.debugOverlay = saveManager.current.settings.debugOverlayDefault;
+    const isDevBuild = Boolean(import.meta.env?.DEV);
+    gameState.debugOverlay = isDevBuild && saveManager.current.settings.debugOverlayDefault;
 
     saveManager.current.profile.lastWorldId = this.world.id;
     saveManager.save();
@@ -184,21 +223,44 @@ export class PhysicsTestScene extends BaseScene {
     soundFX.silenceLoops();
     crazyGames.gameplayStart();
 
-    // Render the new biome background exclusively (old procedural sunburst backdrop removed).
+    // Render the biome background with world-specific atmospheric colour grading
+    // so midground art never competes with playable platforms, Echoes, or hazards.
+    const grading = getWorldGrading(this.world.id);
+    const gfxProfile = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
     const bgKey = `bg-${this.world.id}`;
     const bg = this.add.image(DISPLAY.WIDTH / 2, DISPLAY.HEIGHT / 2, bgKey);
     bg.setDisplaySize(DISPLAY.WIDTH, DISPLAY.HEIGHT).setDepth(0);
-    // Subtle atmospheric scrim keeps foreground sprites, player & Echoes razor-sharp.
     this.add
       .rectangle(
         DISPLAY.WIDTH / 2,
         DISPLAY.HEIGHT / 2,
         DISPLAY.WIDTH + BACKDROP_PAD_X * 2,
         DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2,
-        this.world.theme.skyTop,
-        0.24,
+        grading.scrimHex,
+        grading.scrimAlpha,
       )
       .setDepth(1);
+    // Smooth feathered atmospheric depth gradient (no hard rectangle seams) without crushing blacks.
+    if (gfxProfile.decorativeGlow) {
+      const vig = this.add.graphics().setDepth(1);
+      const steps = 12;
+      const topH = 88;
+      const botH = 88;
+      const sideW = 104;
+      for (let i = 0; i < steps; i += 1) {
+        const falloff = (1 - i / steps) ** 1.75;
+        const aTop = grading.vignetteAlpha * 0.65 * falloff;
+        vig.fillStyle(grading.vignetteHex, aTop);
+        const stripH = topH / steps + 1;
+        vig.fillRect(0, 48 + (i * topH) / steps, DISPLAY.WIDTH, stripH);
+        vig.fillRect(0, 612 - ((i + 1) * botH) / steps, DISPLAY.WIDTH, botH / steps + 1);
+        const aSide = grading.vignetteAlpha * 0.45 * falloff;
+        vig.fillStyle(grading.vignetteHex, aSide);
+        const stripW = sideW / steps + 1;
+        vig.fillRect((i * sideW) / steps, 48, stripW, 564);
+        vig.fillRect(DISPLAY.WIDTH - ((i + 1) * sideW) / steps, 48, stripW, 564);
+      }
+    }
     this.renderStaticGeometry();
     this.dynamicGraphics = this.add.graphics().setDepth(8);
 
@@ -256,10 +318,13 @@ export class PhysicsTestScene extends BaseScene {
     this.player.physics.refreshContacts(this.level.solids);
 
     this.buildHUDLabels();
-    this.buildDebugOverlay();
+    this.refreshOnboardingPrompt();
+    if (isDevBuild) {
+      this.buildDebugOverlay();
+    }
 
     const kb = this.input.keyboard;
-    if (kb) {
+    if (kb && isDevBuild) {
       const debugKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.F3);
       const onDebugToggle = (): void => {
         gameState.debugOverlay = !gameState.debugOverlay;
@@ -317,11 +382,14 @@ export class PhysicsTestScene extends BaseScene {
     this.emitTelemetry(0);
     this.cameras.main.fadeIn(180, 33, 24, 59);
 
-    // Subtle non-blocking narrative dispatch on first world entry or boss room (L100).
+    // Defer first-world narrative whisper on W1-01 for fresh players so objective stays front-and-center.
     const narrative = getWorldNarrative(this.world.id);
     if (this.level.index === 100) {
       this.showToast(`${narrative.boss.name}: "${narrative.boss.introLine}"`);
-    } else if (playerDataManager.recordWorldIntroSeen(this.world.id)) {
+    } else if (
+      !(this.world.id === 'world-01' && this.level.index === 1 && !this.hasPriorPlayerProgress) &&
+      playerDataManager.recordWorldIntroSeen(this.world.id)
+    ) {
       this.showToast(`${narrative.title}: ${narrative.openingWhisper}`);
     }
   }
@@ -350,7 +418,17 @@ export class PhysicsTestScene extends BaseScene {
       this.handleEchoToggle();
     }
 
-    if (polled.jumpPressed) this.latchedJumpPress = true;
+    if (polled.moveX !== 0 && !PhysicsTestScene.onboardingFlags.moved) {
+      PhysicsTestScene.onboardingFlags.moved = true;
+      this.refreshOnboardingPrompt();
+    }
+    if (polled.jumpPressed) {
+      this.latchedJumpPress = true;
+      if (!PhysicsTestScene.onboardingFlags.jumped) {
+        PhysicsTestScene.onboardingFlags.jumped = true;
+        this.refreshOnboardingPrompt();
+      }
+    }
     if (polled.dashOrPhasePressed) this.latchedActionPress = true;
 
     this.tickInput.moveX = polled.moveX;
@@ -397,17 +475,26 @@ export class PhysicsTestScene extends BaseScene {
       (c) => c.group === targetGroup && playerDataManager.isCharacterUnlocked(c.id),
     );
     if (next) {
-      this.activeCharacter = next;
-      gameState.selectedCharacter = next.group;
-      saveManager.selectCharacter(next.id);
-      this.player?.applyCharacter(next);
-      this.abilities.reset(this.abilityState, next.group);
-      soundFX.click();
-      this.showToast(
-        next.group === 'male'
-          ? `${next.name} — DASH MODE (SHIFT/X)`
-          : `${next.name} — PHASE MODE (SHIFT/X)`,
-      );
+      const applyNext = (): void => {
+        this.activeCharacter = next;
+        gameState.selectedCharacter = next.group;
+        saveManager.selectCharacter(next.id);
+        this.player?.applyCharacter(next);
+        this.abilities.reset(this.abilityState, next.group);
+        soundFX.click();
+        this.showToast(
+          next.group === 'male'
+            ? `${next.name} — DASH MODE (SHIFT/X)`
+            : `${next.name} — PHASE MODE (SHIFT/X)`,
+        );
+      };
+      if (isCharacterAssetsLoaded(next, (k) => this.textures.exists(k))) {
+        applyNext();
+      } else {
+        void ensureCharacterAssets(this, next.id).then(() => {
+          if (this.scene.isActive(this.scene.key) && !this.levelCleared) applyNext();
+        });
+      }
       return;
     }
 
@@ -433,6 +520,10 @@ export class PhysicsTestScene extends BaseScene {
       this.showToast('● ECHO RECORDING (PRESS E TO DEPLOY)');
     } else if (action === 'spawned') {
       soundFX.echoToggle(false);
+      if (!PhysicsTestScene.onboardingFlags.echoed) {
+        PhysicsTestScene.onboardingFlags.echoed = true;
+        this.refreshOnboardingPrompt();
+      }
       const unlocked = playerDataManager.recordEchoUsed();
       const echoTotal = playerDataManager.current.totalEchoesUsed;
       const storyCue = ECHO_STORY_LINES.find((l) => l.minEchoCount === echoTotal);
@@ -584,6 +675,10 @@ export class PhysicsTestScene extends BaseScene {
     );
     if (triggered === 'dash') {
       soundFX.dash();
+      if (!PhysicsTestScene.onboardingFlags.dashed) {
+        PhysicsTestScene.onboardingFlags.dashed = true;
+        this.refreshOnboardingPrompt();
+      }
       if (this.canShake()) this.cameras.main.shake(75, 0.005);
     } else if (triggered === 'phase') {
       soundFX.phase();
@@ -864,17 +959,33 @@ export class PhysicsTestScene extends BaseScene {
       );
     }
 
+    const transitionAfterClear = (targetWorldId: string, targetLevelIndex: number): void => {
+      if (isGameFinale) {
+        void ensureTrackLoaded(this, 'world-04').then(() => {
+          if (this.scene.isActive(this.scene.key)) {
+            this.scene.stop(SceneKeys.UI);
+            this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
+          }
+        });
+        return;
+      }
+      if (isWorldAssetsLoaded(targetWorldId, (k) => this.textures.exists(k), (k) => this.cache.audio.exists(k))) {
+        this.scene.restart({ worldId: targetWorldId, levelIndex: targetLevelIndex });
+      } else {
+        void ensureWorldAssets(this, targetWorldId).then(() => {
+          if (this.scene.isActive(this.scene.key)) {
+            this.scene.restart({ worldId: targetWorldId, levelIndex: targetLevelIndex });
+          }
+        });
+      }
+    };
+
     const kb = this.input.keyboard;
     if (kb) {
       const goNext = (): void => {
         if (!this.levelCleared) return;
         soundFX.click();
-        if (isGameFinale) {
-          this.scene.stop(SceneKeys.UI);
-          this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
-        } else {
-          this.scene.restart({ worldId: this.clearNextWorldId, levelIndex: this.clearNextLevelIndex });
-        }
+        transitionAfterClear(this.clearNextWorldId, this.clearNextLevelIndex);
       };
       const kEnter = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       const kSpace = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
@@ -902,12 +1013,7 @@ export class PhysicsTestScene extends BaseScene {
         accentHex: isGameFinale ? PALETTE.magentaHex : PALETTE.thinDeckHex,
         onClick: () => {
           soundFX.click();
-          if (isGameFinale) {
-            this.scene.stop(SceneKeys.UI);
-            this.scene.start(SceneKeys.NARRATIVE_ENDING, { showChoices: true });
-          } else {
-            this.scene.restart({ worldId: nextWorldId, levelIndex: nextLevelIndex });
-          }
+          transitionAfterClear(nextWorldId, nextLevelIndex);
         },
       }),
     );
@@ -1038,6 +1144,7 @@ export class PhysicsTestScene extends BaseScene {
       return;
     }
 
+    const grading = getWorldGrading(this.world.id);
     this.add
       .text(60, 56, titleStr, {
         fontFamily: FONT_FAMILY,
@@ -1045,6 +1152,7 @@ export class PhysicsTestScene extends BaseScene {
         fontStyle: 'bold',
         color: this.world.accent,
         letterSpacing: 2,
+        shadow: { offsetX: 0, offsetY: 1, color: grading.hudTextShadow, blur: 4, fill: true },
       })
       .setDepth(25);
 
@@ -1052,7 +1160,8 @@ export class PhysicsTestScene extends BaseScene {
       .text(60, 74, this.level.hint, {
         fontFamily: FONT_FAMILY,
         fontSize: '10px',
-        color: PALETTE.textSecondary,
+        color: grading.hudHintColor,
+        shadow: { offsetX: 0, offsetY: 1, color: grading.hudTextShadow, blur: 3, fill: true },
       })
       .setDepth(25);
 
@@ -1062,6 +1171,7 @@ export class PhysicsTestScene extends BaseScene {
         fontSize: '15px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
+        shadow: { offsetX: 0, offsetY: 1, color: grading.hudTextShadow, blur: 4, fill: true },
       })
       .setOrigin(1, 0)
       .setDepth(25);
@@ -1071,7 +1181,8 @@ export class PhysicsTestScene extends BaseScene {
         fontFamily: FONT_FAMILY,
         fontSize: '10px',
         fontStyle: 'bold',
-        color: '#9bf6ff',
+        color: grading.hudStatusColor,
+        shadow: { offsetX: 0, offsetY: 1, color: grading.hudTextShadow, blur: 3, fill: true },
       })
       .setOrigin(1, 0)
       .setDepth(25);
@@ -1082,7 +1193,7 @@ export class PhysicsTestScene extends BaseScene {
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#38d9a9',
-        backgroundColor: '#181126',
+        backgroundColor: grading.toastBgColor,
         padding: { x: 14, y: 6 },
       })
       .setOrigin(0.5)
@@ -1110,18 +1221,87 @@ export class PhysicsTestScene extends BaseScene {
     this.statusText?.setText(fullText);
   }
 
+  private refreshOnboardingPrompt(): void {
+    const prompt = getActiveOnboardingPrompt({
+      worldId: this.world.id,
+      levelIndex: this.level.index,
+      hasPriorProgress: this.hasPriorPlayerProgress,
+      highestUnlockedLevel: playerDataManager.getHighestUnlockedLevel(
+        this.world.id,
+        this.world.levels.length,
+      ),
+      hasSwitchesAndDoors: this.level.switches.length > 0 && this.level.doors.length > 0,
+      maxEchoes: this.level.maxEchoes,
+      totalEchoesUsed: playerDataManager.current.totalEchoesUsed,
+      abilityKind: this.abilityState.kind,
+      ...PhysicsTestScene.onboardingFlags,
+    });
+
+    if (!prompt) {
+      this.onboardingText?.setVisible(false);
+      this.objectiveText?.setVisible(false);
+      return;
+    }
+
+    const touch = isTouchDevice();
+    const grading = getWorldGrading(this.world.id);
+    const label = touch ? prompt.touchText : prompt.desktopText;
+
+    if (!this.onboardingText) {
+      this.onboardingText = this.add
+        .text(
+          touch ? DISPLAY.WIDTH * 0.5 : 60,
+          touch ? 142 : 106,
+          '',
+          {
+            fontFamily: FONT_FAMILY,
+            fontSize: touch ? '17px' : '11px',
+            fontStyle: 'bold',
+            color: '#ffe377',
+            backgroundColor: grading.toastBgColor,
+            padding: { x: touch ? 14 : 10, y: touch ? 7 : 5 },
+            letterSpacing: 1.1,
+          },
+        )
+        .setOrigin(touch ? 0.5 : 0, 0.5)
+        .setDepth(26);
+    }
+
+    this.onboardingText.setText(label).setVisible(true);
+
+    if (prompt.objectiveBadge) {
+      if (!this.objectiveText) {
+        this.objectiveText = this.add
+          .text(this.level.goalX, Math.max(82, this.level.goalY - 82), '', {
+            fontFamily: FONT_FAMILY,
+            fontSize: touch ? '14px' : '10px',
+            fontStyle: 'bold',
+            color: '#ffe377',
+            letterSpacing: 1,
+            shadow: { offsetX: 0, offsetY: 1, color: grading.hudTextShadow, blur: 4, fill: true },
+          })
+          .setOrigin(0.5)
+          .setDepth(25);
+      }
+      this.objectiveText.setText(prompt.objectiveBadge).setVisible(true);
+    } else {
+      this.objectiveText?.setVisible(false);
+    }
+  }
+
   private renderStaticGeometry(): void {
     const g = this.add.graphics().setDepth(2);
+    const grading = getWorldGrading(this.world.id);
 
-    // Bleed solid concrete borders past 1280x720 for seamless ultrawide/tall viewports.
-    g.fillStyle(PALETTE.deepSteelHex, 1);
+    // Bleed world-matched chamber borders past 1280x720 for seamless ultrawide/tall viewports.
+    g.fillStyle(grading.chamberBorderHex, 1);
     g.fillRect(-BACKDROP_PAD_X, 612, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, DISPLAY.HEIGHT - 612 + BACKDROP_PAD_Y);
     g.fillRect(-BACKDROP_PAD_X, -BACKDROP_PAD_Y, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 48 + BACKDROP_PAD_Y);
     g.fillRect(-BACKDROP_PAD_X, 48, 48 + BACKDROP_PAD_X, 564);
     g.fillRect(DISPLAY.WIDTH - 48, 48, 48 + BACKDROP_PAD_X, 564);
-    g.fillStyle(PALETTE.concreteTopHex, 1);
+    g.fillStyle(grading.solidTopRimHex, 1);
     g.fillRect(-BACKDROP_PAD_X, 612, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, 5);
-    g.fillStyle(this.world.theme.accentHex, 0.9);
+    g.fillStyle(grading.hazardStripHex, 0.85);
     for (let hx = -BACKDROP_PAD_X; hx < DISPLAY.WIDTH + BACKDROP_PAD_X; hx += 36) {
       g.fillRect(hx, 617, 18, 5);
     }
@@ -1135,7 +1315,7 @@ export class PhysicsTestScene extends BaseScene {
       g.strokeRect(gz.x, gz.y, gz.width, gz.height);
     }
 
-    // Static solids.
+    // Static solids graded per world so decks pop cleanly ahead of the recessed background.
     for (let i = 0; i < this.level.solids.length; i += 1) {
       const s = this.level.solids[i];
       const id = s.id ?? '';
@@ -1146,8 +1326,8 @@ export class PhysicsTestScene extends BaseScene {
         id === 'floor-main' || id === 'ceiling-main' || id === 'wall-left' || id === 'wall-right';
 
       if (!isPerimeter) {
-        g.fillStyle(PALETTE.concreteShadowHex, 0.42);
-        g.fillRect(s.x + 5, s.y + 6, s.width, s.height);
+        g.fillStyle(grading.solidShadowHex, 0.48);
+        g.fillRect(s.x + 4, s.y + 6, s.width, s.height);
       }
 
       if (isThin) {
@@ -1156,19 +1336,19 @@ export class PhysicsTestScene extends BaseScene {
       }
 
       if (isShaftWall) {
-        g.fillStyle(PALETTE.structureHex, 1);
+        g.fillStyle(grading.solidInnerHex, 1);
         g.fillRect(s.x, s.y, s.width, s.height);
         const rightGrip = id.includes('left') || id.endsWith('-l');
         const innerX = rightGrip ? s.x + s.width - 8 : s.x;
-        g.fillStyle(PALETTE.wallGripHex, 1);
+        g.fillStyle(grading.wallGripHex, 1);
         g.fillRect(innerX, s.y + 4, 8, s.height - 8);
-        g.fillStyle(PALETTE.wallGripStripeHex, 0.92);
+        g.fillStyle(grading.wallGripStripeHex, 0.9);
         for (let sy = s.y + 12; sy < s.y + s.height - 16; sy += 22) {
           g.fillRect(innerX + 1, sy, 6, 5);
         }
-        g.fillStyle(PALETTE.concreteTopHex, 1);
+        g.fillStyle(grading.solidTopRimHex, 1);
         g.fillRect(s.x, s.y, s.width, 4);
-        g.lineStyle(2, PALETTE.concreteShadowHex, 1);
+        g.lineStyle(2, grading.solidOutlineHex, 1);
         g.strokeRect(s.x, s.y, s.width, s.height);
         continue;
       }
@@ -1178,34 +1358,34 @@ export class PhysicsTestScene extends BaseScene {
         continue;
       }
 
-      g.fillStyle(PALETTE.deepSteelHex, 1);
+      g.fillStyle(grading.solidFillHex, 1);
       g.fillRect(s.x, s.y, s.width, s.height);
       if (s.width >= 28 && s.height >= 16) {
-        g.fillStyle(PALETTE.structureHex, 0.9);
+        g.fillStyle(grading.solidInnerHex, 0.88);
         g.fillRect(s.x + 3, s.y + 5, s.width - 6, s.height - 8);
       }
       if (id !== 'ceiling-main' && id !== 'wall-left' && id !== 'wall-right') {
-        g.fillStyle(PALETTE.concreteTopHex, 1);
+        g.fillStyle(grading.solidTopRimHex, 1);
         g.fillRect(s.x, s.y, s.width, id === 'floor-main' ? 5 : 4);
       }
-      g.lineStyle(2, PALETTE.concreteShadowHex, 0.95);
+      g.lineStyle(2, grading.solidOutlineHex, 0.96);
       g.strokeRect(s.x, s.y, s.width, s.height);
     }
 
     // Spikes rendered exclusively by world-specific ObstacleSpritePool (zero old triangles!).
 
     // Spawn marker pad.
-    g.fillStyle(PALETTE.cyanHex, 0.95);
+    g.fillStyle(grading.spawnPadHex, 0.95);
     g.fillRect(this.level.spawnX - 8, this.level.spawnY + 26, 38, 4);
 
-    // Goal beacon flag.
+    // Goal beacon flag (world-matched highlight so it never clashes with biome or hazards).
     const fx = this.level.goalX;
     const fy = this.level.goalY;
-    g.fillStyle(this.world.theme.sunHex, 0.28);
+    g.fillStyle(grading.goalGlowHex, 0.2);
     g.fillCircle(fx, fy - 24, 34);
-    g.fillStyle(PALETTE.concreteTopHex, 1);
+    g.fillStyle(grading.goalPoleHex, 1);
     g.fillRect(fx - 2, fy - 50, 4, 50);
-    g.fillStyle(PALETTE.magentaHex, 1);
+    g.fillStyle(grading.goalFlagHex, 1);
     g.beginPath();
     g.moveTo(fx + 2, fy - 50);
     g.lineTo(fx + 32, fy - 38);
@@ -1214,11 +1394,14 @@ export class PhysicsTestScene extends BaseScene {
     g.fillPath();
 
     if (!isTouchDevice()) {
+      const controlsHint = import.meta.env?.DEV
+        ? 'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET · F3: DEBUG'
+        : 'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET';
       this.add
         .text(
           DISPLAY.WIDTH / 2,
           674,
-          'A/D: MOVE · SPACE/W/UP: JUMP · SHIFT/X: DASH/PHASE · C: SWITCH · E: ECHO · R: RESET · F3: DEBUG',
+          controlsHint,
           {
             fontFamily: FONT_FAMILY,
             fontSize: '10px',
@@ -1260,32 +1443,33 @@ export class PhysicsTestScene extends BaseScene {
     // Update all animated world-specific pixel-art obstacle sprites.
     this.obstaclePool?.sync(this.mechState, this.abilityState.canCrossPhaseBarrier);
 
-    // Lightweight world-matched ambient biome particles (embers / snow / spores / cosmic motes).
+    // Lightweight world-matched ambient biome particles (muted so they never compete with hazards).
     const t = this.mechState.elapsedSec;
-    const isW1 = this.world.id === 'world-01';
+    const grading = getWorldGrading(this.world.id);
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
     const isW2 = this.world.id === 'world-02';
-    const isW3 = this.world.id === 'world-03';
-    for (let i = 0; i < 14; i += 1) {
-      const seed = i * 97.3;
-      const px = 56 + ((seed * 13 + (isW2 ? Math.sin(t + i) * 28 : Math.sin(t * 0.7 + i) * 16)) % (DISPLAY.WIDTH - 112));
-      const py = isW2
-        ? 56 + ((t * (26 + (i % 4) * 9) + seed * 7) % 545)
-        : 598 - ((t * (22 + (i % 4) * 10) + seed * 5) % 540);
-      const col = isW1 ? (i % 2 === 0 ? 0xffd166 : 0xf58835) : isW2 ? 0xddeff2 : isW3 ? (i % 2 === 0 ? 0x00ff99 : 0xd12574) : 0xffe377;
-      g.fillStyle(col, 0.35 + Math.sin(t * 3 + i) * 0.2);
-      g.fillCircle(px, py, isW2 ? 2.1 : 2.3);
+    const ambientCount = Math.round(14 * gfx.particleFactor);
+    if (saveManager.current.settings.particlesEnabled && ambientCount > 0) {
+      for (let i = 0; i < ambientCount; i += 1) {
+        const seed = i * 97.3;
+        const px = 56 + ((seed * 13 + (isW2 ? Math.sin(t + i) * 28 : Math.sin(t * 0.7 + i) * 16)) % (DISPLAY.WIDTH - 112));
+        const py = isW2
+          ? 56 + ((t * (26 + (i % 4) * 9) + seed * 7) % 545)
+          : 598 - ((t * (22 + (i % 4) * 10) + seed * 5) % 540);
+        const col = i % 2 === 0 ? grading.ambientA : grading.ambientB;
+        g.fillStyle(col, grading.ambientAlphaBase + Math.sin(t * 3 + i) * 0.08);
+        g.fillCircle(px, py, isW2 ? 1.9 : 2.1);
+      }
     }
 
-    // Live world-matched spark/frost/spore/plasma sprays off every rotating hazard.
+    // Live high-contrast spark/frost/spore/plasma sprays attached directly to lethal rotating hazards.
     if (this.level.rotatingHazards) {
-      const sparkA = isW1 ? 0xffd166 : isW2 ? 0xddeff2 : isW3 ? 0x00ff99 : 0xffe377;
-      const sparkB = isW1 ? 0xff6b2b : isW2 ? 0x6fb3b8 : isW3 ? 0xd12574 : 0xc77dff;
       for (const hz of this.level.rotatingHazards) {
         for (let k = 0; k < 5; k += 1) {
           const life = (t * 3.6 + k * 0.21) % 1;
           const sx = hz.cx + 6 + life * (22 + k * 5);
           const sy = hz.cy + hz.radius - 2 + Math.sin(life * 5 + k) * 5 + life * 4;
-          g.fillStyle(k % 2 === 0 ? sparkA : sparkB, 1 - life);
+          g.fillStyle(k % 2 === 0 ? grading.sparkA : grading.sparkB, 1 - life);
           g.fillRect(sx, sy, 3 - life * 1.5, 2);
         }
       }
@@ -1294,18 +1478,33 @@ export class PhysicsTestScene extends BaseScene {
     // Checkpoints.
     for (const cp of this.level.checkpoints) {
       const active = Boolean(this.mechState.checkpointsActivated[cp.id]);
-      g.fillStyle(active ? 0x38d9a9 : 0xc2a6c9, 1);
+      g.fillStyle(active ? grading.checkpointActiveHex : grading.checkpointIdleHex, 1);
       g.fillRect(cp.x + cp.width * 0.5 - 2, cp.y, 4, cp.height);
       g.fillCircle(cp.x + cp.width * 0.5, cp.y + 8, active ? 7 : 5);
     }
 
-    // Collectible Memory Shards (pulsing cyan/gold crystal diamond).
+    // Collectible Memory Shards (pulsing world-harmonized crystal diamond).
     const pulse = Math.sin(this.runTimeSec * 4.5);
+
+    // Subtle pulsing goal ring & directional chevron so the exit reads instantly left→right.
+    if (getGraphicsProfile(saveManager.current.settings.graphicsPreset).ambientMotion) {
+      const ringR = 26 + pulse * 5;
+      g.lineStyle(2, grading.goalFlagHex, 0.34 + pulse * 0.14);
+      g.strokeCircle(this.level.goalX, this.level.goalY - 34, ringR);
+      const arrowY = this.level.goalY - 62 + pulse * 4;
+      g.fillStyle(grading.goalFlagHex, 0.86);
+      g.beginPath();
+      g.moveTo(this.level.goalX - 6, arrowY - 7);
+      g.lineTo(this.level.goalX + 6, arrowY - 7);
+      g.lineTo(this.level.goalX, arrowY);
+      g.closePath();
+      g.fillPath();
+    }
     for (const sh of this.levelShards) {
       if (playerDataManager.current.collectedShards.includes(sh.id)) continue;
       const sx = sh.x;
       const sy = sh.y + pulse * 5;
-      const col = sh.requiresEcho ? 0x38d9a9 : 0xffd166;
+      const col = sh.requiresEcho ? grading.shardEchoHex : grading.shardHex;
       g.fillStyle(col, 0.22);
       g.fillCircle(sx, sy, 20 + pulse * 3);
       g.fillStyle(col, 1);

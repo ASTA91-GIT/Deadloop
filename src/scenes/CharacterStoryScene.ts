@@ -3,6 +3,7 @@ import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { CharacterStory, getCharacterStory, StoryBeat } from '../characters/CharacterStories';
 import { CharacterEntry, getCharacterById } from '../characters/RosterCatalog';
+import { ensureCharacterAssets, isCharacterAssetsLoaded } from '../core/AssetLoader';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
@@ -75,6 +76,14 @@ export class CharacterStoryScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+    if (!isCharacterAssetsLoaded(this.character, (k) => this.textures.exists(k))) {
+      void ensureCharacterAssets(this, this.character.id).then(() => {
+        if (this.scene.isActive(this.scene.key)) {
+          this.scene.restart({ characterId: this.character.id });
+        }
+      });
+      return;
+    }
     musicEngine.setPaused(false, 'user');
     musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();

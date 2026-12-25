@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getWorldGrading, MountPalette } from '../core/WorldPalette';
 import { MechanismState } from '../entities/Mechanisms';
 import { LevelDefinition } from '../levels/LevelTypes';
 import { SolidRect } from '../physics/CollisionTypes';
@@ -10,21 +11,6 @@ const FLOOR_TOP = 612;
 interface ManagedSprite {
   readonly obj: Phaser.GameObjects.Image;
 }
-
-interface MountPalette {
-  readonly beam: number;
-  readonly trim: number;
-  readonly accent: number;
-  readonly track: number;
-  readonly nozzle: number;
-}
-
-const MOUNT_PALETTES: Record<string, MountPalette> = {
-  'world-01': { beam: 0x3b2d2b, trim: 0x6e473b, accent: 0xf58835, track: 0x8f5b46, nozzle: 0x453532 },
-  'world-02': { beam: 0x263844, trim: 0x5c8091, accent: 0x6fb3b8, track: 0x527a8c, nozzle: 0x223642 },
-  'world-03': { beam: 0x2b2436, trim: 0x4e6e58, accent: 0x00ff99, track: 0x487a5e, nozzle: 0x34243e },
-  'world-04': { beam: 0x1f1c2e, trim: 0x6b5638, accent: 0xffe377, track: 0x9c7b38, nozzle: 0x242038 },
-};
 
 const WORLD_VARIANTS: Record<string, {
   floorSpikes: readonly string[];
@@ -135,7 +121,7 @@ export class ObstacleSpritePool {
     state: MechanismState,
   ) {
     this.sprites = getWorldObstacleSprites(level.worldId);
-    this.pal = MOUNT_PALETTES[level.worldId] ?? MOUNT_PALETTES['world-01'];
+    this.pal = getWorldGrading(level.worldId).mountPalette;
     this.mountGfx = scene.add.graphics().setDepth(6);
     this.pinGfx = scene.add.graphics().setDepth(11);
     this.buildStatic();

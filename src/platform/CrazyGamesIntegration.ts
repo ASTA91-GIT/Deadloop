@@ -9,6 +9,8 @@ interface CrazyGamesSDKShape {
     };
     addSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
     removeSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
+    loadingStart?: () => void;
+    loadingStop?: () => void;
     gameplayStart?: () => void;
     gameplayStop?: () => void;
     happytime?: () => void;
@@ -55,6 +57,8 @@ export interface AdCallbacks {
 export class CrazyGamesIntegration {
   private sdk: CrazyGamesSDKShape | null = null;
   private initialized = false;
+  private loadingActive = false;
+  private pendingLoadingStart = false;
   private gameplayActive = false;
   private audioMuteListeners = new Set<(muted: boolean) => void>();
   private settingsListenerBound = false;
@@ -89,6 +93,10 @@ export class CrazyGamesIntegration {
       }
       this.sdk = candidate;
       this.syncAudioSettingsFromSdk();
+      if (this.pendingLoadingStart && !this.loadingActive) {
+        this.pendingLoadingStart = false;
+        this.dispatchLoadingStart();
+      }
       return true;
     } catch {
       this.sdk = null;
@@ -152,6 +160,38 @@ export class CrazyGamesIntegration {
       };
     } catch {
       return GUEST_PROFILE;
+    }
+  }
+
+  private dispatchLoadingStart(): void {
+    this.loadingActive = true;
+    try {
+      this.sdk?.game?.loadingStart?.();
+    } catch {
+      // Ignore portal-side SDK errors without disrupting loading.
+    }
+  }
+
+  /** Reports initial asset loading start to CrazyGames SDK v3 (deduplicated & init-safe). */
+  loadingStart(): void {
+    if (this.loadingActive) return;
+    if (!this.initialized) {
+      this.pendingLoadingStart = true;
+      return;
+    }
+    if (!this.sdk) return;
+    this.dispatchLoadingStart();
+  }
+
+  /** Reports initial asset loading completion to CrazyGames SDK v3 (deduplicated). */
+  loadingStop(): void {
+    this.pendingLoadingStart = false;
+    if (!this.loadingActive) return;
+    this.loadingActive = false;
+    try {
+      this.sdk?.game?.loadingStop?.();
+    } catch {
+      // Ignore portal-side SDK errors without disrupting gameplay entry.
     }
   }
 
@@ -244,6 +284,24 @@ export class CrazyGamesIntegration {
     }
     return false;
   }
+}
+
+export const PUBLIC_SITE_ORIGIN = 'https://deadloopv1.vercel.app';
+
+/**
+ * Navigates to a standalone site page (`/feedback`, `/credits`) safely:
+ * - On the standalone website, keeps standard same-tab navigation.
+ * - Inside the embedded CrazyGames portal iframe, opens the public site page in a new tab
+ *   so the live game session is never replaced or broken.
+ */
+export function navigateToSitePage(path: '/feedback' | '/credits'): 'same-tab' | 'new-tab' | 'noop' {
+  if (typeof window === 'undefined') return 'noop';
+  if (crazyGames.isPortalEnvironment) {
+    window.open(`${PUBLIC_SITE_ORIGIN}${path}`, '_blank', 'noopener,noreferrer');
+    return 'new-tab';
+  }
+  window.location.href = path;
+  return 'same-tab';
 }
 
 export const crazyGames = new CrazyGamesIntegration();

@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
-import { ALL_TRACK_CONFIGS } from '../audio/AudioManager';
-import { ALL_CHARACTERS } from '../characters/RosterCatalog';
-import { OBSTACLE_SPRITE_MANIFEST } from '../systems/ObstacleSpriteCatalog';
+import { TRACK_CONFIG } from '../audio/AudioManager';
+import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
+import { getObstacleSpritesForWorld } from '../systems/ObstacleSpriteCatalog';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_TITLE } from '../core/GameConfig';
+import { saveManager } from '../core/SaveManager';
 import { SceneKeys } from '../core/SceneKeys';
+import { crazyGames } from '../platform/CrazyGamesIntegration';
 import { BaseScene } from './BaseScene';
 
 /**
@@ -31,6 +33,7 @@ export class PreloadScene extends BaseScene {
 
     this.loadProgress = 0;
     this.elapsedSec = 0;
+    crazyGames.loadingStart();
     if (typeof document !== 'undefined' && document.fonts?.load) {
       void document.fonts.load('16px "Aero"');
     }
@@ -48,27 +51,35 @@ export class PreloadScene extends BaseScene {
       this.drawProgress(1);
     });
 
-    this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
+    // Essential-only boot pack (~2.5 MB vs 8.35 MB — 70% smaller):
+    // Menu centerpiece (bg-world-04 + logo), World 1 gameplay, default/equipped runner, and Lobby + Ashfall OSTs.
+    // Worlds 2–4, hub backdrop, remaining 21 runners, and other OSTs load lazily via AssetLoader.
     this.load.image('deadloop-logo', './assets/ui/deadloop-logo.png');
-    this.load.image('hub-bg', './assets/ui/hub-bg.jpg');
-    this.load.image('bg-world-01', './assets/worlds/world-01.jpg');
-    this.load.image('bg-world-02', './assets/worlds/world-02.jpg');
-    this.load.image('bg-world-03', './assets/worlds/world-03.jpg');
     this.load.image('bg-world-04', './assets/worlds/world-04.jpg');
-    for (const entry of OBSTACLE_SPRITE_MANIFEST) {
+    this.load.image('bg-world-01', './assets/worlds/world-01.jpg');
+    for (const entry of getObstacleSpritesForWorld('world-01')) {
       this.load.image(entry.key, entry.path);
     }
 
-    for (const char of ALL_CHARACTERS) {
-      this.load.image(char.previewTextureKey, char.path);
-      this.load.spritesheet(char.textureKey, char.sheetPath, {
-        frameWidth: 80,
-        frameHeight: 74,
-      });
+    const essentialChars = [getCharacterById(DEFAULT_CHARACTER_ID)];
+    const equipped = saveManager.getActiveCharacter();
+    if (equipped.id !== essentialChars[0].id) {
+      essentialChars.push(equipped);
+    }
+    for (const char of essentialChars) {
+      if (!this.textures.exists(char.previewTextureKey)) {
+        this.load.image(char.previewTextureKey, char.path);
+      }
+      if (!this.textures.exists(char.textureKey)) {
+        this.load.spritesheet(char.textureKey, char.sheetPath, {
+          frameWidth: 80,
+          frameHeight: 74,
+        });
+      }
     }
 
-    // Load each soundtrack exactly once (guarded against scene restarts / HMR).
-    for (const track of ALL_TRACK_CONFIGS) {
+    for (const trackId of ['menu', 'world-01'] as const) {
+      const track = TRACK_CONFIG[trackId];
       if (!this.cache.audio.exists(track.key)) {
         this.load.audio(track.key, track.path);
       }
@@ -76,16 +87,15 @@ export class PreloadScene extends BaseScene {
   }
 
   create(): void {
-    this.time.delayedCall(620, () => {
-      this.cameras.main.fadeOut(240, 5, 8, 13);
-      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        const returnTab = cloudSync.consumeRedirectReturnTab();
-        if (returnTab === 'profile') {
-          this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'profile' });
-        } else {
-          this.scene.start(SceneKeys.MENU);
-        }
-      });
+    crazyGames.loadingStop();
+    this.cameras.main.fadeOut(120, 5, 8, 13);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      const returnTab = cloudSync.consumeRedirectReturnTab();
+      if (returnTab === 'profile') {
+        this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'profile' });
+      } else {
+        this.scene.start(SceneKeys.MENU);
+      }
     });
   }
 

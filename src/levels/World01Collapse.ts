@@ -49,17 +49,17 @@ function mk(
 }
 
 export const WORLD_01_LEVELS: ReadonlyArray<LevelDefinition> = [
-  mk(1, 'IGNITION SPRINT', 'No warm-up — clear spikes, hit thin decks, chase S+!', 6, 582, 1112, 438, {
+  mk(1, 'IGNITION SPRINT', 'Reach the flag — clear the spikes and time the spinning saw!', 6, 582, 1112, 438, {
     solids: [
-      { id: 'p1', x: 268, y: 544, width: 92, height: 8 },
+      { id: 'p1', x: 268, y: 544, width: 104, height: 8 },
       { id: 'p2', x: 452, y: 492, width: 88, height: 8 },
       { id: 'p3', x: 646, y: 468, width: 92, height: 8 },
       { id: 'p4', x: 842, y: 452, width: 80, height: 8 },
       { id: 'high-goal-deck', x: 998, y: 438, width: 184, height: 20 },
     ],
     spikes: [
-      { id: 's1', x: 230, y: 596, width: 950, height: 16, orientation: 'up' },
-      { id: 's2', x: 678, y: 452, width: 24, height: 16, orientation: 'up' },
+      // Safe landing zone beneath first jump (x=48..340) lets new players calibrate jump height.
+      { id: 's1', x: 340, y: 596, width: 840, height: 16, orientation: 'up' },
     ],
     rotatingHazards: [
       {

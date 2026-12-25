@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
+import { ensureTrackLoaded } from '../core/AssetLoader';
 import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { NarrativeEndingInitData, SceneKeys } from '../core/SceneKeys';
@@ -66,6 +67,7 @@ export class NarrativeEndingScene extends BaseScene {
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
     musicEngine.setPaused(false, 'user');
+    void ensureTrackLoaded(this, 'world-04');
     musicEngine.playForScene(this.scene.key);
     soundFX.silenceLoops();
 

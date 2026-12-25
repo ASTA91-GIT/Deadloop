@@ -2,15 +2,23 @@ import Phaser from 'phaser';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { DEFAULT_CHARACTER_ID, getCharacterById } from '../characters/RosterCatalog';
+import {
+  ensureCharacterAssets,
+  ensureWorldAssets,
+  isCharacterAssetsLoaded,
+  isWorldAssetsLoaded,
+} from '../core/AssetLoader';
 import { cloudSync } from '../core/CloudSyncController';
 import { DISPLAY, FONT_FAMILY, GAME_VERSION } from '../core/GameConfig';
 import { gameEvents } from '../core/EventBus';
 import { resetTransientGameState } from '../core/GameState';
 import { getGraphicsProfile } from '../core/GraphicsSettings';
+import { getPrimaryCtaState, hasExistingPlayerProgress } from '../core/MenuState';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, SceneKeys } from '../core/SceneKeys';
 import { ALL_LEVELS, WORLD_CATALOG } from '../levels/WorldCatalog';
+import { navigateToSitePage } from '../platform/CrazyGamesIntegration';
 import { BACKDROP_PAD_X, BACKDROP_PAD_Y } from '../ui/SunburstBackdrop';
 import { isTouchDevice } from '../ui/TouchControls';
 import { BaseScene } from './BaseScene';
@@ -35,7 +43,7 @@ const WORLD_PILLS: ReadonlyArray<{ id: string; label: string; color: number }> =
 /**
  * Concept A — ZERO-PULSE CENTERPIECE Landing Screen.
  * Full-bleed edge-to-edge Loop Engine vista aligned dead-center behind the official
- * cracked-infinity DEADLOOP logo, bold molten-orange CONTINUE hero CTA, sleek glass
+ * cracked-infinity DEADLOOP logo, bold molten-orange PLAY/CONTINUE hero CTA, sleek glass
  * navigation buttons, 4-world quick-jump pills, live account badge, and slim progress bar.
  */
 export class MenuScene extends BaseScene {
@@ -45,6 +53,11 @@ export class MenuScene extends BaseScene {
   private accountDot?: Phaser.GameObjects.Arc;
   private motes: EmberMote[] = [];
   private elapsedSec = 0;
+  private enteringGame = false;
+  private loadingText?: Phaser.GameObjects.Text;
+  private confirmModal?: Phaser.GameObjects.Container;
+  private lockToast?: Phaser.GameObjects.Text;
+  private hasProgress = false;
 
   constructor() {
     super(SceneKeys.MENU);
@@ -57,6 +70,11 @@ export class MenuScene extends BaseScene {
     resetTransientGameState();
 
     this.elapsedSec = 0;
+    this.enteringGame = false;
+    this.loadingText = undefined;
+    this.confirmModal = undefined;
+    this.lockToast = undefined;
+    this.hasProgress = hasExistingPlayerProgress(playerDataManager.current);
     this.cameras.main.setBackgroundColor(0x06050e);
 
     // Ensure equipped character stays valid (protects old saves after unlock rules).
@@ -86,17 +104,26 @@ export class MenuScene extends BaseScene {
       }),
     );
 
-    // Keyboard quick-start.
+    // Keyboard quick-start (respects open confirmation modal and double-trigger lock).
     const kb = this.input.keyboard;
     if (kb) {
-      const startGame = (): void => this.enterGame(saveManager.current.profile.lastWorldId);
+      const startGame = (): void => {
+        if (this.confirmModal || this.enteringGame) return;
+        this.triggerPrimaryCta();
+      };
+      const closeModal = (): void => {
+        if (this.confirmModal) this.dismissNewGameConfirm();
+      };
       const enter = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       const space = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-      enter.once('down', startGame);
-      space.once('down', startGame);
+      const esc = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+      enter.on('down', startGame);
+      space.on('down', startGame);
+      esc.on('down', closeModal);
       this.trackCleanup(() => {
         enter.off('down', startGame);
         space.off('down', startGame);
+        esc.off('down', closeModal);
       });
     }
 
@@ -358,25 +385,33 @@ export class MenuScene extends BaseScene {
   private buildMenuControls(): void {
     const cx = DISPLAY.WIDTH * 0.5;
     const touch = isTouchDevice();
+    const cta = getPrimaryCtaState(playerDataManager.current);
 
-    // Primary hero CTA button.
+    // Primary hero CTA: `PLAY` for fresh players (0%), `CONTINUE` for returning players.
     this.makeGlassButton(
       cx,
       418,
       touch ? 320 : 300,
       touch ? 58 : 54,
-      '▶   CONTINUE',
+      cta.label,
       true,
-      () => this.enterGame(saveManager.current.profile.lastWorldId),
+      () => this.triggerPrimaryCta(),
     );
 
-    // Sleek secondary navigation row.
-    const row: Array<{ label: string; action: () => void }> = [
-      { label: 'NEW GAME', action: () => this.enterGame('world-01', 1) },
-      { label: 'SELECT WORLD', action: () => this.openHub('worlds') },
-      { label: 'CHARACTERS', action: () => this.openHub('characters') },
-      { label: 'PROFILE', action: () => this.openHub('profile') },
-    ];
+    // Focused secondary navigation row matching player priority.
+    const row: Array<{ label: string; action: () => void }> = cta.isReturning
+      ? [
+          { label: 'NEW GAME', action: () => this.openNewGameConfirm() },
+          { label: 'WORLDS', action: () => this.openHub('worlds') },
+          { label: 'CHARACTERS', action: () => this.openHub('characters') },
+          { label: 'SETTINGS', action: () => this.openHub('settings') },
+        ]
+      : [
+          { label: 'WORLDS', action: () => this.openHub('worlds') },
+          { label: 'CHARACTERS', action: () => this.openHub('characters') },
+          { label: 'SETTINGS', action: () => this.openHub('settings') },
+          { label: 'PROFILE', action: () => this.openHub('profile') },
+        ];
     const bw = 172;
     const bh = touch ? 48 : 44;
     const gap = 14;
@@ -386,14 +421,21 @@ export class MenuScene extends BaseScene {
       this.makeGlassButton(startX + i * (bw + gap), 490, bw, bh, item.label, false, item.action);
     });
 
-    // Subtle tertiary text links (includes public FEEDBACK portal).
-    const links: Array<{ label: string; w: number; action: () => void }> = [
-      { label: 'ACHIEVEMENTS', w: 126, action: () => this.openHub('achievements') },
-      { label: 'STATISTICS', w: 102, action: () => this.openHub('statistics') },
-      { label: 'SETTINGS', w: 92, action: () => this.openHub('settings') },
-      { label: 'CREDITS', w: 84, action: () => this.openCreditsPage() },
-      { label: 'FEEDBACK', w: 96, action: () => this.openFeedbackPortal() },
-    ];
+    // Single subtle tertiary link row (no duplicate footer Feedback link).
+    const links: Array<{ label: string; w: number; action: () => void }> = cta.isReturning
+      ? [
+          { label: 'PROFILE', w: 86, action: () => this.openHub('profile') },
+          { label: 'ACHIEVEMENTS', w: 126, action: () => this.openHub('achievements') },
+          { label: 'STATISTICS', w: 102, action: () => this.openHub('statistics') },
+          { label: 'CREDITS', w: 84, action: () => this.openCreditsPage() },
+          { label: 'FEEDBACK', w: 96, action: () => this.openFeedbackPortal() },
+        ]
+      : [
+          { label: 'ACHIEVEMENTS', w: 126, action: () => this.openHub('achievements') },
+          { label: 'STATISTICS', w: 102, action: () => this.openHub('statistics') },
+          { label: 'CREDITS', w: 84, action: () => this.openCreditsPage() },
+          { label: 'FEEDBACK', w: 96, action: () => this.openFeedbackPortal() },
+        ];
     const linkGap = 20;
     const lTotalW = links.reduce((sum, l) => sum + l.w, 0) + (links.length - 1) * linkGap;
     let lx = cx - lTotalW * 0.5;
@@ -434,9 +476,111 @@ export class MenuScene extends BaseScene {
     });
   }
 
+  private triggerPrimaryCta(): void {
+    if (this.hasProgress) {
+      this.enterGame(saveManager.current.profile.lastWorldId);
+    } else {
+      this.enterGame('world-01', 1);
+    }
+  }
+
+  private openNewGameConfirm(): void {
+    if (this.confirmModal || this.enteringGame) return;
+    soundFX.click();
+    const cx = DISPLAY.WIDTH * 0.5;
+    const cy = DISPLAY.HEIGHT * 0.5;
+    const c = this.add.container(0, 0).setDepth(30);
+
+    const scrim = this.add
+      .rectangle(cx, cy, DISPLAY.WIDTH + BACKDROP_PAD_X * 2, DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2, 0x05040b, 0.72)
+      .setInteractive();
+    scrim.on('pointerup', () => this.dismissNewGameConfirm());
+    c.add(scrim);
+
+    c.add(
+      this.add.rectangle(cx, cy, 460, 210, 0x10101c, 0.98)
+        .setStrokeStyle(1.6, 0xf58835, 0.92),
+    );
+    c.add(
+      this.add.text(cx, cy - 58, 'START FROM ASHFALL L1?', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#ffe377',
+        letterSpacing: 1.8,
+      }).setOrigin(0.5),
+    );
+    c.add(
+      this.add.text(cx, cy - 16, 'Your unlocked worlds, shards & saved stats are preserved.', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '12px',
+        color: '#d2d8e8',
+        align: 'center',
+        wordWrap: { width: 400 },
+      }).setOrigin(0.5),
+    );
+
+    const addModalBtn = (bx: number, label: string, primary: boolean, onClick: () => void): void => {
+      const bg = this.add.rectangle(bx, cy + 52, 168, 42, primary ? 0xf56b2b : 0x1c1b2e, 0.96)
+        .setStrokeStyle(1.5, primary ? 0xffb366 : 0x7b839f, 0.95)
+        .setInteractive({ useHandCursor: true });
+      const txt = this.add.text(bx, cy + 52, label, {
+        fontFamily: FONT_FAMILY,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        letterSpacing: 1.2,
+      }).setOrigin(0.5);
+      bg.on('pointerover', () => bg.setFillStyle(primary ? 0xff7e40 : 0x2a2942, 1));
+      bg.on('pointerout', () => bg.setFillStyle(primary ? 0xf56b2b : 0x1c1b2e, 0.96));
+      bg.on('pointerup', onClick);
+      c.add(bg);
+      c.add(txt);
+    };
+
+    addModalBtn(cx - 96, 'START L1', true, () => {
+      this.dismissNewGameConfirm();
+      this.enterGame('world-01', 1);
+    });
+    addModalBtn(cx + 96, 'CANCEL', false, () => this.dismissNewGameConfirm());
+
+    this.confirmModal = c;
+  }
+
+  private dismissNewGameConfirm(): void {
+    soundFX.click();
+    this.confirmModal?.destroy();
+    this.confirmModal = undefined;
+  }
+
+  private showLockToast(message: string): void {
+    if (!this.lockToast) {
+      this.lockToast = this.add
+        .text(DISPLAY.WIDTH * 0.5, 646, '', {
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffd166',
+          backgroundColor: '#12101e',
+          padding: { x: 12, y: 5 },
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5)
+        .setDepth(22);
+    }
+    this.lockToast.setText(message).setAlpha(1);
+    this.tweens.killTweensOf(this.lockToast);
+    this.tweens.add({
+      targets: this.lockToast,
+      alpha: 0,
+      delay: 1600,
+      duration: 380,
+    });
+  }
+
   private buildWorldPills(): void {
     const cx = DISPLAY.WIDTH * 0.5;
-    const pw = 132;
+    const pw = 140;
     const ph = 30;
     const gap = 14;
     const totalW = WORLD_PILLS.length * pw + (WORLD_PILLS.length - 1) * gap;
@@ -449,20 +593,29 @@ export class MenuScene extends BaseScene {
       const g = this.add.graphics().setDepth(7);
       const draw = (hovered: boolean): void => {
         g.clear();
-        g.fillStyle(hovered ? 0x1a192c : 0x0c0c16, hovered ? 0.92 : 0.72);
-        g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
-        g.lineStyle(1.3, wp.color, hovered ? 1 : unlocked ? 0.65 : 0.3);
-        g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+        if (unlocked) {
+          g.fillStyle(hovered ? 0x1a192c : 0x0c0c16, hovered ? 0.92 : 0.72);
+          g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+          g.lineStyle(1.3, wp.color, hovered ? 1 : 0.68);
+          g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+        } else {
+          g.fillStyle(0x0a0a12, 0.56);
+          g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+          g.lineStyle(1.1, 0x4e556b, 0.42);
+          g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
+        }
       };
       draw(false);
 
-      this.add.circle(px - pw * 0.5 + 16, py, 4, wp.color, unlocked ? 1 : 0.4).setDepth(8);
+      if (unlocked) {
+        this.add.circle(px - pw * 0.5 + 16, py, 4, wp.color, 1).setDepth(8);
+      }
       this.add
-        .text(px + 6, py, wp.label, {
+        .text(px + (unlocked ? 6 : 0), py, unlocked ? wp.label : `🔒 ${wp.label}`, {
           fontFamily: FONT_FAMILY,
           fontSize: '10px',
           fontStyle: 'bold',
-          color: unlocked ? '#f4f6ff' : '#8e95ab',
+          color: unlocked ? '#f4f6ff' : '#7a8298',
           letterSpacing: 0.8,
         })
         .setOrigin(0.5)
@@ -470,17 +623,18 @@ export class MenuScene extends BaseScene {
 
       const zone = this.add
         .zone(px, py, pw, ph + 8)
-        .setInteractive({ useHandCursor: true })
+        .setInteractive({ useHandCursor: unlocked })
         .setDepth(9);
-      zone.on('pointerover', () => draw(true));
-      zone.on('pointerout', () => draw(false));
-      zone.on('pointerup', () => {
-        if (playerDataManager.isWorldUnlocked(wp.id)) {
-          this.enterGame(wp.id);
-        } else {
-          this.openHub('worlds');
-        }
-      });
+      if (unlocked) {
+        zone.on('pointerover', () => draw(true));
+        zone.on('pointerout', () => draw(false));
+        zone.on('pointerup', () => this.enterGame(wp.id));
+      } else {
+        const prev = i > 0 ? WORLD_PILLS[i - 1].label : 'PREVIOUS WORLD';
+        zone.on('pointerup', () => {
+          this.showLockToast(`LOCKED — CLEAR ${prev} TO UNLOCK`);
+        });
+      }
     });
   }
 
@@ -543,25 +697,7 @@ export class MenuScene extends BaseScene {
       .setOrigin(0, 0.5)
       .setDepth(9);
 
-    // Footer Feedback link + version + clickable fullscreen toggle.
-    const fbFooter = this.add
-      .text(DISPLAY.WIDTH - 242, barY + 21, 'FEEDBACK', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f58835',
-        letterSpacing: 1,
-      })
-      .setOrigin(1, 0.5)
-      .setDepth(9);
-    const fbFooterZone = this.add
-      .zone(DISPLAY.WIDTH - 278, barY + 21, 86, 38)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(10);
-    fbFooterZone.on('pointerover', () => fbFooter.setColor('#ffe377'));
-    fbFooterZone.on('pointerout', () => fbFooter.setColor('#f58835'));
-    fbFooterZone.on('pointerup', () => this.openFeedbackPortal());
-
+    // Version + clickable fullscreen toggle (duplicate footer FEEDBACK removed).
     const fsLabel = this.add
       .text(DISPLAY.WIDTH - 24, barY + 21, `v${GAME_VERSION}  ·  FULLSCREEN [ ]`, {
         fontFamily: FONT_FAMILY,
@@ -593,25 +729,63 @@ export class MenuScene extends BaseScene {
 
   private openFeedbackPortal(): void {
     soundFX.click();
-    if (typeof window !== 'undefined') {
-      window.location.href = '/feedback';
-    }
+    navigateToSitePage('/feedback');
   }
 
   private openCreditsPage(): void {
     soundFX.click();
-    if (typeof window !== 'undefined') {
-      window.location.href = '/credits';
-    }
+    navigateToSitePage('/credits');
   }
 
   private enterGame(worldId: string, forcedLevelIndex?: number): void {
+    if (this.enteringGame) return;
     soundFX.click();
     const safeWorld = playerDataManager.isWorldUnlocked(worldId) ? worldId : 'world-01';
     const nextLevel = forcedLevelIndex ?? playerDataManager.getHighestUnlockedLevel(safeWorld);
     saveManager.current.profile.lastWorldId = safeWorld;
     saveManager.save();
-    this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: safeWorld, levelIndex: nextLevel });
+
+    const activeChar = saveManager.getActiveCharacter();
+    const hasWorld = isWorldAssetsLoaded(
+      safeWorld,
+      (k) => this.textures.exists(k),
+      (k) => this.cache.audio.exists(k),
+    );
+    const hasChar = isCharacterAssetsLoaded(activeChar, (k) => this.textures.exists(k));
+
+    if (hasWorld && hasChar) {
+      this.enteringGame = true;
+      this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: safeWorld, levelIndex: nextLevel });
+      return;
+    }
+
+    this.enteringGame = true;
+    const worldMeta = WORLD_CATALOG.find((w) => w.id === safeWorld);
+    if (!this.loadingText) {
+      this.loadingText = this.add
+        .text(DISPLAY.WIDTH * 0.5, 418, `LOADING ${worldMeta?.name ?? 'WORLD'}…`, {
+          fontFamily: FONT_FAMILY,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ffe377',
+          backgroundColor: '#0c0c16',
+          padding: { x: 16, y: 8 },
+          letterSpacing: 1.5,
+        })
+        .setOrigin(0.5)
+        .setDepth(20);
+    }
+    void Promise.all([
+      ensureWorldAssets(this, safeWorld),
+      ensureCharacterAssets(this, activeChar.id),
+    ]).then(() => {
+      this.enteringGame = false;
+      this.loadingText?.destroy();
+      this.loadingText = undefined;
+      if (this.scene.isActive(this.scene.key)) {
+        this.scene.start(SceneKeys.PHYSICS_TEST, { worldId: safeWorld, levelIndex: nextLevel });
+      }
+    });
   }
 
   protected override onBeforeCleanup(): void {
@@ -619,6 +793,10 @@ export class MenuScene extends BaseScene {
     this.logoImg = undefined;
     this.accountPillText = undefined;
     this.accountDot = undefined;
+    this.loadingText = undefined;
+    this.confirmModal = undefined;
+    this.lockToast = undefined;
+    this.enteringGame = false;
     this.motes = [];
   }
 }
