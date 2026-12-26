@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { audioManager } from '../audio/AudioManager';
 import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
+import { getCharacterStory } from '../characters/CharacterStories';
 import {
   ALL_CHARACTERS,
   ANIMATED_SUITS,
@@ -21,7 +22,7 @@ import {
   HUB_BG_KEY,
 } from '../core/AssetLoader';
 import { cloudSync } from '../core/CloudSyncController';
-import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { DISPLAY, FONT_FAMILY, PALETTE, UI_FONT_FAMILY } from '../core/GameConfig';
 import {
   detectRecommendedPreset,
   getGraphicsProfile,
@@ -31,7 +32,6 @@ import {
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { HubTabId, OptionsHubInitData, SceneKeys } from '../core/SceneKeys';
-import { ensureHeroAnimations, HeroAnimState } from '../entities/Player';
 import { WORLD_CATALOG } from '../levels/WorldCatalog';
 import { getCharacterProfile } from '../narrative/CharacterProfiles';
 import {
@@ -64,7 +64,6 @@ export class OptionsHubScene extends BaseScene {
   private contentContainer?: Phaser.GameObjects.Container;
   private previewGraphics?: Phaser.GameObjects.Graphics;
   private previewSprite?: Phaser.GameObjects.Sprite;
-  private previewAnim: HeroAnimState = 'run';
   private rosterFilter: RosterFilter = 'all';
   private previewCharacterId?: string;
   private lockNoticeText?: Phaser.GameObjects.Text;
@@ -285,10 +284,12 @@ export class OptionsHubScene extends BaseScene {
     );
     c.add(
       this.add.text(84, 166, subtitle, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '12px',
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '13px',
+        fontStyle: 'bold',
         color: PALETTE.textSecondary,
-        letterSpacing: 1,
+        letterSpacing: 0.6,
+        resolution: 2,
       }),
     );
   }
@@ -512,10 +513,12 @@ export class OptionsHubScene extends BaseScene {
       c.add(
         this.add
           .text(cx, 206, flt.label, {
-            fontFamily: FONT_FAMILY,
-            fontSize: '11px',
+            fontFamily: UI_FONT_FAMILY,
+            fontSize: '12px',
             fontStyle: 'bold',
             color: selected ? '#181126' : PALETTE.textPrimary,
+            letterSpacing: 0.5,
+            resolution: 2,
           })
           .setOrigin(0.5),
       );
@@ -529,12 +532,36 @@ export class OptionsHubScene extends BaseScene {
           ? ANIMATED_SUITS
           : ROSTER_SKINS.filter((r) => r.group === this.rosterFilter);
 
-    // Spacious 6-column portrait grid on left.
+    const texRes = 2;
+
+    // Spacious 6-column high-detail dossier portrait grid on left.
     const cols = 6;
     const cellW = 114;
     const cellH = 92;
     const startX = 84;
     const startY = 236;
+
+    // Subtle dark recessed backing panel behind the entire 22-runner grid for clean visual hierarchy.
+    const gridBg = this.add.graphics();
+    gridBg.fillStyle(0x0f0b17, 0.56);
+    gridBg.fillRoundedRect(startX - 10, startY - 10, cols * cellW + 10, 4 * cellH + 10, 8);
+    gridBg.lineStyle(1, 0x4b3d63, 0.48);
+    gridBg.strokeRoundedRect(startX - 10, startY - 10, cols * cellW + 10, 4 * cellH + 10, 8);
+    // Faint blueprint grid lines inside roster bay.
+    gridBg.lineStyle(1, 0x5c4d78, 0.12);
+    for (let gx = startX; gx < startX + cols * cellW; gx += 32) {
+      gridBg.beginPath();
+      gridBg.moveTo(gx, startY - 8);
+      gridBg.lineTo(gx, startY + 4 * cellH - 2);
+      gridBg.strokePath();
+    }
+    for (let gy = startY; gy < startY + 4 * cellH; gy += 32) {
+      gridBg.beginPath();
+      gridBg.moveTo(startX - 8, gy);
+      gridBg.lineTo(startX + cols * cellW - 2, gy);
+      gridBg.strokePath();
+    }
+    c.add(gridBg);
 
     list.forEach((entry, idx) => {
       const col = idx % cols;
@@ -542,15 +569,58 @@ export class OptionsHubScene extends BaseScene {
       const px = startX + col * cellW + 52;
       const py = startY + row * cellH + 41;
       const isSelected = active.id === entry.id;
+      const isEquipped = equipped.id === entry.id;
       const isUnlocked = playerDataManager.isCharacterUnlocked(entry.id);
       const cost = playerDataManager.getCharacterUnlockCost(entry.id);
 
+      const cw = 104;
+      const ch = 82;
+      const x0 = px - cw * 0.5;
+      const y0 = py - ch * 0.5;
+
+      // Multi-layered bevelled portrait card.
+      const cardG = this.add.graphics();
+      cardG.fillStyle(0x07050c, 0.55);
+      cardG.fillRect(x0 + 2, y0 + 3, cw, ch);
+      cardG.fillStyle(isSelected ? 0x241a36 : isUnlocked ? 0x181226 : 0x120d1d, isUnlocked ? 0.98 : 0.84);
+      cardG.fillRect(x0, y0, cw, ch);
+
+      // Subtle inner spotlight behind portrait so dark suits pop cleanly.
+      if (isUnlocked) {
+        cardG.fillStyle(entry.accentHex, isSelected ? 0.14 : 0.06);
+        cardG.fillCircle(px, py - 8, 28);
+        // Subtle top metallic sheen + bottom accent trim under sprite.
+        cardG.fillStyle(0xffffff, isSelected ? 0.07 : 0.035);
+        cardG.fillRect(x0 + 1, y0 + 1, cw - 2, 16);
+      }
+
+      // Dedicated recessed dark nameplate strip separating sprite from name.
+      cardG.fillStyle(isSelected ? 0x2e2144 : 0x110c1b, 0.96);
+      cardG.fillRect(x0 + 1, py + 21, cw - 2, 19);
+      cardG.fillStyle(entry.accentHex, isSelected ? 0.95 : isUnlocked ? 0.45 : 0.18);
+      cardG.fillRect(x0 + 1, py + 20, cw - 2, 1.5);
+
+      // Crisp corner L-brackets on selected runner.
+      if (isSelected) {
+        const bl = 9;
+        cardG.fillStyle(0xffd166, 1);
+        cardG.fillRect(x0 - 1, y0 - 1, bl, 2.5);
+        cardG.fillRect(x0 - 1, y0 - 1, 2.5, bl);
+        cardG.fillRect(x0 + cw - bl + 1, y0 - 1, bl, 2.5);
+        cardG.fillRect(x0 + cw - 1.5, y0 - 1, 2.5, bl);
+        cardG.fillRect(x0 - 1, y0 + ch - 1.5, bl, 2.5);
+        cardG.fillRect(x0 - 1, y0 + ch - bl + 1, 2.5, bl);
+        cardG.fillRect(x0 + cw - bl + 1, y0 + ch - 1.5, bl, 2.5);
+        cardG.fillRect(x0 + cw - 1.5, y0 + ch - bl + 1, 2.5, bl);
+      }
+      c.add(cardG);
+
       const card = this.add
-        .rectangle(px, py, 104, 82, isUnlocked ? PALETTE.deepSteelHex : 0x1a1326, isUnlocked ? 0.96 : 0.78)
+        .rectangle(px, py, cw, ch, 0x000000, 0)
         .setStrokeStyle(
-          isSelected ? 2.5 : 1.5,
-          isSelected ? 0xffd166 : isUnlocked ? entry.accentHex : 0x4b4066,
-          isSelected ? 1 : isUnlocked ? 0.6 : 0.5,
+          isSelected ? 2 : 1.25,
+          isSelected ? 0xffd166 : isUnlocked ? entry.accentHex : 0x453a5e,
+          isSelected ? 1 : isUnlocked ? 0.62 : 0.5,
         )
         .setInteractive({ useHandCursor: true });
 
@@ -567,10 +637,11 @@ export class OptionsHubScene extends BaseScene {
 
       const texKey = entry.previewTextureKey ?? entry.textureKey;
       if (this.textures.exists(texKey)) {
-        const thumbH = 56;
+        this.textures.get(texKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+        const thumbH = 54;
         const aspect = entry.width / entry.height;
-        const thumb = this.add.image(px, py + 24, texKey).setOrigin(0.5, 1);
-        thumb.setDisplaySize(Math.min(64, thumbH * aspect), thumbH);
+        const thumb = this.add.image(px, py + 19, texKey).setOrigin(0.5, 1);
+        thumb.setDisplaySize(Math.min(60, thumbH * aspect), thumbH);
         if (!isUnlocked) thumb.setAlpha(0.28).setTint(0x6b5f85);
         c.add(thumb);
       }
@@ -578,134 +649,289 @@ export class OptionsHubScene extends BaseScene {
       if (!isUnlocked) {
         c.add(
           this.add.text(px, py - 8, `🔒 ${cost}`, {
-            fontFamily: FONT_FAMILY,
-            fontSize: '10px',
+            fontFamily: UI_FONT_FAMILY,
+            fontSize: '10.5px',
             fontStyle: 'bold',
             color: '#ffd166',
+            resolution: texRes,
           }).setOrigin(0.5),
         );
       } else if (entry.kind === 'animated') {
         c.add(
-          this.add.text(px + 44, py - 32, '★', {
-            fontFamily: FONT_FAMILY,
+          this.add.text(px + 42, py - 31, '★', {
+            fontFamily: UI_FONT_FAMILY,
             fontSize: '10px',
             color: '#ffd166',
+            resolution: texRes,
           }).setOrigin(0.5),
         );
+      } else if (isEquipped) {
+        const dot = this.add.graphics();
+        dot.fillStyle(0x38d9a9, 1);
+        dot.fillCircle(x0 + 8, y0 + 8, 3);
+        c.add(dot);
       }
 
       c.add(
-        this.add.text(px, py + 31, entry.name, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
+        this.add.text(px, py + 30.5, entry.name, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '10.5px',
           fontStyle: 'bold',
           color: isSelected ? '#ffd166' : isUnlocked ? PALETTE.textPrimary : PALETTE.textMuted,
+          letterSpacing: 0.8,
+          resolution: texRes,
         }).setOrigin(0.5),
       );
     });
 
-    // Right column: Heroic Live Preview Showcase (generous padding around ALL buttons!).
-    const stageX = 992;
-    c.add(
-      this.add
-        .rectangle(stageX, 408, 344, 412, PALETTE.deepSteelHex, 0.95)
-        .setStrokeStyle(2.5, active.accentHex, 0.9),
-    );
-    c.add(this.add.rectangle(stageX, 408, 256, 6, PALETTE.concreteTopHex, 0.92));
+    // Right column: High-Detail Industrial Dossier Showcase (crisp upright portrait!).
+    const story = getCharacterStory(active.id);
+    const stageX = 998;
+    const panelW = 368;
+    const panelH = 446;
+    const panelTop = 145;
+    const panelBot = panelTop + panelH;
+    const panelLeft = stageX - panelW * 0.5;
+    const panelRight = stageX + panelW * 0.5;
 
+    const sg = this.add.graphics();
+    // Drop shadow + outer metallic shell.
+    sg.fillStyle(0x05030a, 0.7);
+    sg.fillRect(panelLeft + 5, panelTop + 6, panelW, panelH);
+    sg.fillStyle(0x161022, 0.98);
+    sg.fillRect(panelLeft, panelTop, panelW, panelH);
+
+    // Top header band.
+    sg.fillStyle(0x1f1730, 1);
+    sg.fillRect(panelLeft + 2, panelTop + 2, panelW - 4, 34);
+    sg.fillStyle(active.accentHex, 0.75);
+    sg.fillRect(panelLeft + 2, panelTop + 36, panelW - 4, 1.5);
+
+    // Recessed portrait bay with subtle blueprint grid + faint scanlines.
+    const bayX = panelLeft + 16;
+    const bayY = panelTop + 48;
+    const bayW = panelW - 32;
+    const bayH = 206;
+    sg.fillStyle(0x0f0b18, 1);
+    sg.fillRect(bayX, bayY, bayW, bayH);
+    sg.lineStyle(1, 0x3b2f52, 0.9);
+    sg.strokeRect(bayX, bayY, bayW, bayH);
+    sg.lineStyle(1, active.accentHex, 0.08);
+    for (let gx = bayX + 24; gx < bayX + bayW; gx += 24) {
+      sg.beginPath();
+      sg.moveTo(gx, bayY + 1);
+      sg.lineTo(gx, bayY + bayH - 1);
+      sg.strokePath();
+    }
+    for (let gy = bayY + 24; gy < bayY + bayH; gy += 24) {
+      sg.beginPath();
+      sg.moveTo(bayX + 1, gy);
+      sg.lineTo(bayX + bayW - 1, gy);
+      sg.strokePath();
+    }
+    // Micro side ruler ticks inside portrait bay.
+    sg.fillStyle(active.accentHex, 0.35);
+    for (let ty = bayY + 14; ty < bayY + bayH - 10; ty += 12) {
+      sg.fillRect(bayX + 4, ty, ty % 24 === 0 ? 7 : 4, 1);
+      sg.fillRect(bayX + bayW - (ty % 24 === 0 ? 11 : 8), ty, ty % 24 === 0 ? 7 : 4, 1);
+    }
+
+    // Concentric spotlight aura + targeting ring + grounded pedestal under the character.
+    const centerY = bayY + 96;
+    sg.fillStyle(active.accentHex, 0.06);
+    sg.fillCircle(stageX, centerY, 86);
+    sg.fillStyle(active.accentHex, 0.11);
+    sg.fillCircle(stageX, centerY, 64);
+    sg.fillStyle(active.accentHex, 0.16);
+    sg.fillCircle(stageX, centerY, 44);
+    sg.lineStyle(1, active.accentHex, 0.32);
+    sg.strokeCircle(stageX, centerY, 72);
+    sg.lineStyle(1, 0xffffff, 0.12);
+    sg.strokeCircle(stageX, centerY, 84);
+    // Cardinal reticle ticks on outer ring.
+    sg.fillStyle(active.accentHex, 0.72);
+    sg.fillRect(stageX - 1, centerY - 88, 2, 7);
+    sg.fillRect(stageX - 1, centerY + 81, 2, 7);
+    sg.fillRect(stageX - 88, centerY - 1, 7, 2);
+    sg.fillRect(stageX + 81, centerY - 1, 7, 2);
+
+    // Metallic elliptical pedestal base + contact shadow.
+    const pedY = bayY + 180;
+    sg.fillStyle(0x211932, 1);
+    sg.fillEllipse(stageX, pedY + 6, 176, 22);
+    sg.lineStyle(1.5, active.accentHex, 0.65);
+    sg.strokeEllipse(stageX, pedY + 6, 176, 22);
+    sg.fillStyle(0x2e2444, 1);
+    sg.fillEllipse(stageX, pedY + 1, 148, 16);
+    sg.lineStyle(1, 0xfff6e9, 0.22);
+    sg.strokeEllipse(stageX, pedY + 1, 148, 16);
+    sg.fillStyle(0x06040b, 0.75);
+    sg.fillEllipse(stageX, pedY + 1, 76, 9);
+
+    // Precision horizontal accent divider with centered diamond pip.
+    const divY = panelTop + 312;
+    sg.fillStyle(0x4b3d63, 0.9);
+    sg.fillRect(panelLeft + 24, divY, panelW - 48, 1.5);
+    sg.fillStyle(active.accentHex, 0.95);
+    sg.fillRect(stageX - 54, divY - 0.5, 108, 2.5);
+    sg.fillStyle(0xffd166, 1);
+    sg.beginPath();
+    sg.moveTo(stageX, divY - 5);
+    sg.lineTo(stageX + 6, divY + 1);
+    sg.lineTo(stageX, divY + 7);
+    sg.lineTo(stageX - 6, divY + 1);
+    sg.closePath();
+    sg.fillPath();
+
+    // 3-column real specs strip.
+    const specY = panelTop + 325;
+    const specH = 42;
+    const specGap = 6;
+    const specW = (bayW - specGap * 2) / 3;
+    const specItems = [
+      { label: 'ABILITY', value: active.group === 'male' ? 'DASH' : 'PHASE', color: active.accent },
+      { label: 'CLASS', value: active.kind === 'animated' ? 'CYBER SUIT' : 'RUNNER', color: PALETTE.textPrimary },
+      {
+        label: 'STATUS',
+        value: equipped.id === active.id ? 'EQUIPPED' : activeUnlocked ? 'OWNED' : `${activeCost} SHARDS`,
+        color: equipped.id === active.id ? '#38d9a9' : activeUnlocked ? '#ffd166' : '#ff8fa3',
+      },
+    ];
+    specItems.forEach((_sp, i) => {
+      const sx = bayX + i * (specW + specGap);
+      sg.fillStyle(0x1f1730, 0.96);
+      sg.fillRect(sx, specY, specW, specH);
+      sg.lineStyle(1, 0x45375f, 0.85);
+      sg.strokeRect(sx, specY, specW, specH);
+      sg.fillStyle(active.accentHex, 0.55);
+      sg.fillRect(sx + 1, specY + 1, specW - 2, 2);
+    });
+
+    // Outer frame border + glowing corner L-brackets.
+    sg.lineStyle(2, active.accentHex, 0.92);
+    sg.strokeRect(panelLeft, panelTop, panelW, panelH);
+    const bl = 16;
+    sg.fillStyle(active.accentHex, 1);
+    sg.fillRect(panelLeft - 1, panelTop - 1, bl, 3);
+    sg.fillRect(panelLeft - 1, panelTop - 1, 3, bl);
+    sg.fillRect(panelRight - bl + 1, panelTop - 1, bl, 3);
+    sg.fillRect(panelRight - 2, panelTop - 1, 3, bl);
+    sg.fillRect(panelLeft - 1, panelBot - 2, bl, 3);
+    sg.fillRect(panelLeft - 1, panelBot - bl + 1, 3, bl);
+    sg.fillRect(panelRight - bl + 1, panelBot - 2, bl, 3);
+    sg.fillRect(panelRight - 2, panelBot - bl + 1, 3, bl);
+    c.add(sg);
+
+    // Add spec labels & values AFTER `sg` so they render on top of the dark boxes.
+    specItems.forEach((sp, i) => {
+      const sx = bayX + i * (specW + specGap);
+      c.add(
+        this.add.text(sx + specW * 0.5, specY + 13, sp.label, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#b0a2c7',
+          letterSpacing: 1.2,
+          resolution: texRes,
+        }).setOrigin(0.5),
+      );
+      c.add(
+        this.add.text(sx + specW * 0.5, specY + 29, sp.value, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: sp.color,
+          letterSpacing: 0.4,
+          resolution: texRes,
+        }).setOrigin(0.5),
+      );
+    });
+
+    // Header label + real status pill.
     c.add(
-      this.add.text(stageX, 224, 'SELECTED RUNNER', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
+      this.add.text(panelLeft + 18, panelTop + 19, 'SELECTED RUNNER', {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffd166',
-        letterSpacing: 3,
-      }).setOrigin(0.5),
+        letterSpacing: 2,
+        resolution: texRes,
+      }).setOrigin(0, 0.5),
+    );
+    const badgeLabel = equipped.id === active.id ? 'EQUIPPED' : activeUnlocked ? 'UNLOCKED' : 'LOCKED';
+    const badgeColor = equipped.id === active.id ? '#38d9a9' : activeUnlocked ? '#ffd166' : '#ff8fa3';
+    c.add(
+      this.add.text(panelRight - 18, panelTop + 19, `● ${badgeLabel}`, {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: badgeColor,
+        letterSpacing: 1.2,
+        resolution: texRes,
+      }).setOrigin(1, 0.5),
     );
 
+    // Name, Story Title & Origin (real canonical data from CharacterStories.ts).
     c.add(
-      this.add.text(stageX, 434, `${active.name} — ${active.tag}`, {
+      this.add.text(stageX, panelTop + 271, `${active.name}  —  ${active.tag}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '17px',
+        fontSize: '18px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: 2,
+        resolution: texRes,
+      }).setOrigin(0.5),
+    );
+    c.add(
+      this.add.text(stageX, panelTop + 294, `${story.title}   ·   ${story.origin}`, {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: active.accent,
+        letterSpacing: 0.7,
+        resolution: texRes,
       }).setOrigin(0.5),
     );
 
+    // Crisp authentic 1-line lore quote.
     c.add(
-      this.add.text(
-        stageX,
-        456,
-        `24-FRAME ANIMATED  ·  ${active.group.toUpperCase()}  ·  ${active.tag}`,
-        {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: active.accent,
-          letterSpacing: 1.2,
-        },
-      ).setOrigin(0.5),
+      this.add.text(stageX, panelTop + 382, story.quote, {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '10.5px',
+        fontStyle: 'italic',
+        color: '#d8cde8',
+        wordWrap: { width: bayW - 10 },
+        align: 'center',
+        resolution: texRes,
+      }).setOrigin(0.5),
     );
 
-    if (this.previewSprite && this.textures.exists(active.textureKey)) {
-      ensureHeroAnimations(this, active.textureKey);
+    // Crisp straight upright portrait from higher-resolution previewTextureKey (128px / 234px tall!).
+    const heroTexKey = this.textures.exists(active.previewTextureKey)
+      ? active.previewTextureKey
+      : active.textureKey;
+    if (this.previewSprite && this.textures.exists(heroTexKey)) {
+      this.textures.get(heroTexKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       this.previewSprite.stop();
-      this.previewSprite.setTexture(active.textureKey, 0);
-      this.previewSprite.setPosition(stageX, 404);
-      this.previewSprite.setDisplaySize(176 * (80 / 74), 176);
+      this.previewSprite.setTexture(heroTexKey);
+      this.previewSprite.setFlipX(false);
+      this.previewSprite.setAngle(0);
+      this.previewSprite.setOrigin(0.5, 1);
+      const targetH = active.kind === 'animated' ? 182 : 168;
+      const aspect = active.width / active.height;
+      this.previewSprite.setDisplaySize(Math.min(180, targetH * aspect), targetH);
+      this.previewSprite.setPosition(stageX, pedY + 2);
       this.previewSprite.setVisible(true);
-      this.previewSprite.play(`${active.textureKey}-${this.previewAnim}`, true);
-
-      // Show ALL 7 preview clip buttons cleanly with Rectangle + centered Text!
-      const previewClips: HeroAnimState[] = ['idle', 'walk', 'run', 'jump', 'fall', 'hurt', 'flat'];
-      previewClips.forEach((clip, i) => {
-        const isLast = i === previewClips.length - 1;
-        const bx = isLast ? stageX : stageX - 96 + (i % 3) * 96;
-        const by = isLast ? 536 : 482 + Math.floor(i / 3) * 26;
-        const bw = isLast ? 176 : 84;
-        const bh = 22;
-        const selected = this.previewAnim === clip;
-        const bg = this.add
-          .rectangle(
-            bx,
-            by,
-            bw,
-            bh,
-            selected ? (clip === 'flat' ? 0xff6b4a : 0xffd166) : 0x3d3152,
-            1,
-          )
-          .setStrokeStyle(1, selected ? 0xfff6e9 : PALETTE.edgeHex, selected ? 0.95 : 0.6)
-          .setInteractive({ useHandCursor: true });
-        bg.on('pointerup', () => {
-          if (clip === 'flat') soundFX.flatSplat();
-          else if (clip === 'hurt') soundFX.hurt();
-          else if (clip === 'jump') soundFX.jump();
-          else soundFX.click();
-          this.previewAnim = clip;
-          this.renderActiveTab();
-        });
-        c.add(bg);
-        c.add(
-          this.add
-            .text(bx, by, isLast ? 'FLAT (0.5s SPLAT)' : clip.toUpperCase(), {
-              fontFamily: FONT_FAMILY,
-              fontSize: '10px',
-              fontStyle: 'bold',
-              color: selected ? '#181126' : PALETTE.textPrimary,
-            })
-            .setOrigin(0.5),
-        );
-      });
     }
 
+    const btnY = panelTop + 416;
     if (activeUnlocked) {
       c.add(
         new IndustrialButton(this, {
-          x: stageX - 72,
-          y: 579,
-          width: 148,
-          height: 38,
+          x: stageX - 80,
+          y: btnY,
+          width: 158,
+          height: 36,
           label: `PLAY ${active.name}`,
           fontSize: '12px',
           letterSpacing: 1.4,
@@ -727,15 +953,16 @@ export class OptionsHubScene extends BaseScene {
     } else {
       const need = Math.max(0, activeCost - totalShards);
       this.lockNoticeText = this.add
-        .text(stageX - 72, 579, `🔒 NEED ${need} SHARDS`, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '10px',
+        .text(stageX - 80, btnY, `🔒 NEED ${need} SHARDS`, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '10.5px',
           fontStyle: 'bold',
           color: '#ffd166',
+          resolution: texRes,
         })
         .setOrigin(0.5);
       c.add(
-        this.add.rectangle(stageX - 72, 579, 148, 38, 0x261d38, 0.9)
+        this.add.rectangle(stageX - 80, btnY, 158, 36, 0x261d38, 0.9)
           .setStrokeStyle(1.5, 0x6b5f85, 0.8),
       );
       c.add(this.lockNoticeText);
@@ -743,10 +970,10 @@ export class OptionsHubScene extends BaseScene {
 
     c.add(
       new IndustrialButton(this, {
-        x: stageX + 78,
-        y: 579,
-        width: 126,
-        height: 38,
+        x: stageX + 86,
+        y: btnY,
+        width: 138,
+        height: 36,
         label: '▶ STORY',
         fontSize: '12px',
         letterSpacing: 1.4,
@@ -767,18 +994,6 @@ export class OptionsHubScene extends BaseScene {
     const g = this.previewGraphics;
     if (!g) return;
     g.clear();
-    if (this.activeTab !== 'characters') return;
-
-    const active = saveManager.getActiveCharacter();
-    const glowHex =
-      this.previewAnim === 'hurt'
-        ? 0xff4d6d
-        : this.previewAnim === 'flat'
-          ? PALETTE.amberHex
-          : active.accentHex;
-    const glowY = this.previewAnim === 'flat' ? 382 : 316;
-    g.fillStyle(glowHex, 0.2);
-    g.fillCircle(992, glowY, this.previewAnim === 'flat' ? 46 : 60 + Math.sin(this.previewTimer * 2.4) * 5);
   }
 
   // ---- ARCHIVE (MEMORY SHARDS, BOSSES, CHARACTER BONDS & ENDINGS) ----
