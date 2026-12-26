@@ -322,7 +322,8 @@ export class OptionsHubScene extends BaseScene {
       c.add(
         this.add
           .text(px, 152, `${from}-${to}`, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             fontStyle: 'bold',
             color: selected ? '#ffd166' : '#d5c6d8',
@@ -354,7 +355,8 @@ export class OptionsHubScene extends BaseScene {
 
       c.add(
         this.add.text(cx - 224, cy - 72, `WORLD 0${world.index}  ·  ${world.difficulty}  ·  ${pct}% (${world.levels.length} LVL)`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '10px',
           fontStyle: 'bold',
           color: world.accent,
@@ -372,7 +374,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(cx - 224, cy - 22, world.subtitle, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '10px',
           color: PALETTE.textSecondary,
         }),
@@ -421,7 +424,8 @@ export class OptionsHubScene extends BaseScene {
         c.add(
           this.add
             .text(lx + (lvlUnlocked ? 2 : 0), ly, rec.completed ? `L${lvl}✓` : lvlUnlocked ? `L${lvl}` : `🔒${lvl}`, {
-              fontFamily: FONT_FAMILY,
+              fontFamily: UI_FONT_FAMILY,
+              resolution: 2,
               fontSize: lvl >= 100 ? '9px' : '10px',
               fontStyle: 'bold',
               color: rec.completed ? '#e6fff7' : lvlUnlocked ? '#ffd166' : '#85748c',
@@ -1028,7 +1032,8 @@ export class OptionsHubScene extends BaseScene {
       c.add(
         this.add
           .text(cx, 152, st.label, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             fontStyle: 'bold',
             color: selected ? '#160f24' : PALETTE.textPrimary,
@@ -1054,7 +1059,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 254, y - 16, found ? `${sh.title}  ·  ${sh.speaker}` : `LOCKED SHARD  ·  ${sh.worldId.toUpperCase()} L${sh.levelIndex}`, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             fontStyle: 'bold',
             color: found ? (sh.requiresEcho ? '#38d9a9' : '#ffd166') : PALETTE.textMuted,
@@ -1062,7 +1068,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 254, y + 4, found ? sh.transcript : 'Collect this glowing Memory Shard inside the level to decrypt.', {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             color: found ? PALETTE.textPrimary : PALETTE.textMuted,
             wordWrap: { width: 508 },
@@ -1071,7 +1078,8 @@ export class OptionsHubScene extends BaseScene {
       });
       c.add(
         this.add.text(DISPLAY.WIDTH / 2, 608, `Showing 12 of ${MEMORY_SHARDS.length} shards — ${p.collectedShards.length} decrypted so far. Echo-tagged shards shine emerald in-world.`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '10px',
           color: PALETTE.textSecondary,
         }).setOrigin(0.5),
@@ -1092,7 +1100,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 250, y - 70, `${wn.title}  //  ${wn.boss.name}  [${defeated ? 'DEFEATED' : 'L100'}]`, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '13px',
             fontStyle: 'bold',
             color: defeated ? '#38d9a9' : '#ffd166',
@@ -1100,7 +1109,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 250, y - 44, `"${wn.boss.introLine}"`, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             fontStyle: 'italic',
             color: PALETTE.textPrimary,
@@ -1109,7 +1119,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 250, y + 2, `REVELATION: ${wn.endingRevelation}`, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '11px',
             color: '#9bf6ff',
             wordWrap: { width: 500 },
@@ -1117,7 +1128,8 @@ export class OptionsHubScene extends BaseScene {
         );
         c.add(
           this.add.text(x - 250, y + 48, wn.boss.emotionalNote, {
-            fontFamily: FONT_FAMILY,
+            fontFamily: UI_FONT_FAMILY,
+            resolution: 2,
             fontSize: '10px',
             color: PALETTE.textSecondary,
             wordWrap: { width: 500 },
@@ -1153,11 +1165,11 @@ export class OptionsHubScene extends BaseScene {
       ];
       lines.forEach(([k, v], i) => {
         const ly = 278 + i * 36;
-        c.add(this.add.text(142, ly, k, { fontFamily: FONT_FAMILY, fontSize: '10px', fontStyle: 'bold', color: '#ffd166', letterSpacing: 1.5 }));
-        c.add(this.add.text(242, ly, v, { fontFamily: FONT_FAMILY, fontSize: '11px', color: PALETTE.textPrimary, wordWrap: { width: 880 } }));
+        c.add(this.add.text(142, ly, k, { fontFamily: UI_FONT_FAMILY, fontSize: '10px', fontStyle: 'bold', color: '#ffd166', letterSpacing: 1.5, resolution: 2 }));
+        c.add(this.add.text(242, ly, v, { fontFamily: UI_FONT_FAMILY, fontSize: '11px', color: PALETTE.textPrimary, wordWrap: { width: 880 }, resolution: 2 }));
       });
       const bondText = prof.relationships.map((r) => `• ${r.targetName} [${r.bond}]: ${r.note}`).join('\n');
-      c.add(this.add.text(142, 498, bondText, { fontFamily: FONT_FAMILY, fontSize: '11px', color: '#9bf6ff', lineSpacing: 5 }));
+      c.add(this.add.text(142, 498, bondText, { fontFamily: UI_FONT_FAMILY, fontSize: '11px', color: '#9bf6ff', lineSpacing: 5, resolution: 2 }));
       c.add(
         new IndustrialButton(this, {
           x: 1020,
@@ -1197,7 +1209,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(140, y - 20, `${end.subtitle}  —  ${end.title}${seen ? '  ✓' : ''}`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '15px',
           fontStyle: 'bold',
           color: locked ? PALETTE.textMuted : end.accent,
@@ -1205,7 +1218,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(140, y + 8, locked ? `LOCKED: ${end.requirementSummary}` : end.choicePrompt, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '11px',
           color: locked ? PALETTE.textMuted : PALETTE.textPrimary,
         }),
@@ -1284,51 +1298,177 @@ export class OptionsHubScene extends BaseScene {
           ? 'PENDING'
           : 'SIGN IN FOR CLOUD SAVE';
 
-    c.add(
-      this.add.rectangle(DISPLAY.WIDTH / 2, 344, 960, 304, 0x24172b, 0.94)
-        .setStrokeStyle(1.5, isGoogle ? 0x38d9a9 : PALETTE.coralHex, 0.9),
-    );
-    c.add(this.add.rectangle(DISPLAY.WIDTH / 2 - 477, 344, 5, 304, isGoogle ? 0x38d9a9 : PALETTE.coralHex));
+    const cardX = DISPLAY.WIDTH / 2;
+    const cardW = 1000;
+    const cardH = 290;
+    const cardTop = 200;
+    const cardLeft = cardX - cardW / 2;
+    const accentHex = isGoogle ? 0x38d9a9 : PALETTE.coralHex;
+    const totalShards = playerDataManager.getTotalShards();
+    const texRes = 2;
 
     const uidDisplay = isGoogle
       ? prof.id.length > 22 ? `${prof.id.slice(0, 22)}…` : prof.id
       : prof.id.toUpperCase();
-    const rows = [
-      ['ACCOUNT STATUS', statusText],
-      ['PLAYER UID', uidDisplay],
-      ['RUNNER NAME', save.profile.displayName],
-      ['ACCOUNT EMAIL', prof.email ?? (cloudSync.isCrazyGamesPortal ? 'CRAZYGAMES USER' : 'LOCAL GUEST')],
-      ['LEVELS / SHARDS', `${clearedLevels} / 400   ·   ${playerDataManager.getTotalShards()} / 420 SHARDS`],
-      ['DEATHS / ATTEMPTS', `${p.totalDeaths} / ${p.totalAttempts}   ·   ACHIEVEMENTS ${unlockedAch} / 12`],
-      ['LAST CLOUD SYNC', syncTimeLabel],
+    const emailDisplay = prof.email ?? (cloudSync.isCrazyGamesPortal ? 'CRAZYGAMES USER' : 'LOCAL GUEST');
+    const accountRows = [
+      { k: 'ACCOUNT STATUS', v: statusText, isStatus: true },
+      { k: 'PLAYER UID', v: uidDisplay, isStatus: false },
+      { k: 'RUNNER NAME', v: save.profile.displayName, isStatus: false },
+      { k: 'ACCOUNT EMAIL', v: emailDisplay, isStatus: false },
+      { k: 'LAST CLOUD SYNC', v: syncTimeLabel, isStatus: false },
     ];
 
-    rows.forEach(([k, v], i) => {
-      const y = 216 + i * 35;
+    const statTiles = [
+      { label: 'LEVELS CLEARED', value: `${clearedLevels} / 400`, pct: clearedLevels / 400, color: '#38d9a9', hex: 0x38d9a9 },
+      { label: 'MEMORY SHARDS', value: `${totalShards} / 420`, pct: totalShards / 420, color: '#ffd166', hex: 0xffd166 },
+      { label: 'DEATHS / ATTEMPTS', value: `${p.totalDeaths} / ${p.totalAttempts}`, pct: null, color: '#ff8fa3', hex: 0xff4d6d },
+      { label: 'ACHIEVEMENTS', value: `${unlockedAch} / 12`, pct: unlockedAch / 12, color: '#9bf6ff', hex: 0x3a86ff },
+    ];
+
+    // Draw full card background, zebra rows, divider & stat tile shells FIRST (`c.add(pg)` before text!).
+    const pg = this.add.graphics();
+    pg.fillStyle(0x06040c, 0.6);
+    pg.fillRect(cardLeft + 5, cardTop + 6, cardW, cardH);
+    pg.fillStyle(0x181224, 0.96);
+    pg.fillRect(cardLeft, cardTop, cardW, cardH);
+    // Header band.
+    pg.fillStyle(0x211832, 1);
+    pg.fillRect(cardLeft + 1, cardTop + 1, cardW - 2, 34);
+    pg.fillStyle(accentHex, 0.72);
+    pg.fillRect(cardLeft + 1, cardTop + 35, cardW - 2, 1.5);
+    // Left accent rail + border.
+    pg.fillStyle(accentHex, 1);
+    pg.fillRect(cardLeft, cardTop, 5, cardH);
+    pg.lineStyle(1.5, accentHex, 0.85);
+    pg.strokeRect(cardLeft, cardTop, cardW, cardH);
+
+    // Center vertical separator between Account Info & Run Overview.
+    const splitX = cardLeft + 580;
+    pg.fillStyle(0x4b3d63, 0.65);
+    pg.fillRect(splitX, cardTop + 48, 1.5, cardH - 64);
+
+    // Zebra-striped readable account rows.
+    const rowStartY = cardTop + 48;
+    const rowH = 44;
+    accountRows.forEach((_row, i) => {
+      const ry = rowStartY + i * rowH;
+      if (i % 2 === 0) {
+        pg.fillStyle(0x221933, 0.65);
+        pg.fillRect(cardLeft + 20, ry, splitX - cardLeft - 38, rowH - 2);
+      }
+      if (i < accountRows.length - 1) {
+        pg.fillStyle(0x4b3d63, 0.32);
+        pg.fillRect(cardLeft + 20, ry + rowH - 2, splitX - cardLeft - 38, 1);
+      }
+    });
+
+    // Right 2×2 KPI stat tile backgrounds & progress tracks.
+    const tileStartX = splitX + 20;
+    const tileStartY = cardTop + 52;
+    const tileW = 180;
+    const tileH = 102;
+    const tileGap = 16;
+    statTiles.forEach((tile, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const tx = tileStartX + col * (tileW + tileGap);
+      const ty = tileStartY + row * (tileH + tileGap);
+      pg.fillStyle(0x211832, 0.96);
+      pg.fillRect(tx, ty, tileW, tileH);
+      pg.lineStyle(1, 0x4b3d63, 0.8);
+      pg.strokeRect(tx, ty, tileW, tileH);
+      pg.fillStyle(tile.hex, 0.85);
+      pg.fillRect(tx + 1, ty + 1, tileW - 2, 3);
+      if (tile.pct !== null) {
+        const barX = tx + 16;
+        const barY = ty + 78;
+        const barW = tileW - 32;
+        pg.fillStyle(0x110c1b, 1);
+        pg.fillRect(barX, barY, barW, 6);
+        pg.fillStyle(tile.hex, 0.92);
+        pg.fillRect(barX, barY, Math.max(0, Math.min(1, tile.pct)) * barW, 6);
+      }
+    });
+    c.add(pg);
+
+    // Section headers (Oxanium, crisp resolution: 2).
+    c.add(
+      this.add.text(cardLeft + 24, cardTop + 18, 'ACCOUNT & CLOUD SYNC', {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffd166',
+        letterSpacing: 1.8,
+        resolution: texRes,
+      }).setOrigin(0, 0.5),
+    );
+    c.add(
+      this.add.text(splitX + 20, cardTop + 18, 'RUN OVERVIEW', {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffd166',
+        letterSpacing: 1.8,
+        resolution: texRes,
+      }).setOrigin(0, 0.5),
+    );
+
+    // Account info rows (added AFTER `pg` so text always sits on top!).
+    const statusColor =
+      status === 'synced'
+        ? '#38d9a9'
+        : status === 'offline' || status === 'error'
+          ? '#ff4d6d'
+          : '#9bf6ff';
+
+    accountRows.forEach((row, i) => {
+      const cyRow = rowStartY + i * rowH + (rowH - 2) * 0.5;
       c.add(
-        this.add.text(200, y, k, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '11px',
+        this.add.text(cardLeft + 34, cyRow, row.k, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '11.5px',
           fontStyle: 'bold',
-          color: '#ffd166',
-          letterSpacing: 1.8,
-        }),
+          color: '#c9b8e0',
+          letterSpacing: 1,
+          resolution: texRes,
+        }).setOrigin(0, 0.5),
       );
-      const valColor =
-        i === 0
-          ? status === 'synced'
-            ? '#38d9a9'
-            : status === 'offline' || status === 'error'
-              ? '#ff4d6d'
-              : '#9bf6ff'
-          : PALETTE.textPrimary;
       c.add(
-        this.add.text(440, y, v, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '13px',
+        this.add.text(cardLeft + 224, cyRow, row.isStatus ? `● ${row.v}` : row.v, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '13.5px',
           fontStyle: 'bold',
-          color: valColor,
-        }),
+          color: row.isStatus ? statusColor : PALETTE.textPrimary,
+          resolution: texRes,
+        }).setOrigin(0, 0.5),
+      );
+    });
+
+    // Right 2×2 KPI stat tile texts (added AFTER `pg`).
+    statTiles.forEach((tile, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const tx = tileStartX + col * (tileW + tileGap);
+      const ty = tileStartY + row * (tileH + tileGap);
+      c.add(
+        this.add.text(tx + tileW * 0.5, ty + 24, tile.label, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#b8a8cf',
+          letterSpacing: 1,
+          resolution: texRes,
+        }).setOrigin(0.5),
+      );
+      c.add(
+        this.add.text(tx + tileW * 0.5, ty + 54, tile.value, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '19px',
+          fontStyle: 'bold',
+          color: tile.color,
+          resolution: texRes,
+        }).setOrigin(0.5),
       );
     });
 
@@ -1336,17 +1476,18 @@ export class OptionsHubScene extends BaseScene {
     if (cloudSync.errorMessage) {
       c.add(
         this.add
-          .rectangle(DISPLAY.WIDTH / 2, 472, 916, 30, 0x3b1222, 0.96)
+          .rectangle(DISPLAY.WIDTH / 2, 508, 960, 30, 0x3b1222, 0.96)
           .setStrokeStyle(1.5, 0xff4d6d, 0.95),
       );
       c.add(
         this.add
-          .text(DISPLAY.WIDTH / 2, 472, cloudSync.errorMessage, {
-            fontFamily: FONT_FAMILY,
-            fontSize: '11px',
+          .text(DISPLAY.WIDTH / 2, 508, cloudSync.errorMessage, {
+            fontFamily: UI_FONT_FAMILY,
+            fontSize: '11.5px',
             fontStyle: 'bold',
             color: '#ffb3c1',
-            wordWrap: { width: 884 },
+            wordWrap: { width: 928 },
+            resolution: texRes,
           })
           .setOrigin(0.5),
       );
@@ -1543,7 +1684,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(x - 140, y - 16, `${unlocked ? '★ ' : '○ '}${ach.title}`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '12px',
           fontStyle: 'bold',
           color: unlocked ? ach.color : PALETTE.textMuted,
@@ -1552,14 +1694,16 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(x - 140, y + 8, ach.description, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '10px',
           color: unlocked ? PALETTE.textPrimary : PALETTE.textMuted,
         }),
       );
       c.add(
         this.add.text(x + 164, y - 16, unlocked ? 'ON' : 'LOCK', {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '9px',
           fontStyle: 'bold',
           color: unlocked ? '#38d9a9' : PALETTE.textMuted,
@@ -1593,7 +1737,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(x, y - 24, label, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '11px',
           fontStyle: 'bold',
           color: PALETTE.textSecondary,
@@ -1602,7 +1747,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(x, y + 14, val, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '30px',
           fontStyle: 'bold',
           color: col,
@@ -1612,7 +1758,8 @@ export class OptionsHubScene extends BaseScene {
 
     c.add(
       this.add.text(84, 492, 'WORLD BEST TIMES', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
+        resolution: 2,
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffd166',
@@ -1623,7 +1770,8 @@ export class OptionsHubScene extends BaseScene {
       const t = s.bestTimesSec[w.id];
       c.add(
         this.add.text(84 + idx * 282, 526, `${w.name}: ${t !== undefined ? t.toFixed(2) + 's' : '--'}`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '12px',
           fontStyle: 'bold',
           color: t !== undefined ? '#38d9a9' : PALETTE.textMuted,
@@ -1683,7 +1831,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(114, y, item.label, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '12px',
           fontStyle: 'bold',
           color: PALETTE.textPrimary,
@@ -1715,7 +1864,8 @@ export class OptionsHubScene extends BaseScene {
     );
     c.add(
       this.add.text(114, vy, `MUSIC VOL: ${Math.round(st.musicVolume * 100)}%   |   SFX VOL: ${Math.round(st.sfxVolume * 100)}%`, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
+        resolution: 2,
         fontSize: '12px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
@@ -1800,7 +1950,8 @@ export class OptionsHubScene extends BaseScene {
     );
     c.add(
       this.add.text(114, gy - 2, `GRAPHICS MODE   (REC: ${rec.toUpperCase()})`, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
+        resolution: 2,
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#f58835',
@@ -1809,7 +1960,8 @@ export class OptionsHubScene extends BaseScene {
     );
     c.add(
       this.add.text(114, gy + 34, activeProf.summary, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
+        resolution: 2,
         fontSize: '10.5px',
         color: PALETTE.textMuted,
       }).setOrigin(0, 0.5),
@@ -1839,7 +1991,8 @@ export class OptionsHubScene extends BaseScene {
     if (audioManager.isPlatformMuted) {
       c.add(
         this.add.text(114, gy + 66, 'PORTAL AUDIO MUTED — CrazyGames setting overrides local volume.', {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#ffbe0b',
@@ -1865,7 +2018,8 @@ export class OptionsHubScene extends BaseScene {
         'F3              Debug',
         'Esc / P         Pause',
       ].join('\n'), {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
+        resolution: 2,
         fontSize: '12px',
         color: PALETTE.textSecondary,
         lineSpacing: 7,
@@ -1891,7 +2045,8 @@ export class OptionsHubScene extends BaseScene {
       const y = 244 + idx * 46;
       c.add(
         this.add.text(160, y, role, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '12px',
           fontStyle: 'bold',
           color: '#f58835',
@@ -1900,7 +2055,8 @@ export class OptionsHubScene extends BaseScene {
       );
       c.add(
         this.add.text(500, y, name, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
+          resolution: 2,
           fontSize: '14px',
           fontStyle: 'bold',
           color: PALETTE.textPrimary,
