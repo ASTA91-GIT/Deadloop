@@ -9,7 +9,7 @@ import {
   isWorldAssetsLoaded,
 } from '../core/AssetLoader';
 import { cloudSync } from '../core/CloudSyncController';
-import { DISPLAY, FONT_FAMILY, GAME_VERSION } from '../core/GameConfig';
+import { DISPLAY, FONT_FAMILY, GAME_VERSION, UI_FONT_FAMILY } from '../core/GameConfig';
 import { gameEvents } from '../core/EventBus';
 import { resetTransientGameState } from '../core/GameState';
 import { getGraphicsProfile } from '../core/GraphicsSettings';
@@ -342,26 +342,39 @@ export class MenuScene extends BaseScene {
     const draw = (hovered: boolean): void => {
       bg.clear();
       if (primary) {
-        bg.fillStyle(hovered ? 0xff7e40 : 0xf56b2b, hovered ? 0.98 : 0.92);
+        bg.fillStyle(0x000000, 0.45);
+        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5 + 3, w, h, 10);
+        bg.fillStyle(hovered ? 0xff7e40 : 0xf56b2b, hovered ? 0.99 : 0.94);
         bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
+        bg.fillStyle(0xffffff, hovered ? 0.16 : 0.1);
+        bg.fillRoundedRect(cx - w * 0.5 + 3, cy - h * 0.5 + 2, w - 6, h * 0.4, 8);
         bg.lineStyle(2, hovered ? 0xffe377 : 0xffb366, 1);
         bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
       } else {
-        bg.fillStyle(hovered ? 0x1c1b2e : 0x0c0c16, hovered ? 0.92 : 0.76);
+        // Raised tactile button silhouette so secondary actions read unmistakably clickable.
+        bg.fillStyle(0x000000, 0.55);
+        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5 + 3, w, h, 8);
+        bg.fillStyle(hovered ? 0x2c2442 : 0x1a162b, hovered ? 0.96 : 0.9);
         bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
-        bg.lineStyle(1.4, hovered ? 0xf58835 : 0xa0aed2, hovered ? 0.98 : 0.55);
+        // Top glass sheen + bottom amber lip.
+        bg.fillStyle(0xffffff, hovered ? 0.11 : 0.06);
+        bg.fillRoundedRect(cx - w * 0.5 + 2, cy - h * 0.5 + 2, w - 4, h * 0.42, 6);
+        bg.fillStyle(hovered ? 0xffe377 : 0xf58835, hovered ? 0.92 : 0.58);
+        bg.fillRect(cx - w * 0.5 + 10, cy + h * 0.5 - 3, w - 20, 2);
+        bg.lineStyle(hovered ? 2 : 1.5, hovered ? 0xffe377 : 0xd0a985, hovered ? 1 : 0.78);
         bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
       }
     };
     draw(false);
 
     const txt = this.add
-      .text(cx, cy, label, {
-        fontFamily: FONT_FAMILY,
-        fontSize: primary ? '18px' : '14px',
+      .text(cx, cy - (primary ? 0 : 1), label, {
+        fontFamily: primary ? FONT_FAMILY : UI_FONT_FAMILY,
+        fontSize: primary ? '18px' : '13px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        letterSpacing: primary ? 2 : 1,
+        color: primary ? '#ffffff' : '#fff6e9',
+        letterSpacing: primary ? 2 : 1.4,
+        resolution: 2,
       })
       .setOrigin(0.5)
       .setDepth(8);
@@ -436,43 +449,64 @@ export class MenuScene extends BaseScene {
           { label: 'CREDITS', w: 84, action: () => this.openCreditsPage() },
           { label: 'FEEDBACK', w: 96, action: () => this.openFeedbackPortal() },
         ];
-    const linkGap = 20;
-    const lTotalW = links.reduce((sum, l) => sum + l.w, 0) + (links.length - 1) * linkGap;
+    const linkGap = 12;
+    const chipH = touch ? 36 : 28;
+    const linksWithPad = links.map((l) => ({ ...l, cw: l.w + 14 }));
+    const lTotalW = linksWithPad.reduce((sum, l) => sum + l.cw, 0) + (linksWithPad.length - 1) * linkGap;
     let lx = cx - lTotalW * 0.5;
-    const ly = 550;
+    const ly = 552;
 
-    links.forEach((item, idx) => {
-      const midX = lx + item.w * 0.5;
+    linksWithPad.forEach((item) => {
+      const midX = lx + item.cw * 0.5;
+      const isFeedback = item.label === 'FEEDBACK';
+      const chipBg = this.add.graphics().setDepth(7);
+      const drawChip = (hovered: boolean): void => {
+        chipBg.clear();
+        chipBg.fillStyle(
+          hovered ? (isFeedback ? 0x3b2214 : 0x26213d) : isFeedback ? 0x28170e : 0x121020,
+          hovered ? 0.95 : 0.82,
+        );
+        chipBg.fillRoundedRect(midX - item.cw * 0.5, ly - chipH * 0.5, item.cw, chipH, 14);
+        chipBg.lineStyle(
+          hovered ? 1.6 : 1.2,
+          hovered ? 0xffe377 : isFeedback ? 0xf58835 : 0x8ea0c9,
+          hovered ? 0.98 : isFeedback ? 0.85 : 0.52,
+        );
+        chipBg.strokeRoundedRect(midX - item.cw * 0.5, ly - chipH * 0.5, item.cw, chipH, 14);
+        // Subtle underline cue inside each pill so links clearly read as interactive.
+        const ulW = Math.min(item.w - 22, 46);
+        chipBg.fillStyle(hovered ? 0xffe377 : isFeedback ? 0xf58835 : 0x8ea0c9, hovered ? 0.95 : 0.48);
+        chipBg.fillRect(midX - ulW * 0.5, ly + chipH * 0.5 - 5, ulW, 1.5);
+      };
+      drawChip(false);
+
       const t = this.add
-        .text(midX, ly, item.label, {
-          fontFamily: FONT_FAMILY,
-          fontSize: '12px',
+        .text(midX, ly - 1, item.label, {
+          fontFamily: UI_FONT_FAMILY,
+          fontSize: '11px',
           fontStyle: 'bold',
-          color: item.label === 'FEEDBACK' ? '#f58835' : '#d2d8e8',
+          color: isFeedback ? '#ffad66' : '#e6ecfa',
           letterSpacing: 1,
+          resolution: 2,
         })
         .setOrigin(0.5)
         .setDepth(8);
 
       const zone = this.add
-        .zone(midX, ly, item.w, touch ? 40 : 28)
+        .zone(midX, ly, item.cw, touch ? 42 : 30)
         .setInteractive({ useHandCursor: true })
         .setDepth(9);
-      zone.on('pointerover', () => t.setColor('#ffe377'));
-      zone.on('pointerout', () => t.setColor(item.label === 'FEEDBACK' ? '#f58835' : '#d2d8e8'));
+      zone.on('pointerover', () => {
+        drawChip(true);
+        t.setColor('#ffe377');
+      });
+      zone.on('pointerout', () => {
+        drawChip(false);
+        t.setColor(isFeedback ? '#ffad66' : '#e6ecfa');
+      });
       zone.on('pointerup', item.action);
 
-      if (idx < links.length - 1) {
-        this.add
-          .text(lx + item.w + linkGap * 0.5, ly, '•', {
-            fontFamily: FONT_FAMILY,
-            fontSize: '12px',
-            color: '#6b7288',
-          })
-          .setOrigin(0.5)
-          .setDepth(7);
-      }
-      lx += item.w + linkGap;
+      lx += item.cw + linkGap;
     });
   }
 
