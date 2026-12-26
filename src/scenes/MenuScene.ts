@@ -49,6 +49,9 @@ const WORLD_PILLS: ReadonlyArray<{ id: string; label: string; color: number }> =
 export class MenuScene extends BaseScene {
   private ambientGfx?: Phaser.GameObjects.Graphics;
   private logoImg?: Phaser.GameObjects.Image;
+  private logoTween?: Phaser.Tweens.Tween;
+  private logoBaseScaleX = 1;
+  private logoBaseScaleY = 1;
   private accountPillText?: Phaser.GameObjects.Text;
   private accountDot?: Phaser.GameObjects.Arc;
   private motes: EmberMote[] = [];
@@ -76,6 +79,8 @@ export class MenuScene extends BaseScene {
     this.lockToast = undefined;
     this.hasProgress = hasExistingPlayerProgress(playerDataManager.current);
     this.cameras.main.setBackgroundColor(0x06050e);
+    // Allow sub-pixel GPU interpolation on MenuScene so the logo float & motes glide smoothly without integer stepping.
+    this.cameras.main.setRoundPixels(false);
 
     // Ensure equipped character stays valid (protects old saves after unlock rules).
     const rawActive = saveManager.getActiveCharacter();
@@ -97,10 +102,11 @@ export class MenuScene extends BaseScene {
     musicEngine.setPaused(false, 'user');
     musicEngine.playForScene(this.scene.key);
 
-    // Live graphics preset listener (updates ambient motes & halo without restarting).
+    // Live graphics preset listener (updates ambient motes, halo & logo float without restarting).
     this.trackCleanup(
       gameEvents.on('graphics:changed', () => {
         this.rebuildAmbientMotes();
+        this.syncLogoMotion();
       }),
     );
 
@@ -192,7 +198,6 @@ export class MenuScene extends BaseScene {
 
   private updateAmbient(dt: number): void {
     const g = this.ambientGfx;
-    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
     if (!g) return;
     if (this.motes.length === 0) {
       g.clear();
@@ -209,11 +214,6 @@ export class MenuScene extends BaseScene {
         g.fillStyle(m.gold ? 0xffe377 : 0xf58835, m.alpha * (0.7 + Math.sin(this.elapsedSec * 2 + i) * 0.3));
         g.fillCircle(m.x + Math.sin(this.elapsedSec * m.drift + i) * 6, m.y, m.r);
       }
-    }
-
-    // Subtle floating idle motion on the official logo.
-    if (this.logoImg) {
-      this.logoImg.y = gfx.ambientMotion ? 172 + Math.sin(this.elapsedSec * 1.55) * 3.5 : 172;
     }
   }
 
@@ -291,10 +291,14 @@ export class MenuScene extends BaseScene {
   private buildCenterpieceLogo(): void {
     const cx = DISPLAY.WIDTH * 0.5;
     if (this.textures.exists('deadloop-logo')) {
+      this.textures.get('deadloop-logo').setFilter(Phaser.Textures.FilterMode.LINEAR);
       this.logoImg = this.add
         .image(cx, 172, 'deadloop-logo')
         .setDisplaySize(760, 285)
         .setDepth(5);
+      this.logoBaseScaleX = this.logoImg.scaleX;
+      this.logoBaseScaleY = this.logoImg.scaleY;
+      this.syncLogoMotion();
     } else {
       this.add
         .text(cx, 172, 'DEADLOOP', {
@@ -822,7 +826,29 @@ export class MenuScene extends BaseScene {
     });
   }
 
+  private syncLogoMotion(): void {
+    this.logoTween?.remove();
+    this.logoTween = undefined;
+    if (!this.logoImg) return;
+    this.logoImg.setPosition(DISPLAY.WIDTH * 0.5, 172);
+    this.logoImg.setScale(this.logoBaseScaleX, this.logoBaseScaleY);
+    const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
+    if (!gfx.ambientMotion) return;
+    this.logoTween = this.tweens.add({
+      targets: this.logoImg,
+      y: { from: 168, to: 176 },
+      scaleX: { from: this.logoBaseScaleX, to: this.logoBaseScaleX * 1.014 },
+      scaleY: { from: this.logoBaseScaleY, to: this.logoBaseScaleY * 1.014 },
+      duration: 2800,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: -1,
+    });
+  }
+
   protected override onBeforeCleanup(): void {
+    this.logoTween?.remove();
+    this.logoTween = undefined;
     this.ambientGfx = undefined;
     this.logoImg = undefined;
     this.accountPillText = undefined;
