@@ -98,10 +98,10 @@ export class PauseScene extends BaseScene {
         y: firstBtnY + btnGap * 2,
         width: btnW,
         height: btnH,
-        label: 'RETURN TO MENU',
+        label: 'SELECT WORLD',
         fontSize: btnFont,
         accentHex: PALETTE.wallGripHex,
-        onClick: () => this.returnToMenu(),
+        onClick: () => this.returnToWorldSelect(),
       }),
     );
 
@@ -178,11 +178,11 @@ export class PauseScene extends BaseScene {
     }
   }
 
-  private returnToMenu(): void {
+  private returnToWorldSelect(): void {
     musicEngine.setPaused(false, 'user');
     this.scene.stop();
     this.scene.stop(SceneKeys.UI);
     this.scene.stop(this.parentSceneKey);
-    this.scene.start(SceneKeys.MENU);
+    this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'worlds' });
   }
 }
