@@ -95,3 +95,5 @@ export const PALETTE = {
 } as const;
 
 export const FONT_FAMILY = '"Aero", "Oxanium", "Segoe UI", system-ui, -apple-system, sans-serif';
+/** Crisp, upright, high-legibility font for small UI labels, numbers, pills, specs & descriptions. */
+export const UI_FONT_FAMILY = '"Oxanium", "Segoe UI", system-ui, -apple-system, sans-serif';

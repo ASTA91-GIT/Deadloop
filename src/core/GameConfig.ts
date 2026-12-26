@@ -12,6 +12,7 @@ export {
   GAME_VERSION,
   PALETTE,
   SIMULATION,
+  UI_FONT_FAMILY,
 } from './Constants';
 
 /** Capped Retina/HiDPI scale factor honoring the active graphics preset without altering world coords. */
