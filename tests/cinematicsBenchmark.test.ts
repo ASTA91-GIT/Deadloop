@@ -1,0 +1,472 @@
+import { describe, expect, it } from 'vitest';
+import { getFullCinematic, hasFullCinematic } from '../src/cinematics/CharacterCinematicCatalog';
+import { computeLayerTransform, findActiveShot, sampleCameraShot } from '../src/cinematics/CinematicCamera';
+import {
+  faceCharacter,
+  facePosition,
+  findActiveCue,
+  getActiveFxEvents,
+  resolveActorState,
+  resolveAllActorsAtTime,
+  sampleActorAtTime,
+  setFacingDirection,
+} from '../src/cinematics/CinematicTimeline';
+import { CinematicActorDef, CinematicInteractionEvent } from '../src/cinematics/CinematicTypes';
+import {
+  CHARACTER_CINE_SHEETS,
+  CINE_CLIP_DEFS,
+  CINE_SHEET_LAYOUT,
+  hasCineClip,
+  resolvePlayableClip,
+} from '../src/characters/CinematicAnimCatalog';
+import { getCharacterById } from '../src/characters/RosterCatalog';
+
+describe('Character Cinematic Engine — Stage 4 Benchmark (NYX)', () => {
+  it('registers the NYX benchmark cinematic with multiple real characters, worlds, and shots', () => {
+    expect(hasFullCinematic('roster-01')).toBe(true);
+    const nyx = getFullCinematic('roster-01')!;
+    expect(nyx.shots.length).toBeGreaterThanOrEqual(6);
+    expect(nyx.worldsUsed.length).toBeGreaterThanOrEqual(2);
+    expect(nyx.actors.length).toBeGreaterThanOrEqual(3);
+
+    // Every actor references a real canonical character from RosterCatalog.
+    const uniqueChars = new Set(nyx.actors.map((a) => a.characterId));
+    expect(uniqueChars.size).toBeGreaterThanOrEqual(3);
+    for (const cid of uniqueChars) {
+      expect(getCharacterById(cid).id).toBe(cid);
+    }
+
+    // Uses more than idle/walk animations.
+    const anims = new Set(nyx.actors.flatMap((a) => a.keyframes.map((k) => k.anim)));
+    expect(anims.has('run')).toBe(true);
+    expect(anims.has('jump')).toBe(true);
+    expect(anims.has('fall')).toBe(true);
+    expect(anims.has('hurt')).toBe(true);
+    expect(anims.has('flat')).toBe(true);
+
+    // Brief diegetic cues only — never bottom prose paragraphs.
+    for (const cue of nyx.cues) {
+      expect(cue.line.length).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it('smoothly interpolates camera shots and actor keyframes deterministically', () => {
+    const nyx = getFullCinematic('roster-01')!;
+    const shot0 = findActiveShot(nyx.shots, 0);
+    expect(shot0.id).toBe('establishing');
+    const midCam = sampleCameraShot(shot0, 2.1, 0);
+    expect(midCam.x).toBeGreaterThan(Math.min(shot0.fromX, shot0.toX));
+    expect(midCam.x).toBeLessThan(Math.max(shot0.fromX, shot0.toX));
+
+    const nyxActor = nyx.actors.find((a) => a.actorId === 'nyx')!;
+    const midRun = sampleActorAtTime(nyxActor, 5.0);
+    expect(midRun.x).toBeGreaterThan(110);
+    expect(midRun.x).toBeLessThan(350);
+    expect(midRun.anim).toBe('run');
+
+    const collapseEvents = getActiveFxEvents(nyx.events, 13.5);
+    expect(collapseEvents.some((e) => e.event.kind === 'girder-fall')).toBe(true);
+    expect(collapseEvents.some((e) => e.event.kind === 'alarm')).toBe(true);
+
+    const cue = findActiveCue(nyx.cues, 8.0);
+    expect(cue?.cue.speaker).toBe('NOVA');
+    expect(cue?.alpha).toBeGreaterThan(0.5);
+  });
+
+  it('locks actors 1:1 with propLayer zoom/pan/shake and gives NYX a real jump arc', () => {
+    const nyx = getFullCinematic('roster-01')!;
+    const propT = computeLayerTransform(790, 410, 1.32, 6, -4, 1.0, 1.0, 1.0);
+    const bgT = computeLayerTransform(790, 410, 1.32, 6, -4, 0.2, 0.25, 0.35);
+    expect(propT.scale).toBeCloseTo(1.32, 4);
+    expect(bgT.scale).toBeLessThan(propT.scale); // True parallax depth separation.
+
+    // World point (874, 540) transforms identically for props & actors.
+    const worldX = 874;
+    const worldY = 540;
+    const screenX = propT.x + worldX * propT.scale;
+    const screenY = propT.y + worldY * propT.scale;
+    expect(Number.isFinite(screenX) && Number.isFinite(screenY)).toBe(true);
+
+    // Jump arc apex clearly rises above the catwalk (y=400).
+    const nyxActor = nyx.actors.find((a) => a.actorId === 'nyx')!;
+    const apex = sampleActorAtTime(nyxActor, 5.5);
+    expect(apex.anim).toBe('jump');
+    expect(apex.y).toBeLessThan(350);
+
+    // Orb transfer event fires right between NYX arrival and escalation.
+    expect(getActiveFxEvents(nyx.events, 7.8).some((e) => e.event.kind === 'orb-transfer')).toBe(true);
+  });
+});
+
+describe('Cinematic Animation State, Facing & Interaction System', () => {
+  it('1. handles running and stopping cleanly', () => {
+    const actor: CinematicActorDef = {
+      actorId: 'runner',
+      characterId: 'roster-01',
+      keyframes: [
+        { t: 0, x: 100, y: 500, anim: 'run', ghostTrail: true },
+        { t: 2, x: 400, y: 500, anim: 'idle' },
+      ],
+    };
+    const running = sampleActorAtTime(actor, 1.0);
+    expect(running.anim).toBe('run');
+    expect(running.ghostTrail).toBe(true);
+
+    const stopped = sampleActorAtTime(actor, 2.0);
+    expect(stopped.anim).toBe('idle');
+    expect(stopped.ghostTrail).toBe(false);
+    expect(stopped.x).toBe(400);
+  });
+
+  it('2. transitions run -> idle automatically when stationary across a keyframe span', () => {
+    const actor: CinematicActorDef = {
+      actorId: 'stale-run',
+      characterId: 'roster-01',
+      keyframes: [
+        { t: 0, x: 500, y: 540, anim: 'run', ghostTrail: true },
+        { t: 1.5, x: 508, y: 540, anim: 'idle' },
+      ],
+    };
+    const mid = sampleActorAtTime(actor, 0.75);
+    expect(mid.anim).toBe('idle');
+    expect(mid.ghostTrail).toBe(false);
+  });
+
+  it('3. transitions walk -> idle on arrival and guards stationary walk spans', () => {
+    const actor: CinematicActorDef = {
+      actorId: 'walker',
+      characterId: 'roster-20',
+      keyframes: [
+        { t: 0, x: 800, y: 540, anim: 'walk' },
+        { t: 2, x: 640, y: 540, anim: 'walk' },
+        { t: 3, x: 644, y: 540, anim: 'walk' },
+        { t: 4, x: 644, y: 540, anim: 'idle' },
+      ],
+    };
+    expect(sampleActorAtTime(actor, 1.0).anim).toBe('walk');
+    expect(sampleActorAtTime(actor, 2.5).anim).toBe('idle');
+    expect(sampleActorAtTime(actor, 3.0).anim).toBe('idle');
+  });
+
+  it('4. faces left (flipX === true) when target is on the left', () => {
+    expect(setFacingDirection('left')).toBe(true);
+    expect(facePosition(740, 620)).toBe(true);
+    expect(faceCharacter(740, 644)).toBe(true);
+  });
+
+  it('5. faces right (flipX === false) when target is on the right', () => {
+    expect(setFacingDirection('right')).toBe(false);
+    expect(facePosition(540, 640)).toBe(false);
+    expect(faceCharacter(540, 736)).toBe(false);
+  });
+
+  it('6. makes two characters face each other during faceEachOther interactions', () => {
+    const leftActor: CinematicActorDef = {
+      actorId: 'a',
+      characterId: 'roster-01',
+      keyframes: [{ t: 0, x: 500, y: 540, anim: 'idle', flipX: true }],
+    };
+    const rightActor: CinematicActorDef = {
+      actorId: 'b',
+      characterId: 'roster-11',
+      keyframes: [{ t: 0, x: 700, y: 540, anim: 'idle', flipX: false }],
+    };
+    const interactions: CinematicInteractionEvent[] = [
+      { id: 'talk', startSec: 0, endSec: 2, kind: 'communicate', actorIds: ['a', 'b'], faceEachOther: true },
+    ];
+    const positions = { a: { x: 500, y: 540 }, b: { x: 700, y: 540 } };
+    const resA = resolveActorState(leftActor, 0.5, positions, interactions);
+    const resB = resolveActorState(rightActor, 0.5, positions, interactions);
+    expect(resA.flipX).toBe(false); // faces right toward B
+    expect(resB.flipX).toBe(true); // faces left toward A
+  });
+
+  it('7. switches animations at exact keyframe boundaries', () => {
+    const nyx = getFullCinematic('roster-01')!;
+    const nyxActor = nyx.actors.find((a) => a.actorId === 'nyx')!;
+    expect(sampleActorAtTime(nyxActor, 5.499).anim).toBe('run');
+    expect(sampleActorAtTime(nyxActor, 5.5).anim).toBe('jump');
+    expect(sampleActorAtTime(nyxActor, 6.1).anim).toBe('fall');
+    expect(sampleActorAtTime(nyxActor, 6.55).anim).toBe('run');
+    expect(sampleActorAtTime(nyxActor, 6.95).anim).toBe('walk');
+    expect(sampleActorAtTime(nyxActor, 7.35).anim).toBe('reach');
+    expect(sampleActorAtTime(nyxActor, 7.4).anim).toBe('handoff');
+  });
+
+  it('8. prevents stale run animation after movement ends including at t >= last.t', () => {
+    const trailingRun: CinematicActorDef = {
+      actorId: 'trail',
+      characterId: 'roster-01',
+      keyframes: [
+        { t: 0, x: 100, y: 540, anim: 'run' },
+        { t: 2, x: 400, y: 540, anim: 'run' },
+      ],
+    };
+    expect(sampleActorAtTime(trailingRun, 2.0).anim).toBe('idle');
+    expect(sampleActorAtTime(trailingRun, 5.0).anim).toBe('idle');
+
+    // Verify Shot 4 NOVA stops at the glass bulkhead (no stale run!), requesting REACH toward NYX.
+    const nyx = getFullCinematic('roster-01')!;
+    const shot4Mid = resolveAllActorsAtTime(nyx, 13.3);
+    expect(shot4Mid.nova.anim).toBe('reach');
+    expect(shot4Mid.nova.flipX).toBe(false); // facing right toward NYX
+    expect(resolvePlayableClip('roster-11', shot4Mid.nova.anim, false).anim).toBe('idle');
+  });
+
+  it('9. changes actor facing without altering world x/y coordinates', () => {
+    const actor: CinematicActorDef = {
+      actorId: 'nyx',
+      characterId: 'roster-01',
+      keyframes: [{ t: 0, x: 644, y: 540, anim: 'idle', flipX: false }],
+    };
+    const interactions: CinematicInteractionEvent[] = [
+      { id: 'look-left', startSec: 0, endSec: 2, kind: 'reaction', actorIds: ['nyx'], targetPos: { x: 118, y: 514 }, faceTarget: true },
+    ];
+    const resolved = resolveActorState(actor, 1.0, { nyx: { x: 644, y: 540 } }, interactions);
+    expect(resolved.flipX).toBe(true);
+    expect(resolved.x).toBe(644);
+    expect(resolved.y).toBe(540);
+  });
+
+  it('10. drives animation and orientation across all NYX benchmark interaction events', () => {
+    const nyx = getFullCinematic('roster-01')!;
+
+    // Shot 2 handoff: NYX (644) performs HANDOFF & NOVA (742) requests RECEIVE, facing each other.
+    const handoff = resolveAllActorsAtTime(nyx, 7.6);
+    expect(handoff.nyx.anim).toBe('handoff');
+    expect(handoff.nova.anim).toBe('receive');
+    expect(handoff.nyx.flipX).toBe(false); // right toward Nova
+    expect(handoff.nova.flipX).toBe(true); // left toward Nyx
+
+    // Shot 3 alarm eruption: both GASP and face the furnace on the left (x=118).
+    const alarm = resolveAllActorsAtTime(nyx, 8.8);
+    expect(alarm.nyx.anim).toBe('gasp');
+    expect(alarm.nova.anim).toBe('gasp');
+    expect(alarm.nyx.flipX).toBe(true);
+    expect(alarm.nova.flipX).toBe(true);
+
+    // Shot 3 protect: Nyx inside capsule (874) plays SHIELD facing left toward Nova (718).
+    const protect = resolveAllActorsAtTime(nyx, 11.4);
+    expect(protect.nyx.anim).toBe('shield');
+    expect(protect.nyx.flipX).toBe(true);
+    expect(protect.nova.flipX).toBe(false);
+
+    // Shot 5 full KIRA -> NYX choreography: walk -> kneel (check) -> synchronized gasp (Echo rise) -> point -> talk.
+    const approach = resolveAllActorsAtTime(nyx, 18.0);
+    expect(approach.kira.anim).toBe('walk');
+    expect(approach.kira.flipX).toBe(true);
+    expect(approach.kira.holdOrbHex).toBeUndefined();
+    expect(approach.nyx.anim).toBe('flat');
+
+    const kneel = resolveAllActorsAtTime(nyx, 19.35);
+    expect(kneel.kira.anim).toBe('kneel');
+    expect(kneel.kira.flipX).toBe(true);
+    expect(kneel.kira.x - kneel.nyx.x).toBeGreaterThanOrEqual(72); // no clipping
+
+    const stir = resolveAllActorsAtTime(nyx, 19.9);
+    expect(stir.kira.anim).toBe('kneel');
+    expect(stir.nyx.anim).toBe('recover');
+    expect(stir.nyx.flipX).toBe(false);
+    expect(hasCineClip('roster-01', 'recover')).toBe(true);
+    expect(resolvePlayableClip('roster-01', 'recover', true, () => true)).toEqual({
+      anim: 'recover',
+      useCineSheet: true,
+      overrideTextureKey: 'sheet-roster-01-cine-recover',
+    });
+
+    const shock = resolveAllActorsAtTime(nyx, 20.8);
+    expect(shock.kira.anim).toBe('gasp');
+    expect(shock.nyx.anim).toBe('gasp');
+    expect(shock.kira.flipX).toBe(true);
+    expect(shock.nyx.flipX).toBe(false);
+    expect(shock['nyx-echo'].alpha).toBeGreaterThan(0.1);
+
+    const pointBeat = resolveAllActorsAtTime(nyx, 22.0);
+    expect(pointBeat.kira.anim).toBe('point');
+    expect(pointBeat.kira.flipX).toBe(true);
+    expect(pointBeat.nyx.anim).toBe('idle');
+
+    const talkBeat = resolveAllActorsAtTime(nyx, 23.2);
+    expect(talkBeat.kira.anim).toBe('talk');
+    expect(talkBeat.nyx.anim).toBe('talk');
+    expect(talkBeat.kira.flipX).toBe(true);
+    expect(talkBeat.nyx.flipX).toBe(false);
+
+    // Shot 7 final reveal (shifted +2.4s): Nova hologram REACHES facing Nyx consistently.
+    const revealStart = resolveAllActorsAtTime(nyx, 28.6);
+    const revealLate = resolveAllActorsAtTime(nyx, 30.4);
+    expect(revealStart['nova-holo'].anim).toBe('reach');
+    expect(revealStart['nova-holo'].flipX).toBe(true);
+    expect(revealLate['nova-holo'].flipX).toBe(true);
+  });
+
+  it('13. maintains unbroken environment, camera, and character continuity from collapse into aftermath', () => {
+    const nyx = getFullCinematic('roster-01')!;
+    const collapseShot = nyx.shots.find((s) => s.id === 'collapse')!;
+    const aftermathShot = nyx.shots.find((s) => s.id === 'aftermath')!;
+
+    // Same world, same location label, cut with identical camera framing (0px/0zoom jump!).
+    expect(collapseShot.worldId).toBe('world-01');
+    expect(aftermathShot.worldId).toBe('world-01');
+    expect(aftermathShot.locationLabel).toBe('ASHFALL · RELAY TOWER');
+    expect(aftermathShot.transitionIn).toBe('cut');
+    expect(aftermathShot.fromX).toBe(collapseShot.toX);
+    expect(aftermathShot.fromY).toBe(collapseShot.toY);
+    expect(aftermathShot.fromZoom).toBe(collapseShot.toZoom);
+
+    // Zero teleport for NYX (874), NOVA (742 behind slammed bulkhead), and Echo (874)!
+    const preCut = resolveAllActorsAtTime(nyx, 16.95);
+    const postCut = resolveAllActorsAtTime(nyx, 17.0);
+    expect(postCut.nyx.x).toBe(preCut.nyx.x);
+    expect(postCut.nyx.x).toBe(874);
+    expect(postCut.nova.x).toBe(preCut.nova.x);
+    expect(postCut.nova.x).toBe(742);
+    expect(postCut.nova.alpha).toBe(1);
+    expect(postCut['nyx-echo'].x).toBe(postCut.nyx.x);
+  });
+
+  it('11. defines a non-overlapping 36-frame 9-clip extension layout and never fakes missing assets', () => {
+    expect(CINE_SHEET_LAYOUT.cols * CINE_SHEET_LAYOUT.rows).toBe(CINE_SHEET_LAYOUT.totalFrames);
+    expect(CINE_SHEET_LAYOUT.sheetWidth).toBe(CINE_SHEET_LAYOUT.cols * CINE_SHEET_LAYOUT.frameWidth);
+    expect(CINE_SHEET_LAYOUT.sheetHeight).toBe(CINE_SHEET_LAYOUT.rows * CINE_SHEET_LAYOUT.frameHeight);
+    expect(CINE_CLIP_DEFS).toHaveLength(9);
+
+    const covered = new Set<number>();
+    for (const def of CINE_CLIP_DEFS) {
+      for (let f = def.start; f <= def.end; f += 1) {
+        expect(covered.has(f)).toBe(false);
+        covered.add(f);
+      }
+    }
+    expect(covered.size).toBe(36);
+
+    // Registered verified cine sheets: NYX, VEX, RIVEN (4 mandatory), AXIOM (3 mandatory), KIRA.
+    expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
+      'roster-01',
+      'roster-02',
+      'roster-03',
+      'roster-05',
+      'roster-20',
+    ]);
+    expect(hasCineClip('roster-01', 'handoff')).toBe(true);
+    expect(hasCineClip('roster-02', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-03', 'shield')).toBe(true);
+    expect(hasCineClip('roster-03', 'kneel')).toBe(false); // deferred optional pose not faked!
+    expect(hasCineClip('roster-05', 'handoff')).toBe(true);
+    expect(hasCineClip('roster-05', 'shield')).toBe(false); // deferred optional pose not faked!
+    expect(hasCineClip('roster-20', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-20', 'point')).toBe(true);
+    expect(hasCineClip('roster-11', 'receive')).toBe(false);
+
+    expect(resolvePlayableClip('roster-01', 'handoff', true)).toEqual({
+      anim: 'handoff',
+      useCineSheet: true,
+    });
+    expect(resolvePlayableClip('roster-11', 'receive', false)).toEqual({
+      anim: 'idle',
+      useCineSheet: false,
+      fellBackFrom: 'receive',
+    });
+    expect(resolvePlayableClip('roster-01', 'shield', false)).toEqual({
+      anim: 'hurt',
+      useCineSheet: false,
+      fellBackFrom: 'shield',
+    });
+  });
+
+});
+
+describe('Character Cinematic Engine — VEX (BULKHEAD ZERO)', () => {
+  it('registers VEX with 7 shots, 3 worlds, continuous Foundry shaft handoffs, and all canonical cast', () => {
+    expect(hasFullCinematic('roster-02')).toBe(true);
+    const vex = getFullCinematic('roster-02')!;
+    expect(vex.shots).toHaveLength(7);
+    expect(vex.worldsUsed).toEqual(['world-01', 'world-02', 'world-04']);
+    expect(vex.actors.map((a) => a.characterId)).toEqual(['roster-02', 'roster-03', 'roster-05']);
+
+    // Unbroken world-01:foundry environment & 0px/0zoom camera handoffs across Shots 1–5.
+    for (let i = 0; i < 4; i += 1) {
+      const a = vex.shots[i];
+      const b = vex.shots[i + 1];
+      expect(a.worldId).toBe('world-01');
+      expect(b.worldId).toBe('world-01');
+      expect(a.environmentSetId).toBe('foundry');
+      expect(b.environmentSetId).toBe('foundry');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    // Physical mechanism events present.
+    const kinds = new Set(vex.events.map((e) => e.kind));
+    expect(kinds.has('cable-snap')).toBe(true);
+    expect(kinds.has('lever-pull')).toBe(true);
+    expect(kinds.has('bulkhead-slam')).toBe(true);
+    expect(kinds.has('eruption')).toBe(true);
+    expect(kinds.has('log-transfer')).toBe(true);
+    expect(kinds.has('chalk-draw')).toBe(true);
+  });
+
+  it('resolves every single VEX, RIVEN, and AXIOM beat to real verified frames with zero fallbacks', () => {
+    const vex = getFullCinematic('roster-02')!;
+    for (const actor of vex.actors) {
+      for (const kf of actor.keyframes) {
+        const res = resolvePlayableClip(actor.characterId, kf.anim, true, () => true);
+        expect(res.fellBackFrom).toBeUndefined();
+      }
+    }
+    for (const inter of vex.interactions ?? []) {
+      for (const [actorId, clip] of Object.entries(inter.animOverrides ?? {})) {
+        const actor = vex.actors.find((a) => a.actorId === actorId)!;
+        const res = resolvePlayableClip(actor.characterId, clip, true, () => true);
+        expect(res.fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes key physical interactions and dynamic facing across all 7 shots', () => {
+    const vex = getFullCinematic('roster-02')!;
+
+    // Shot 1: VEX kneels inspecting blueprint board left, then reaches & talks.
+    expect(resolveAllActorsAtTime(vex, 0.8).vex.anim).toBe('kneel');
+    expect(resolveAllActorsAtTime(vex, 2.5).vex.anim).toBe('reach');
+    expect(resolveAllActorsAtTime(vex, 4.0).vex.anim).toBe('talk');
+
+    // Shot 2: RIVEN reaches up for relay cable & shields sparks on snap.
+    expect(resolveAllActorsAtTime(vex, 7.6).riven.anim).toBe('reach');
+    expect(resolveAllActorsAtTime(vex, 8.6).riven.anim).toBe('shield');
+
+    // Shot 3: VEX grabs & pulls lever, braces in SHIELD while RIVEN shields blast.
+    expect(resolveAllActorsAtTime(vex, 9.9).vex.anim).toBe('reach');
+    expect(resolveAllActorsAtTime(vex, 10.7).vex.anim).toBe('handoff');
+    expect(resolveAllActorsAtTime(vex, 12.6).vex.anim).toBe('shield');
+    expect(resolveAllActorsAtTime(vex, 12.6).riven.anim).toBe('shield');
+
+    // Shot 4: VEX points & accuses RIVEN across sealed Bulkhead Zero, facing each other.
+    const acc = resolveAllActorsAtTime(vex, 15.8);
+    expect(acc.vex.anim).toBe('point');
+    expect(acc.vex.flipX).toBe(false);
+    expect(acc.riven.flipX).toBe(true);
+    expect(acc.riven.x - acc.vex.x).toBeGreaterThanOrEqual(120); // separated by closed door!
+
+    // Shot 6 (Ironwomb): AXIOM hands off log, VEX receives -> gasps at own signature.
+    const handoff = resolveAllActorsAtTime(vex, 23.6);
+    expect(handoff.axiom.anim).toBe('handoff');
+    expect(handoff.vex.anim).toBe('receive');
+    expect(handoff.axiom.flipX).toBe(true);
+    expect(handoff.vex.flipX).toBe(false);
+
+    const reveal = resolveAllActorsAtTime(vex, 25.2);
+    expect(reveal.axiom.anim).toBe('point');
+    expect(reveal.vex.anim).toBe('gasp');
+
+    // Shot 7 (Zero-Pulse): VEX kneels tracing chalk, points to switch, RIVEN reaches in truce.
+    expect(resolveAllActorsAtTime(vex, 29.0).vex.anim).toBe('kneel');
+    const truce = resolveAllActorsAtTime(vex, 30.8);
+    expect(truce.vex.anim).toBe('point');
+    expect(truce.riven.anim).toBe('reach');
+    expect(truce.vex.flipX).toBe(false);
+    expect(truce.riven.flipX).toBe(true);
+  });
+});

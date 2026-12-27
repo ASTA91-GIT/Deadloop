@@ -3,8 +3,17 @@ import { musicEngine } from '../audio/MusicEngine';
 import { soundFX } from '../audio/SoundFX';
 import { CharacterStory, getCharacterStory, StoryBeat } from '../characters/CharacterStories';
 import { CharacterEntry, getCharacterById } from '../characters/RosterCatalog';
-import { ensureCharacterAssets, isCharacterAssetsLoaded } from '../core/AssetLoader';
-import { DISPLAY, FONT_FAMILY, PALETTE } from '../core/GameConfig';
+import { getFullCinematic } from '../cinematics/CharacterCinematicCatalog';
+import { CharacterCinematicPlayer } from '../cinematics/CharacterCinematicPlayer';
+import {
+  ensureCharacterAssets,
+  ensureCharacterCinematicAssets,
+  ensureWorldAssets,
+  isCharacterAssetsLoaded,
+  isCharacterCineAssetsLoaded,
+  isWorldAssetsLoaded,
+} from '../core/AssetLoader';
+import { DISPLAY, FONT_FAMILY, PALETTE, UI_FONT_FAMILY } from '../core/GameConfig';
 import { playerDataManager } from '../core/PlayerDataManager';
 import { saveManager } from '../core/SaveManager';
 import { CharacterStoryInitData, SceneKeys } from '../core/SceneKeys';
@@ -50,6 +59,7 @@ export class CharacterStoryScene extends BaseScene {
   private progressFill?: Phaser.GameObjects.Rectangle;
   private pauseBtnLabel?: IndustrialButton;
   private beatDots: Phaser.GameObjects.Rectangle[] = [];
+  private cinematicPlayer?: CharacterCinematicPlayer;
   private playedBeatSfx = false;
   private dropOffsetY = 0;
 
@@ -76,6 +86,58 @@ export class CharacterStoryScene extends BaseScene {
     this.notifySceneActive();
 
     this.cameras.main.setBackgroundColor(PALETTE.bgVoidHex);
+
+    // STAGE 4 BENCHMARK: Play full multi-character directed cinematic when registered!
+    const fullDef = getFullCinematic(this.character.id);
+    if (fullDef) {
+      const worldsMissing = fullDef.worldsUsed.some(
+        (w) => !isWorldAssetsLoaded(w, (k) => this.textures.exists(k), (k) => this.cache.audio.exists(k)),
+      );
+      const actorsMissing = fullDef.actors.some(
+        (a) =>
+          !isCharacterAssetsLoaded(getCharacterById(a.characterId), (k) => this.textures.exists(k)) ||
+          !isCharacterCineAssetsLoaded(a.characterId, (k) => this.textures.exists(k)),
+      );
+      if (worldsMissing || actorsMissing) {
+        void Promise.all([
+          ...fullDef.worldsUsed.map((w) => ensureWorldAssets(this, w)),
+          ...fullDef.actors.map((a) => ensureCharacterAssets(this, a.characterId)),
+          ...fullDef.actors.map((a) => ensureCharacterCinematicAssets(this, a.characterId)),
+        ]).then(() => {
+          if (this.scene.isActive(this.scene.key)) {
+            this.scene.restart({ characterId: this.character.id });
+          }
+        });
+        return;
+      }
+      musicEngine.setPaused(false, 'user');
+      musicEngine.playForScene(this.scene.key);
+      soundFX.silenceLoops();
+      this.cinematicPlayer = new CharacterCinematicPlayer(this, fullDef, {
+        onComplete: () => playerDataManager.recordStoryWatched(this.character.id),
+        onExit: () => this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'characters' }),
+        onPlayAsCharacter: () => this.launchAsCharacter(),
+      });
+      const kb = this.input.keyboard;
+      if (kb) {
+        const kSpace = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+        const kEsc = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+        const onToggle = (): void => this.cinematicPlayer?.togglePause();
+        const onExit = (): void => {
+          soundFX.click();
+          this.scene.start(SceneKeys.OPTIONS_HUB, { tab: 'characters' });
+        };
+        kSpace.on('down', onToggle);
+        kEsc.once('down', onExit);
+        this.trackCleanup(() => {
+          kSpace.off('down', onToggle);
+          kEsc.off('down', onExit);
+        });
+      }
+      this.cameras.main.fadeIn(220, 6, 4, 10);
+      return;
+    }
+
     if (!isCharacterAssetsLoaded(this.character, (k) => this.textures.exists(k))) {
       void ensureCharacterAssets(this, this.character.id).then(() => {
         if (this.scene.isActive(this.scene.key)) {
@@ -159,11 +221,12 @@ export class CharacterStoryScene extends BaseScene {
     // Header chrome.
     this.add
       .text(64, 24, `${this.character.name}  ·  ${this.story.origin}`, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '12px',
         fontStyle: 'bold',
         color: this.character.accent,
-        letterSpacing: 2.5,
+        letterSpacing: 1.8,
+        resolution: 2,
       })
       .setDepth(15);
 
@@ -190,40 +253,45 @@ export class CharacterStoryScene extends BaseScene {
     // Narration panel.
     this.actLabelText = this.add
       .text(84, 524, '', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffd166',
-        letterSpacing: 2.5,
+        letterSpacing: 1.6,
+        resolution: 2,
       })
       .setDepth(15);
 
     this.bodyText = this.add
       .text(84, 546, '', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '16px',
         color: PALETTE.textPrimary,
         wordWrap: { width: DISPLAY.WIDTH - 168 },
-        lineSpacing: 5,
+        lineSpacing: 6,
+        resolution: 2,
       })
       .setDepth(15);
 
     this.dialogueText = this.add
       .text(84, 594, '', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '14px',
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '14.5px',
         fontStyle: 'italic',
         color: this.character.accent,
         wordWrap: { width: DISPLAY.WIDTH - 168 },
+        lineSpacing: 4,
+        resolution: 2,
       })
       .setDepth(15);
 
     this.quoteText = this.add
       .text(DISPLAY.WIDTH / 2, 626, this.story.quote, {
-        fontFamily: FONT_FAMILY,
-        fontSize: '12px',
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '12.5px',
         fontStyle: 'italic',
         color: '#ffd166',
+        resolution: 2,
       })
       .setOrigin(0.5)
       .setDepth(15);
@@ -427,6 +495,10 @@ export class CharacterStoryScene extends BaseScene {
 
   override update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
+    if (this.cinematicPlayer) {
+      this.cinematicPlayer.update(dt);
+      return;
+    }
     const beat: StoryBeat = this.story.beats[this.beatIndex];
 
     if (this.playing) {
@@ -589,6 +661,8 @@ export class CharacterStoryScene extends BaseScene {
   }
 
   protected override onBeforeCleanup(): void {
+    this.cinematicPlayer?.destroy();
+    this.cinematicPlayer = undefined;
     this.tintOverlay = undefined;
     this.fxGraphics = undefined;
     this.wallProp = undefined;

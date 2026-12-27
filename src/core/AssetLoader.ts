@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { audioManager, normalizeTrackId, TRACK_CONFIG, TrackId } from '../audio/AudioManager';
 import { ALL_CHARACTERS, CharacterEntry, getCharacterById } from '../characters/RosterCatalog';
+import { CINE_SHEET_LAYOUT, getCineSheetSpec } from '../characters/CinematicAnimCatalog';
 import { getObstacleSpritesForWorld } from '../systems/ObstacleSpriteCatalog';
 
 export const HUB_BG_KEY = 'hub-bg';
@@ -143,6 +144,53 @@ export function ensureWorldAssets(scene: Phaser.Scene, worldId: string): Promise
       }
     },
   );
+}
+
+export function isCharacterCineAssetsLoaded(
+  characterId: string,
+  hasTexture: (key: string) => boolean,
+): boolean {
+  const spec = getCineSheetSpec(characterId);
+  if (!spec) return true;
+  if (!hasTexture(spec.textureKey)) return false;
+  if (spec.extraClips) {
+    for (const extra of spec.extraClips) {
+      if (!hasTexture(extra.textureKey)) return false;
+    }
+  }
+  return true;
+}
+
+export function ensureCharacterCinematicAssets(scene: Phaser.Scene, characterId: string): Promise<void> {
+  const spec = getCineSheetSpec(characterId);
+  if (!spec) return Promise.resolve();
+  const hasAll =
+    scene.textures.exists(spec.textureKey) &&
+    (spec.extraClips?.every((e) => scene.textures.exists(e.textureKey)) ?? true);
+  if (hasAll) return Promise.resolve();
+
+  return runLoaderBatch(`char-cine:${characterId}`, scene, () => {
+    let queued = 0;
+    if (!scene.textures.exists(spec.textureKey)) {
+      scene.load.spritesheet(spec.textureKey, spec.sheetPath, {
+        frameWidth: CINE_SHEET_LAYOUT.frameWidth,
+        frameHeight: CINE_SHEET_LAYOUT.frameHeight,
+      });
+      queued += 1;
+    }
+    if (spec.extraClips) {
+      for (const extra of spec.extraClips) {
+        if (!scene.textures.exists(extra.textureKey)) {
+          scene.load.spritesheet(extra.textureKey, extra.sheetPath, {
+            frameWidth: CINE_SHEET_LAYOUT.frameWidth,
+            frameHeight: CINE_SHEET_LAYOUT.frameHeight,
+          });
+          queued += 1;
+        }
+      }
+    }
+    return queued;
+  });
 }
 
 export function ensureCharacterAssets(scene: Phaser.Scene, characterId: string): Promise<void> {

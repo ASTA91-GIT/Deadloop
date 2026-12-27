@@ -1,4 +1,22 @@
-export type StoryAnimClip = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'wall-slide' | 'hurt' | 'flat';
+export type BaseAnimClip = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'wall-slide' | 'hurt' | 'flat';
+
+/** Extended expressive animation clips stored on lazy-loaded `*-cine-sheet.png` extensions. */
+export type CineAnimClip =
+  | 'talk'
+  | 'reach'
+  | 'handoff'
+  | 'receive'
+  | 'point'
+  | 'kneel'
+  | 'shield'
+  | 'gasp'
+  | 'celebrate'
+  | 'recover';
+
+export type CinematicAnimClip = BaseAnimClip | CineAnimClip;
+
+/** Gameplay / legacy 4-act story clip set (always present on all 22 base 24-frame sheets). */
+export type StoryAnimClip = BaseAnimClip;
 
 export type StoryChoreo = 'stand' | 'pace' | 'sprint' | 'leap' | 'drop' | 'slide' | 'recoil' | 'splat';
 
