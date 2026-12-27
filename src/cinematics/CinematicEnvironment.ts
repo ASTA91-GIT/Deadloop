@@ -856,23 +856,6 @@ export class CinematicEnvironment {
       wg.fillCircle(lx, ly, 7);
     }
 
-    // Animated glowing blue chalk route arrow traced on Zero-Pulse deck in VEX Shot 7!
-    const cp = fxState.chalkProgress ?? 0;
-    if (cp > 0 && this.activeMode === 'core') {
-      const endX = 562 + cp * 136;
-      wg.lineStyle(4, 0x3a86ff, 0.92);
-      wg.beginPath();
-      wg.moveTo(562, 534);
-      wg.lineTo(endX, 534);
-      wg.strokePath();
-      if (cp > 0.75) {
-        wg.lineBetween(endX, 534, endX - 16, 524);
-        wg.lineBetween(endX, 534, endX - 16, 544);
-      }
-      wg.fillStyle(0x9bf6ff, 0.9);
-      wg.fillCircle(endX, 534, 4);
-    }
-
     // Animated cyan orb transfer arc between Nyx's right hand (662) & Nova's left hand (724)!
     if (fxState.orbTransferProgress > 0 && fxState.orbTransferProgress < 1) {
       const p = fxState.orbTransferProgress;

@@ -405,7 +405,6 @@ describe('Character Cinematic Engine — VEX (BULKHEAD ZERO)', () => {
     expect(kinds.has('bulkhead-slam')).toBe(true);
     expect(kinds.has('eruption')).toBe(true);
     expect(kinds.has('log-transfer')).toBe(true);
-    expect(kinds.has('chalk-draw')).toBe(true);
   });
 
   it('resolves every single VEX, RIVEN, and AXIOM beat to real verified frames with zero fallbacks', () => {

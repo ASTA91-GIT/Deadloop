@@ -634,7 +634,6 @@ export const FULL_CINEMATICS: Record<string, CinematicDefinition> = {
       { t: 11.8, durationSec: 2.2, kind: 'eruption' },
       { t: 12.1, durationSec: 1.2, kind: 'shake', intensity: 7 },
       { t: 23.0, durationSec: 1.1, kind: 'log-transfer' },
-      { t: 28.4, durationSec: 1.4, kind: 'chalk-draw' },
       { t: 28.0, durationSec: 4.8, kind: 'convergence-beams' },
       {
         t: 30.2,

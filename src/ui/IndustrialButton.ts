@@ -49,7 +49,7 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: options.letterSpacing ?? 2.5,
-        resolution: options.resolution,
+        ...(options.resolution !== undefined ? { resolution: options.resolution } : {}),
       })
       .setOrigin(0.5);
 
