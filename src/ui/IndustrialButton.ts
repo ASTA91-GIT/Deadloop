@@ -9,7 +9,9 @@ export interface IndustrialButtonOptions {
   label: string;
   accentHex: number;
   fontSize?: string;
+  fontFamily?: string;
   letterSpacing?: number;
+  resolution?: number;
   selected?: boolean;
   onClick: () => void;
   onPointerDown?: (pointer: Phaser.Input.Pointer) => void;
@@ -42,11 +44,12 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
     this.bg = scene.add.graphics();
     this.textObj = scene.add
       .text(0, 0, options.label, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: options.fontFamily ?? FONT_FAMILY,
         fontSize: options.fontSize ?? '14px',
         fontStyle: 'bold',
         color: PALETTE.textPrimary,
         letterSpacing: options.letterSpacing ?? 2.5,
+        resolution: options.resolution,
       })
       .setOrigin(0.5);
 

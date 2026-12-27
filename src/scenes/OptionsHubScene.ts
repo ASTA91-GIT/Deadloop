@@ -134,16 +134,18 @@ export class OptionsHubScene extends BaseScene {
     let cursorX = panelLeft;
 
     const scaledMenuW = Math.round(menuW * extraScale);
-    const navH = isTouchDevice() ? 50 : 36;
-    const navFont = isTouchDevice() ? '12px' : '11px';
+    const navH = isTouchDevice() ? 50 : 40;
+    const navFont = isTouchDevice() ? '14px' : '13px';
     const backBtn = new IndustrialButton(this, {
       x: cursorX + scaledMenuW * 0.5,
       y: 52,
       width: scaledMenuW,
       height: navH,
       label: '← MENU',
-      fontSize: isTouchDevice() ? '13px' : '12px',
-      letterSpacing: 1.8,
+      fontFamily: UI_FONT_FAMILY,
+      fontSize: navFont,
+      letterSpacing: 1.2,
+      resolution: 2,
       accentHex: PALETTE.coralHex,
       onClick: () => {
         soundFX.click();
@@ -166,8 +168,10 @@ export class OptionsHubScene extends BaseScene {
         width: finalW,
         height: navH,
         label: isSelected ? `› ${tab.label}` : tab.label,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: navFont,
-        letterSpacing: 1.5,
+        letterSpacing: 1.2,
+        resolution: 2,
         accentHex: isSelected ? 0xffd166 : tab.accent,
         selected: isSelected,
         onClick: () => {
