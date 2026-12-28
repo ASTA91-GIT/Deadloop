@@ -187,8 +187,8 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     characterId: 'roster-05',
     textureKey: 'sheet-roster-05-cine',
     sheetPath: './assets/characters/sheets/05_axiom_amber-cine-sheet.png',
-    // Strictly the 3 verified mandatory clips packed in this sheet (no fake entries).
-    clips: ['talk', 'handoff', 'point'],
+    // Strictly the 7 verified clips packed in this sheet (receive/shield left unregistered).
+    clips: ['talk', 'reach', 'handoff', 'point', 'kneel', 'gasp', 'celebrate'],
   },
   'roster-13': {
     characterId: 'roster-13',

@@ -361,7 +361,11 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     expect(hasCineClip('roster-03', 'handoff')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-03', 'receive')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-05', 'handoff')).toBe(true);
-    expect(hasCineClip('roster-05', 'shield')).toBe(false); // deferred optional pose not faked!
+    expect(hasCineClip('roster-05', 'reach')).toBe(true);
+    expect(hasCineClip('roster-05', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-05', 'gasp')).toBe(true);
+    expect(hasCineClip('roster-05', 'celebrate')).toBe(true);
+    expect(hasCineClip('roster-05', 'shield')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-13', 'talk')).toBe(true);
     expect(hasCineClip('roster-13', 'reach')).toBe(true);
     expect(hasCineClip('roster-13', 'point')).toBe(true);
@@ -668,5 +672,52 @@ describe('Character Cinematic Engine — KAIRO (MIDNIGHT CIPHER)', () => {
     // Shot 6–7: Shard feed + celebrate.
     expect(getActiveFxEvents(kairo.events, 26.5).some((e) => e.event.kind === 'shard-feed')).toBe(true);
     expect(resolveAllActorsAtTime(kairo, 31.5).kairo.anim).toBe('celebrate');
+  });
+});
+
+describe('Character Cinematic Engine — AXIOM (GOLDEN HORIZON)', () => {
+  it('registers AXIOM with 7 shots, 2 worlds, unbroken Ironwomb handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-05')).toBe(true);
+    const axiom = getFullCinematic('roster-05')!;
+    expect(axiom.shots).toHaveLength(7);
+    expect(axiom.worldsUsed).toEqual(['world-02', 'world-04']);
+    expect(axiom.actors.map((a) => a.characterId)).toEqual(['roster-05', 'roster-19', 'roster-02']);
+
+    for (let i = 0; i < 4; i += 1) {
+      const a = axiom.shots[i];
+      const b = axiom.shots[i + 1];
+      expect(a.worldId).toBe('world-02');
+      expect(b.worldId).toBe('world-02');
+      expect(a.environmentSetId).toBe('ironwomb');
+      expect(b.environmentSetId).toBe('ironwomb');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    expect(axiom.shots[6].transitionIn).toBe('cut');
+    expect(axiom.shots[6].fromX).toBe(axiom.shots[5].toX);
+    expect(axiom.shots[6].fromZoom).toBe(axiom.shots[5].toZoom);
+  });
+
+  it('resolves every single AXIOM, SABLE, and VEX beat to verified frames with zero fallbacks', () => {
+    const axiom = getFullCinematic('roster-05')!;
+    for (const actor of axiom.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes refusal gasp, imprint confession, and override key finale', () => {
+    const axiom = getFullCinematic('roster-05')!;
+    expect(resolveAllActorsAtTime(axiom, 6.6).axiom.anim).toBe('gasp');
+    expect(resolveAllActorsAtTime(axiom, 16.0).axiom.anim).toBe('kneel');
+    expect(resolveAllActorsAtTime(axiom, 16.0).sable.anim).toBe('handoff');
+    expect(resolveAllActorsAtTime(axiom, 16.0).sable.flipX).toBe(true);
+    expect(resolveAllActorsAtTime(axiom, 16.0).axiom.flipX).toBe(false);
+    expect(getActiveFxEvents(axiom.events, 16.2).some((e) => e.event.kind === 'log-transfer')).toBe(true);
+    expect(resolveAllActorsAtTime(axiom, 31.2).axiom.anim).toBe('celebrate');
   });
 });
