@@ -48,6 +48,7 @@ export interface EnvironmentFxState {
   cassetteTransferProgress?: number;
   tapeWaveProgress?: number;
   shardFeedProgress?: number;
+  memorySplitAlpha?: number;
   logTransferProgress?: number;
   chalkProgress?: number;
   splitBlastAlpha?: number;
@@ -88,7 +89,8 @@ export class CinematicEnvironment {
   private forgeSawProp?: Phaser.GameObjects.Image;
   private tapeReelL?: Phaser.GameObjects.Graphics;
   private tapeReelR?: Phaser.GameObjects.Graphics;
-  private activeMode: 'tower' | 'foundry' | 'furnace' | 'archive' | 'ironwomb' | 'core' = 'tower';
+  private memorySplitGfx?: Phaser.GameObjects.Graphics;
+  private activeMode: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'ironwomb' | 'core' = 'tower';
   private impactDustFired = false;
   private cableSparkFired = false;
   private barrierSparkFired = false;
@@ -122,7 +124,7 @@ export class CinematicEnvironment {
   setWorld(
     worldId: string,
     _shotId: string,
-    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'archive' | 'ironwomb' | 'core',
+    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'ironwomb' | 'core',
   ): void {
     const mode = environmentSetId ?? (worldId === 'world-04' ? 'core' : 'tower');
     const key = `${worldId}:${mode}`;
@@ -156,6 +158,7 @@ export class CinematicEnvironment {
     this.forgeSawProp = undefined;
     this.tapeReelL = undefined;
     this.tapeReelR = undefined;
+    this.memorySplitGfx = undefined;
 
     const grading = getWorldGrading(worldId);
     const bgKey = `bg-${worldId}`;
@@ -188,6 +191,8 @@ export class CinematicEnvironment {
       this.buildAshfallFurnace(grading);
     } else if (mode === 'archive') {
       this.buildIronwombArchiveVault(grading);
+    } else if (mode === 'silo') {
+      this.buildIronwombSiloSeven(grading);
     } else if (mode === 'ironwomb') {
       this.buildIronwombOverrideLab(grading);
     } else {
@@ -848,6 +853,51 @@ export class CinematicEnvironment {
     this.fgLayer.add(fg);
   }
 
+  private buildIronwombSiloSeven(grading: ReturnType<typeof getWorldGrading>): void {
+    // Dynamic split-memory atmospheric wash (left = burning amber Collapse, right = frozen blue winter!).
+    this.memorySplitGfx = this.scene.add.graphics();
+    this.midLayer.add(this.memorySplitGfx);
+
+    const mg = this.scene.add.graphics();
+    // Silo rafters & twin watch towers framing the timeline seam at x=640.
+    mg.fillStyle(0x13111c, 0.85);
+    mg.fillRect(60, 80, 96, 460);
+    mg.fillRect(260, 140, 74, 400);
+    mg.fillRect(946, 140, 74, 400);
+    mg.fillRect(1124, 80, 96, 460);
+    mg.lineStyle(2, 0xffbe0b, 0.35);
+    mg.strokeRect(60, 80, 96, 460);
+    mg.lineStyle(2, 0x38bdf8, 0.35);
+    mg.strokeRect(1124, 80, 96, 460);
+    // Overhead catwalk truss.
+    mg.fillStyle(0x181422, 0.96);
+    mg.fillRect(-100, 120, DISPLAY.WIDTH + 200, 22);
+    this.midLayer.add(mg);
+
+    const deck = this.scene.add.graphics();
+    deck.fillStyle(grading.solidFillHex, 1);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 260);
+    deck.fillStyle(grading.solidInnerHex, 0.96);
+    deck.fillRect(-260, 548, DISPLAY.WIDTH + 520, 190);
+    // Amber left rim (Ghost) meeting violet-blue right rim (Phantom) at x=640!
+    deck.fillStyle(0xffbe0b, 0.9);
+    deck.fillRect(-260, 540, 900, 5);
+    deck.fillStyle(0x9b5de5, 0.92);
+    deck.fillRect(640, 540, 900, 5);
+    this.propLayer.add(deck);
+
+    if (this.scene.textures.exists('obs-world-02-valve-pipe')) {
+      this.propLayer.add(this.scene.add.image(190, 456, 'obs-world-02-valve-pipe').setDisplaySize(48, 168).setAlpha(0.75));
+      this.propLayer.add(this.scene.add.image(1090, 456, 'obs-world-02-valve-pipe').setDisplaySize(48, 168).setAlpha(0.75));
+    }
+
+    const fg = this.scene.add.graphics();
+    fg.fillStyle(0x07060d, 0.88);
+    fg.fillRect(-160, -60, 108, DISPLAY.HEIGHT + 160);
+    fg.fillRect(DISPLAY.WIDTH + 52, -60, 108, DISPLAY.HEIGHT + 160);
+    this.fgLayer.add(fg);
+  }
+
   private buildIronwombOverrideLab(grading: ReturnType<typeof getWorldGrading>): void {
     const mg = this.scene.add.graphics();
     mg.fillStyle(0x0d1b2a, 0.72);
@@ -1035,6 +1085,25 @@ export class CinematicEnvironment {
     if (this.forgeSawProp) this.forgeSawProp.rotation += dt * 0.35;
     if (this.tapeReelL) this.tapeReelL.rotation += dt * 1.4;
     if (this.tapeReelR) this.tapeReelR.rotation += dt * 1.4;
+    if (this.memorySplitGfx) {
+      const mg = this.memorySplitGfx;
+      mg.clear();
+      const ma = fxState.memorySplitAlpha ?? 0;
+      if (ma > 0.01) {
+        const pulse = 0.85 + Math.sin(elapsedSec * 5) * 0.15;
+        // Left half: burning amber Collapse (Ghost's Silo Seven memory).
+        mg.fillStyle(0xf58835, 0.24 * ma * pulse);
+        mg.fillRect(-120, -40, 760, 580);
+        // Right half: frozen blue winter (Phantom's Silo Seven memory).
+        mg.fillStyle(0x38bdf8, 0.24 * ma * pulse);
+        mg.fillRect(640, -40, 760, 580);
+        // Shimmering vertical fracture seam down x=640!
+        mg.fillStyle(0x9b5de5, 0.55 * ma);
+        mg.fillRect(634, -40, 12, 580);
+        mg.fillStyle(0xfff6e9, 0.85 * ma * pulse);
+        mg.fillRect(638, -40, 4, 580);
+      }
+    }
     if (this.floatRockA) this.floatRockA.y = 250 + Math.sin(elapsedSec * 0.9) * 10;
     if (this.floatRockB) this.floatRockB.y = 270 + Math.cos(elapsedSec * 0.8) * 12;
 

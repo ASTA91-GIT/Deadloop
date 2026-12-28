@@ -356,6 +356,7 @@ export class CharacterCinematicPlayer {
     let cassetteTransferProgress = 0;
     let tapeWaveProgress = 0;
     let shardFeedProgress = 0;
+    let memorySplitAlpha = 0;
     let forgeBarrierProgress: number | undefined = barrierEv
       ? t >= barrierEv.t
         ? 1
@@ -438,6 +439,8 @@ export class CharacterCinematicPlayer {
         tapeWaveProgress = progress;
       } else if (event.kind === 'shard-feed') {
         shardFeedProgress = progress;
+      } else if (event.kind === 'memory-split') {
+        memorySplitAlpha = Math.min(1, progress * 3.5);
       } else if (event.kind === 'chalk-draw') {
         chalkProgress = Math.max(chalkProgress, progress);
       } else if (event.kind === 'bulkhead-slam') {
@@ -482,6 +485,7 @@ export class CharacterCinematicPlayer {
       cassetteTransferProgress,
       tapeWaveProgress,
       shardFeedProgress,
+      memorySplitAlpha,
       logTransferProgress,
       chalkProgress,
       splitBlastAlpha,
