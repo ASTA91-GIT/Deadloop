@@ -173,8 +173,8 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     characterId: 'roster-03',
     textureKey: 'sheet-roster-03-cine',
     sheetPath: './assets/characters/sheets/03_riven_crimson-cine-sheet.png',
-    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
-    clips: ['talk', 'reach', 'shield', 'gasp'],
+    // Strictly the 7 verified clips packed in this sheet (handoff/receive left unregistered).
+    clips: ['talk', 'reach', 'point', 'kneel', 'shield', 'gasp', 'celebrate'],
   },
   'roster-05': {
     characterId: 'roster-05',
@@ -182,6 +182,13 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     sheetPath: './assets/characters/sheets/05_axiom_amber-cine-sheet.png',
     // Strictly the 3 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'handoff', 'point'],
+  },
+  'roster-13': {
+    characterId: 'roster-13',
+    textureKey: 'sheet-roster-13-cine',
+    sheetPath: './assets/characters/sheets/13_rogue_crimson-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
   },
   'roster-20': {
     characterId: 'roster-20',

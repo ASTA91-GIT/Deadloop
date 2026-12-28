@@ -342,6 +342,8 @@ export class CharacterCinematicPlayer {
     const leverEv = this.def.events.find((e) => e.kind === 'lever-pull');
     const cableEv = this.def.events.find((e) => e.kind === 'cable-snap');
     const chalkEv = this.def.events.find((e) => e.kind === 'chalk-draw');
+    const beamEv = this.def.events.find((e) => e.kind === 'forge-beam');
+    const barrierEv = this.def.events.find((e) => e.kind === 'forge-barrier');
     const erupEv = this.def.events.find((e) => e.kind === 'eruption');
 
     let shake = 0;
@@ -350,11 +352,23 @@ export class CharacterCinematicPlayer {
     let leverPullProgress = leverEv && t >= leverEv.t + leverEv.durationSec ? 1 : 0;
     let cableSnapProgress = cableEv && t >= cableEv.t ? 1 : 0;
     let chalkProgress = chalkEv && t >= chalkEv.t + chalkEv.durationSec ? 1 : 0;
+    let forgeBeamProgress = 0;
+    let forgeBarrierProgress: number | undefined = barrierEv
+      ? t >= barrierEv.t
+        ? 1
+        : 0
+      : undefined;
     let girderProgress =
       girderEv && t >= girderEv.t + girderEv.durationSec && shot.worldId === 'world-01' ? 1 : 0;
-    const impactStartT = girderEv ? girderEv.t + 0.9 : slamEv ? slamEv.t + slamEv.durationSec : Infinity;
+    const impactStartT = girderEv
+      ? girderEv.t + 0.9
+      : beamEv
+        ? beamEv.t + 0.72
+        : slamEv
+          ? slamEv.t + slamEv.durationSec
+          : Infinity;
     const damageProgress =
-      shot.worldId === 'world-01' && girderEv && t >= impactStartT
+      shot.worldId === 'world-01' && (girderEv || beamEv) && t >= impactStartT
         ? Math.min(1, (t - impactStartT) / 0.45)
         : 0;
     const dustSettleAlpha =
@@ -403,6 +417,18 @@ export class CharacterCinematicPlayer {
           this.triggeredSfx.add(`cable-${event.t}`);
           soundFX.dash();
         }
+      } else if (event.kind === 'forge-beam') {
+        forgeBeamProgress = progress;
+        if (progress >= 0.35 && !this.triggeredSfx.has(`beam-${event.t}`)) {
+          this.triggeredSfx.add(`beam-${event.t}`);
+          soundFX.hurt();
+        }
+      } else if (event.kind === 'forge-barrier') {
+        forgeBarrierProgress = Math.max(forgeBarrierProgress ?? 0, 1);
+        if (!this.triggeredSfx.has(`barrier-${event.t}`)) {
+          this.triggeredSfx.add(`barrier-${event.t}`);
+          soundFX.flatSplat();
+        }
       } else if (event.kind === 'chalk-draw') {
         chalkProgress = Math.max(chalkProgress, progress);
       } else if (event.kind === 'bulkhead-slam') {
@@ -425,7 +451,7 @@ export class CharacterCinematicPlayer {
     }
 
     const resolvedActors = resolveAllActorsAtTime(this.def, t);
-    const echoActor = resolvedActors['nyx-echo'];
+    const echoActor = resolvedActors['nyx-echo'] ?? resolvedActors['riven-echo'];
     const cam = sampleCameraShot(shot, t, shake);
     this.env.update(dt, t, cam.x, cam.y, cam.zoom, cam.shakeX, cam.shakeY, shot.worldId, {
       alarmAlpha,
@@ -442,6 +468,8 @@ export class CharacterCinematicPlayer {
       impactFired: shot.worldId === 'world-01' && t >= impactStartT && t < this.def.durationSec,
       leverPullProgress,
       cableSnapProgress,
+      forgeBeamProgress,
+      forgeBarrierProgress,
       logTransferProgress,
       chalkProgress,
       splitBlastAlpha,

@@ -40,9 +40,11 @@ export interface EnvironmentFxState {
   eruptionProgress: number;
   orbTransferProgress: number;
   impactFired: boolean;
-  /** Optional VEX Foundry / Ironwomb / Core route extensions (0/false for NYX). */
+  /** Optional VEX / RIVEN Foundry / Furnace / Ironwomb / Core route extensions (0/undefined for NYX). */
   leverPullProgress?: number;
   cableSnapProgress?: number;
+  forgeBeamProgress?: number;
+  forgeBarrierProgress?: number;
   logTransferProgress?: number;
   chalkProgress?: number;
   splitBlastAlpha?: number;
@@ -78,9 +80,13 @@ export class CinematicEnvironment {
   private foundryLever?: Phaser.GameObjects.Container;
   private relayCableGfx?: Phaser.GameObjects.Graphics;
   private splitBlastGfx?: Phaser.GameObjects.Graphics;
-  private activeMode: 'tower' | 'foundry' | 'ironwomb' | 'core' = 'tower';
+  private forgeBeamGfx?: Phaser.GameObjects.Graphics;
+  private forgeBarrierGfx?: Phaser.GameObjects.Graphics;
+  private forgeSawProp?: Phaser.GameObjects.Image;
+  private activeMode: 'tower' | 'foundry' | 'furnace' | 'ironwomb' | 'core' = 'tower';
   private impactDustFired = false;
   private cableSparkFired = false;
+  private barrierSparkFired = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -111,7 +117,7 @@ export class CinematicEnvironment {
   setWorld(
     worldId: string,
     _shotId: string,
-    environmentSetId?: 'tower' | 'foundry' | 'ironwomb' | 'core',
+    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'ironwomb' | 'core',
   ): void {
     const mode = environmentSetId ?? (worldId === 'world-04' ? 'core' : 'tower');
     const key = `${worldId}:${mode}`;
@@ -120,6 +126,7 @@ export class CinematicEnvironment {
     this.activeMode = mode;
     this.impactDustFired = false;
     this.cableSparkFired = false;
+    this.barrierSparkFired = false;
     this.sparks.length = 0;
 
     this.bgLayer.removeAll(true);
@@ -139,6 +146,9 @@ export class CinematicEnvironment {
     this.foundryLever = undefined;
     this.relayCableGfx = undefined;
     this.splitBlastGfx = undefined;
+    this.forgeBeamGfx = undefined;
+    this.forgeBarrierGfx = undefined;
+    this.forgeSawProp = undefined;
 
     const grading = getWorldGrading(worldId);
     const bgKey = `bg-${worldId}`;
@@ -167,6 +177,8 @@ export class CinematicEnvironment {
       this.buildZeroPulseCore();
     } else if (mode === 'foundry') {
       this.buildAshfallFoundry(grading);
+    } else if (mode === 'furnace') {
+      this.buildAshfallFurnace(grading);
     } else if (mode === 'ironwomb') {
       this.buildIronwombOverrideLab(grading);
     } else {
@@ -548,6 +560,157 @@ export class CinematicEnvironment {
     this.fgLayer.add(fg);
   }
 
+  private buildAshfallFurnace(grading: ReturnType<typeof getWorldGrading>): void {
+    // Layer 1: Deep crimson furnace stacks, industrial catwalk trusses & warm molten glow.
+    const mg = this.scene.add.graphics();
+    mg.fillStyle(0x1b0b14, 0.84);
+    const stacks = [
+      [-60, 120, 124, 480],
+      [110, 90, 74, 510],
+      [250, 150, 92, 450],
+      [560, 110, 68, 490],
+      [810, 100, 78, 500],
+      [965, 80, 110, 520],
+      [1135, 130, 140, 470],
+    ];
+    for (const [x, y, w, h] of stacks) {
+      mg.fillRect(x, y, w, h);
+      mg.fillStyle(0xff4d6d, 0.12);
+      mg.fillRect(x + w - 10, y, 5, h);
+      mg.fillStyle(0xf58835, 0.14);
+      for (let gy = y + 36; gy < y + h - 90; gy += 48) {
+        mg.fillRect(x + 14, gy, w - 30, 5);
+      }
+      mg.fillStyle(0x1b0b14, 0.84);
+    }
+
+    // Subtle slow-turning industrial exhaust saw wheel deep in background for life.
+    if (this.scene.textures.exists('obs-world-01-ashfall-saw')) {
+      this.forgeSawProp = this.scene.add
+        .image(726, 206, 'obs-world-01-ashfall-saw')
+        .setDisplaySize(132, 132)
+        .setAlpha(0.28);
+      this.midLayer.add(this.forgeSawProp);
+    }
+
+    // Volumetric molten furnace haze sweeping upward between stacks.
+    mg.fillStyle(0xff4d6d, 0.065);
+    mg.beginPath();
+    mg.moveTo(580, 540);
+    mg.lineTo(880, 540);
+    mg.lineTo(960, 140);
+    mg.lineTo(500, 140);
+    mg.closePath();
+    mg.fillPath();
+    mg.fillStyle(0xf58835, 0.06);
+    mg.beginPath();
+    mg.moveTo(100, 540);
+    mg.lineTo(360, 540);
+    mg.lineTo(420, 180);
+    mg.lineTo(60, 180);
+    mg.closePath();
+    mg.fillPath();
+    this.midLayer.add(mg);
+
+    // Layer 2: Solid Furnace Core deck (y=540), upper left gantry, overhead relay girder & Forge turret.
+    const deck = this.scene.add.graphics();
+    deck.fillStyle(grading.solidFillHex, 1);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 260);
+    deck.fillStyle(grading.solidInnerHex, 0.96);
+    deck.fillRect(-260, 548, DISPLAY.WIDTH + 520, 190);
+    deck.fillStyle(0xff4d6d, 0.9);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 5);
+    deck.fillStyle(0xf58835, 0.45);
+    for (let sx = -180; sx < DISPLAY.WIDTH + 220; sx += 72) {
+      deck.fillRect(sx, 556, 30, 8);
+    }
+
+    // Upper left steel gantry catwalk (RIVEN sprints & drops onto deck!).
+    if (this.scene.textures.exists('obs-world-01-thin-beam')) {
+      this.propLayer.add(this.scene.add.image(204, 412, 'obs-world-01-thin-beam').setDisplaySize(320, 26));
+    }
+    // Solid support pillars anchoring upper gantry to deck.
+    deck.fillStyle(0x25141e, 1);
+    deck.fillRect(74, 418, 14, 122);
+    deck.fillRect(326, 418, 14, 122);
+    deck.lineStyle(1, 0x70374c, 0.72);
+    deck.strokeRect(74, 418, 14, 122);
+    deck.strokeRect(326, 418, 14, 122);
+
+    // Grounded industrial lava pipes flanking the relay zone.
+    if (this.scene.textures.exists('obs-world-01-lava-pipe')) {
+      this.propLayer.add(this.scene.add.image(210, 504, 'obs-world-01-lava-pipe').setDisplaySize(54, 76).setAlpha(0.76));
+      this.propLayer.add(this.scene.add.image(930, 496, 'obs-world-01-lava-pipe').setDisplaySize(58, 92).setAlpha(0.8));
+    }
+    if (this.scene.textures.exists('obs-world-01-furnace-vent')) {
+      this.propLayer.add(this.scene.add.image(112, 514, 'obs-world-01-furnace-vent').setDisplaySize(66, 58));
+      this.propLayer.add(this.scene.add.image(856, 514, 'obs-world-01-furnace-vent').setDisplaySize(62, 54));
+    }
+
+    // Overhead steel relay truss beam spanning x=505..875, y=268..294 (grounds the red telemetry cable!).
+    deck.fillStyle(0x22121b, 1);
+    deck.fillRect(505, 268, 370, 26);
+    deck.fillRect(540, -80, 26, 348);
+    deck.fillRect(816, -80, 26, 348);
+    deck.lineStyle(2, 0x80354b, 0.9);
+    deck.strokeRect(505, 268, 370, 26);
+    deck.fillStyle(0xf58835, 0.85);
+    for (let cx = 514; cx < 866; cx += 24) {
+      deck.fillRect(cx, 276, 12, 8);
+    }
+
+    // Right Forge beam emitter turret housing (grounded solidly onto right tower bulkhead).
+    deck.fillStyle(0x1f1119, 1);
+    deck.fillRect(1018, 220, 146, 320);
+    deck.lineStyle(2, 0xff4d6d, 0.88);
+    deck.strokeRect(1018, 220, 146, 320);
+    // Emitter barrel aiming left straight toward RIVEN's leap/landing lane (y=446).
+    deck.fillStyle(0x3a1c28, 1);
+    deck.fillRect(968, 428, 56, 36);
+    deck.lineStyle(2, 0xff4d6d, 0.95);
+    deck.strokeRect(968, 428, 56, 36);
+    deck.fillStyle(0xffe377, 0.85);
+    deck.fillRect(968, 438, 12, 16);
+
+    // Lock terminal pedestal near left-center (x=508 — RIVEN inspects it in Shot 1!).
+    deck.fillStyle(0x22131f, 1);
+    deck.fillRect(488, 488, 40, 52);
+    deck.lineStyle(1.5, 0xff4d6d, 0.9);
+    deck.strokeRect(488, 488, 40, 52);
+    deck.fillStyle(0xffe377, 0.8);
+    deck.fillRect(496, 498, 24, 10);
+    this.propLayer.add(deck);
+
+    // Overhead Red Telemetry Relay Cable (intact -> snapped dangling halves persist Shots 3–5!).
+    this.relayCableGfx = this.scene.add.graphics();
+    this.propLayer.add(this.relayCableGfx);
+
+    // Progressive persistent scorch & sparks overlay after Forge beam clips RIVEN at x=672!
+    this.damageLayer = this.scene.add.container(0, 0).setAlpha(0);
+    const scorch = this.scene.add.graphics();
+    scorch.fillStyle(0x0c050a, 0.78);
+    scorch.fillEllipse(672, 540, 168, 20);
+    scorch.fillStyle(0xff4d6d, 0.24);
+    scorch.fillEllipse(672, 540, 96, 10);
+    this.damageLayer.add(scorch);
+    this.propLayer.add(this.damageLayer);
+
+    // Dynamic Forge laser beam FX layer.
+    this.forgeBeamGfx = this.scene.add.graphics();
+    this.propLayer.add(this.forgeBeamGfx);
+
+    // Settling impact dust cloud centered near RIVEN's landing/impact spot (x=672).
+    this.impactDustGfx = this.scene.add.graphics();
+    this.propLayer.add(this.impactDustGfx);
+
+    // Foreground parallax framing steel girders.
+    const fg = this.scene.add.graphics();
+    fg.fillStyle(0x0a0509, 0.88);
+    fg.fillRect(-160, -60, 118, DISPLAY.HEIGHT + 160);
+    fg.fillRect(DISPLAY.WIDTH + 42, -60, 118, DISPLAY.HEIGHT + 160);
+    this.fgLayer.add(fg);
+  }
+
   private buildIronwombOverrideLab(grading: ReturnType<typeof getWorldGrading>): void {
     const mg = this.scene.add.graphics();
     mg.fillStyle(0x0d1b2a, 0.72);
@@ -663,6 +826,10 @@ export class CinematicEnvironment {
     plat.lineStyle(1.5, 0xffe377, 0.72);
     plat.strokeRect(190, 536, 900, 46);
     this.propLayer.add(plat);
+
+    // Optional Forge containment barrier (drawn ONLY when fxState.forgeBarrierProgress is defined).
+    this.forgeBarrierGfx = this.scene.add.graphics();
+    this.propLayer.add(this.forgeBarrierGfx);
   }
 
   private spawnSparks(x: number, y: number, count: number, color: number, speed = 260): void {
@@ -728,6 +895,7 @@ export class CinematicEnvironment {
     }
     if (this.orbitalA) this.orbitalA.rotation += dt * 0.28;
     if (this.orbitalB) this.orbitalB.rotation -= dt * 0.52;
+    if (this.forgeSawProp) this.forgeSawProp.rotation += dt * 0.35;
     if (this.floatRockA) this.floatRockA.y = 250 + Math.sin(elapsedSec * 0.9) * 10;
     if (this.floatRockB) this.floatRockB.y = 270 + Math.cos(elapsedSec * 0.8) * 12;
 
@@ -743,30 +911,88 @@ export class CinematicEnvironment {
       cg.clear();
       const snapped = (fxState.cableSnapProgress ?? 0) > 0;
       const sway = Math.sin(elapsedSec * 6.5) * (snapped ? 8 : 1.5);
+      const isFurnace = this.activeMode === 'furnace';
+      const ax = isFurnace ? 600 : 760;
+      const bx = isFurnace ? 778 : 875;
+      const midX = isFurnace ? 688 : 815;
+      const midY = 396;
       if (!snapped) {
         cg.lineStyle(4, 0xff4d6d, 0.92);
         cg.beginPath();
-        cg.moveTo(760, 294);
-        cg.lineTo(815, 396);
-        cg.lineTo(875, 294);
+        cg.moveTo(ax, 294);
+        cg.lineTo(midX, midY);
+        cg.lineTo(bx, 294);
         cg.strokePath();
         cg.fillStyle(0xffe377, 0.85 + Math.sin(elapsedSec * 12) * 0.15);
-        cg.fillCircle(815, 396, 6);
+        cg.fillCircle(midX, midY, 6);
       } else {
         // Two dangling severed halves swaying softly!
         cg.lineStyle(4, 0xff4d6d, 0.85);
         cg.beginPath();
-        cg.moveTo(760, 294);
-        cg.lineTo(792 + sway, 376);
+        cg.moveTo(ax, 294);
+        cg.lineTo(midX - 24 + sway, 376);
         cg.strokePath();
         cg.beginPath();
-        cg.moveTo(875, 294);
-        cg.lineTo(848 - sway, 384);
+        cg.moveTo(bx, 294);
+        cg.lineTo(midX + 26 - sway, 384);
         cg.strokePath();
         if (!this.cableSparkFired) {
           this.cableSparkFired = true;
-          this.spawnSparks(815, 396, 30, 0xff4d6d, 260);
-          this.spawnSparks(815, 396, 22, 0xffe377, 290);
+          this.spawnSparks(midX, midY, 34, 0xff4d6d, 280);
+          this.spawnSparks(midX, midY, 24, 0xffe377, 300);
+        }
+      }
+    }
+    if (this.forgeBeamGfx) {
+      const bg = this.forgeBeamGfx;
+      bg.clear();
+      const bp = fxState.forgeBeamProgress ?? 0;
+      if (bp > 0 && bp < 1 && this.activeMode === 'furnace') {
+        if (bp < 0.35) {
+          // Telegraph warning charge glow at barrel tip (968, 446)!
+          const charge = bp / 0.35;
+          bg.fillStyle(0xff4d6d, 0.35 * charge);
+          bg.fillCircle(968, 446, 12 + charge * 20);
+          bg.fillStyle(0xffe377, 0.8 * charge);
+          bg.fillCircle(968, 446, 5 + charge * 8);
+          bg.lineStyle(2, 0xff4d6d, 0.45 * charge);
+          bg.lineBetween(968, 446, 610, 446);
+        } else {
+          // Full searing crimson-gold Forge laser sweep!
+          const fade = bp < 0.78 ? 1 : 1 - (bp - 0.78) / 0.22;
+          bg.fillStyle(0xff2e4c, 0.35 * fade);
+          bg.fillRect(580, 424, 392, 44);
+          bg.fillStyle(0xff4d6d, 0.78 * fade);
+          bg.fillRect(580, 434, 392, 24);
+          bg.fillStyle(0xffe377, 0.96 * fade);
+          bg.fillRect(580, 441, 392, 10);
+          bg.fillCircle(968, 446, 20 * fade);
+          bg.fillCircle(672, 446, 26 * fade);
+        }
+      }
+    }
+    if (this.forgeBarrierGfx) {
+      const rg = this.forgeBarrierGfx;
+      rg.clear();
+      const barP = fxState.forgeBarrierProgress;
+      if (barP !== undefined && this.activeMode === 'core') {
+        if (barP < 1) {
+          const pulse = 0.72 + Math.sin(elapsedSec * 14) * 0.2;
+          rg.fillStyle(0xff2e4c, 0.22 * pulse);
+          rg.fillRect(742, 326, 36, 210);
+          rg.lineStyle(3, 0xff4d6d, 0.95 * pulse);
+          rg.strokeRect(754, 326, 12, 210);
+          rg.fillStyle(0xffe377, 0.88 * pulse);
+          rg.fillRect(758, 326, 4, 210);
+          // Energy crossbars.
+          for (let hy = 350; hy < 520; hy += 36) {
+            rg.fillStyle(0xff4d6d, 0.65 * pulse);
+            rg.fillRect(742, hy, 36, 4);
+          }
+        } else if (!this.barrierSparkFired) {
+          this.barrierSparkFired = true;
+          this.spawnSparks(760, 440, 42, 0xff4d6d, 340);
+          this.spawnSparks(760, 440, 28, 0xffe377, 360);
         }
       }
     }
@@ -809,7 +1035,7 @@ export class CinematicEnvironment {
       if (fxState.dustSettleAlpha > 0.01) {
         const a = fxState.dustSettleAlpha;
         const spread = 1 + (1 - a) * 1.3;
-        const dx = this.activeMode === 'foundry' ? 655 : 876;
+        const dx = this.activeMode === 'foundry' ? 655 : this.activeMode === 'furnace' ? 672 : 876;
         dg.fillStyle(0xc8bfc9, 0.2 * a);
         dg.fillEllipse(dx, 526 - (1 - a) * 28, 158 * spread, 48 * spread * 0.75);
         dg.fillStyle(0xf58835, 0.1 * a);
@@ -823,6 +1049,9 @@ export class CinematicEnvironment {
       if (this.activeMode === 'foundry') {
         this.spawnSparks(655, 524, 34, 0xffe377, 300);
         this.spawnSparks(655, 420, 20, 0x3a86ff, 220);
+      } else if (this.activeMode === 'furnace') {
+        this.spawnSparks(672, 468, 38, 0xff4d6d, 320);
+        this.spawnSparks(672, 520, 24, 0xffe377, 280);
       } else {
         this.spawnSparks(876, 515, 36, 0xffe377, 320);
         this.spawnSparks(778, 520, 22, 0x00e5ff, 220);
@@ -867,10 +1096,11 @@ export class CinematicEnvironment {
       wg.fillCircle(ox, oy, 8);
     }
 
-    // Subtle rising cyan Echo shockwave ring centered on NYX's actual impact coordinates!
+    // Subtle rising Echo shockwave ring centered on NYX's or RIVEN's actual Echo coordinates!
     if (fxState.echoRiseProgress > 0 && fxState.echoRiseProgress < 1) {
       const r = 18 + fxState.echoRiseProgress * 175;
-      wg.lineStyle(2.5, 0x00e5ff, (1 - fxState.echoRiseProgress) * 0.72);
+      const echoCol = this.activeMode === 'furnace' ? 0xff4d6d : 0x00e5ff;
+      wg.lineStyle(2.5, echoCol, (1 - fxState.echoRiseProgress) * 0.72);
       wg.strokeCircle(fxState.echoWorldX, 492, r);
     }
 

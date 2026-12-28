@@ -340,20 +340,30 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: NYX, VEX, RIVEN (4 mandatory), AXIOM (3 mandatory), KIRA.
+    // Registered verified cine sheets: NYX, VEX, RIVEN (7 verified), AXIOM (3 mandatory), ROGUE (4 mandatory), KIRA.
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
       'roster-03',
       'roster-05',
+      'roster-13',
       'roster-20',
     ]);
     expect(hasCineClip('roster-01', 'handoff')).toBe(true);
     expect(hasCineClip('roster-02', 'kneel')).toBe(true);
     expect(hasCineClip('roster-03', 'shield')).toBe(true);
-    expect(hasCineClip('roster-03', 'kneel')).toBe(false); // deferred optional pose not faked!
+    expect(hasCineClip('roster-03', 'point')).toBe(true);
+    expect(hasCineClip('roster-03', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-03', 'celebrate')).toBe(true);
+    expect(hasCineClip('roster-03', 'handoff')).toBe(false); // unused pose not faked!
+    expect(hasCineClip('roster-03', 'receive')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-05', 'handoff')).toBe(true);
     expect(hasCineClip('roster-05', 'shield')).toBe(false); // deferred optional pose not faked!
+    expect(hasCineClip('roster-13', 'talk')).toBe(true);
+    expect(hasCineClip('roster-13', 'reach')).toBe(true);
+    expect(hasCineClip('roster-13', 'point')).toBe(true);
+    expect(hasCineClip('roster-13', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-13', 'shield')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-20', 'kneel')).toBe(true);
     expect(hasCineClip('roster-20', 'point')).toBe(true);
     expect(hasCineClip('roster-11', 'receive')).toBe(false);
@@ -467,5 +477,119 @@ describe('Character Cinematic Engine — VEX (BULKHEAD ZERO)', () => {
     expect(truce.riven.anim).toBe('reach');
     expect(truce.vex.flipX).toBe(false);
     expect(truce.riven.flipX).toBe(true);
+  });
+});
+
+describe('Character Cinematic Engine — RIVEN (ASHES & CRIMSON)', () => {
+  it('registers RIVEN with 7 shots, 2 worlds, unbroken Furnace Core handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-03')).toBe(true);
+    const riven = getFullCinematic('roster-03')!;
+    expect(riven.shots).toHaveLength(7);
+    expect(riven.worldsUsed).toEqual(['world-01', 'world-04']);
+    expect(riven.actors.map((a) => a.characterId)).toEqual([
+      'roster-03',
+      'roster-03',
+      'roster-02',
+      'roster-13',
+    ]);
+
+    // Unbroken world-01:furnace environment & 0px/0zoom camera handoffs across Shots 1–5.
+    for (let i = 0; i < 4; i += 1) {
+      const a = riven.shots[i];
+      const b = riven.shots[i + 1];
+      expect(a.worldId).toBe('world-01');
+      expect(b.worldId).toBe('world-01');
+      expect(a.environmentSetId).toBe('furnace');
+      expect(b.environmentSetId).toBe('furnace');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    // Continuous world-04:core handoff from Shot 6 -> Shot 7.
+    expect(riven.shots[5].worldId).toBe('world-04');
+    expect(riven.shots[6].worldId).toBe('world-04');
+    expect(riven.shots[6].transitionIn).toBe('cut');
+    expect(riven.shots[6].fromX).toBe(riven.shots[5].toX);
+    expect(riven.shots[6].fromY).toBe(riven.shots[5].toY);
+    expect(riven.shots[6].fromZoom).toBe(riven.shots[5].toZoom);
+
+    // Physical mechanism events present.
+    const kinds = new Set(riven.events.map((e) => e.kind));
+    expect(kinds.has('alarm')).toBe(true);
+    expect(kinds.has('echo-rise')).toBe(true);
+    expect(kinds.has('cable-snap')).toBe(true);
+    expect(kinds.has('forge-beam')).toBe(true);
+    expect(kinds.has('forge-barrier')).toBe(true);
+    expect(kinds.has('convergence-beams')).toBe(true);
+    expect(kinds.has('title-card')).toBe(true);
+  });
+
+  it('resolves every single RIVEN, ECHO, VEX, and ROGUE beat to verified frames with zero fallbacks', () => {
+    const riven = getFullCinematic('roster-03')!;
+    for (const actor of riven.actors) {
+      for (const kf of actor.keyframes) {
+        const res = resolvePlayableClip(actor.characterId, kf.anim, true, () => true);
+        expect(res.fellBackFrom).toBeUndefined();
+      }
+    }
+    for (const inter of riven.interactions ?? []) {
+      for (const [actorId, clip] of Object.entries(inter.animOverrides ?? {})) {
+        const actor = riven.actors.find((a) => a.actorId === actorId)!;
+        const res = resolvePlayableClip(actor.characterId, clip, true, () => true);
+        expect(res.fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes key physical interactions, dynamic facing, and Forge beam/barrier timing', () => {
+    const riven = getFullCinematic('roster-03')!;
+
+    // Shot 1: Riven sprints gantry, drops cleanly, checks lock (reach) & speaks.
+    expect(resolveAllActorsAtTime(riven, 0.4).riven.anim).toBe('run');
+    expect(resolveAllActorsAtTime(riven, 1.35).riven.anim).toBe('jump');
+    expect(resolveAllActorsAtTime(riven, 2.8).riven.anim).toBe('reach');
+
+    // Shot 2: Future Echo points warningly at cable facing Riven; Riven gasps facing Echo.
+    const echoBeat = resolveAllActorsAtTime(riven, 5.8);
+    expect(echoBeat['riven-echo'].alpha).toBeGreaterThan(0.5);
+    expect(echoBeat['riven-echo'].anim).toBe('point');
+    expect(echoBeat.riven.anim).toBe('gasp');
+    expect(echoBeat.riven.flipX).toBe(false); // faces right toward Echo
+    expect(echoBeat['riven-echo'].flipX).toBe(true); // faces left toward Riven
+
+    // Shot 3: Confrontation (facing each other) -> Riven leaps & reaches overhead cable -> snaps -> shields!
+    const confront = resolveAllActorsAtTime(riven, 10.7);
+    expect(confront.vex.flipX).toBe(false);
+    expect(confront.riven.flipX).toBe(true);
+    const snapReach = resolveAllActorsAtTime(riven, 12.85);
+    expect(snapReach.riven.anim).toBe('reach');
+    expect(snapReach.riven.y).toBeLessThan(460);
+    expect(getActiveFxEvents(riven.events, 13.0).some((e) => e.event.kind === 'cable-snap')).toBe(true);
+    expect(resolveAllActorsAtTime(riven, 13.6).riven.anim).toBe('shield');
+
+    // Shot 4: Forge beam clips Riven -> flat -> Rogue kneels & reaches to steady him (zero clipping).
+    expect(getActiveFxEvents(riven.events, 16.4).some((e) => e.event.kind === 'forge-beam')).toBe(true);
+    expect(resolveAllActorsAtTime(riven, 16.4).riven.anim).toBe('hurt');
+    const steady = resolveAllActorsAtTime(riven, 19.85);
+    expect(steady.rogue.anim).toBe('reach');
+    expect(steady.riven.anim).toBe('kneel');
+    expect(steady.rogue.x - steady.riven.x).toBeGreaterThanOrEqual(72);
+    expect(steady.rogue.flipX).toBe(true);
+    expect(steady.riven.flipX).toBe(false);
+
+    // Shot 5: Rogue speaks warmly to Riven facing each other.
+    const ceasefire = resolveAllActorsAtTime(riven, 21.0);
+    expect(ceasefire.rogue.anim).toBe('talk');
+    expect(ceasefire.rogue.flipX).toBe(true);
+    expect(ceasefire.riven.flipX).toBe(false);
+
+    // Shot 6–7: Riven leaps through Forge barrier & celebrates upright.
+    const shatter = resolveAllActorsAtTime(riven, 28.05);
+    expect(shatter.riven.anim).toBe('reach');
+    expect(shatter.riven.x).toBeGreaterThanOrEqual(760);
+    expect(getActiveFxEvents(riven.events, 28.1).some((e) => e.event.kind === 'forge-barrier')).toBe(true);
+    expect(resolveAllActorsAtTime(riven, 31.5).riven.anim).toBe('celebrate');
   });
 });
