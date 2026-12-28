@@ -52,10 +52,10 @@ export class PreloadScene extends BaseScene {
     });
 
     // Essential-only boot pack (~2.5 MB vs 8.35 MB — 70% smaller):
-    // Menu centerpiece (bg-world-04 + logo), World 1 gameplay, default/equipped runner, and Lobby + Ashfall OSTs.
+    // Menu centerpiece (Prism Fracture menu-bg + logo), World 1 gameplay, default/equipped runner, and Lobby + Ashfall OSTs.
     // Worlds 2–4, hub backdrop, remaining 21 runners, and other OSTs load lazily via AssetLoader.
     this.load.image('deadloop-logo', './assets/ui/deadloop-logo.png');
-    this.load.image('bg-world-04', './assets/worlds/world-04.jpg');
+    this.load.image('menu-bg', './assets/ui/menu-bg.jpg');
     this.load.image('bg-world-01', './assets/worlds/world-01.jpg');
     for (const entry of getObstacleSpritesForWorld('world-01')) {
       this.load.image(entry.key, entry.path);

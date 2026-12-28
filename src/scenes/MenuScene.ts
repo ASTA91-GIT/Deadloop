@@ -148,25 +148,26 @@ export class MenuScene extends BaseScene {
     const fullW = DISPLAY.WIDTH + BACKDROP_PAD_X * 2;
     const fullH = DISPLAY.HEIGHT + BACKDROP_PAD_Y * 2;
 
-    if (this.textures.exists('bg-world-04')) {
-      // Scale cover-style past side letterbox bounds so ultrawide & mobile stay edge-to-edge!
-      const bg = this.add.image(cx, cy, 'bg-world-04');
+    if (this.textures.exists('menu-bg')) {
+      // Prism Fracture full-bleed backdrop scaled cover-style past side letterbox bounds.
+      this.textures.get('menu-bg').setFilter(Phaser.Textures.FilterMode.LINEAR);
+      const bg = this.add.image(cx, cy, 'menu-bg');
       const coverScale = Math.max(fullW / bg.width, fullH / bg.height, 1.0);
       bg.setScale(coverScale).setDepth(0);
     }
 
-    // Atmospheric dark vertical vignette keeping the glowing golden Loop Engine core alive.
+    // Light royal-indigo atmospheric scrim so bright cyan/magenta/gold sky stays vivid while text pops.
     const shade = this.add.graphics().setDepth(1);
-    shade.fillGradientStyle(0x06050e, 0x06050e, 0x06050e, 0x06050e, 0.58, 0.58, 0.84, 0.84);
+    shade.fillGradientStyle(0x110828, 0x110828, 0x0b071e, 0x0b071e, 0.24, 0.14, 0.56, 0.52);
     shade.fillRect(-BACKDROP_PAD_X, -BACKDROP_PAD_Y, fullW, fullH);
 
-    // Subtle soft radial halo behind the official emblem.
+    // Subtle soft cyan/magenta radial halo behind the official emblem.
     const gfx = getGraphicsProfile(saveManager.current.settings.graphicsPreset);
     if (gfx.decorativeGlow) {
-      shade.fillStyle(0xf58835, 0.08);
-      shade.fillCircle(cx, 178, 220);
-      shade.fillStyle(0xffe377, 0.06);
-      shade.fillCircle(cx, 178, 128);
+      shade.fillStyle(0x00e5ff, 0.08);
+      shade.fillCircle(cx - 80, 178, 220);
+      shade.fillStyle(0xff2e97, 0.07);
+      shade.fillCircle(cx + 90, 178, 185);
     }
   }
 
@@ -203,7 +204,7 @@ export class MenuScene extends BaseScene {
       g.clear();
     } else {
       g.clear();
-      // Gentle floating golden & molten-orange ember motes.
+      // Gentle floating cyan, magenta & radiant gold prism motes.
       for (let i = 0; i < this.motes.length; i += 1) {
         const m = this.motes[i];
         m.y += m.vy * dt;
@@ -211,7 +212,8 @@ export class MenuScene extends BaseScene {
           m.y = DISPLAY.HEIGHT - 54;
           m.x = 32 + Math.random() * (DISPLAY.WIDTH - 64);
         }
-        g.fillStyle(m.gold ? 0xffe377 : 0xf58835, m.alpha * (0.7 + Math.sin(this.elapsedSec * 2 + i) * 0.3));
+        const moteColor = i % 3 === 0 ? 0xffe377 : i % 3 === 1 ? 0x00e5ff : 0xff49b0;
+        g.fillStyle(moteColor, m.alpha * (0.72 + Math.sin(this.elapsedSec * 2 + i) * 0.28));
         g.fillCircle(m.x + Math.sin(this.elapsedSec * m.drift + i) * 6, m.y, m.r);
       }
     }
@@ -220,18 +222,19 @@ export class MenuScene extends BaseScene {
   private buildTopBar(): void {
     // Top-left compact badge.
     const leftPill = this.add.graphics().setDepth(9);
-    leftPill.fillStyle(0x0c0c16, 0.74);
-    leftPill.fillRoundedRect(24, 18, 208, 32, 8);
-    leftPill.lineStyle(1.2, 0xa0aed2, 0.52);
-    leftPill.strokeRoundedRect(24, 18, 208, 32, 8);
+    leftPill.fillStyle(0x100b29, 0.8);
+    leftPill.fillRoundedRect(24, 18, 212, 32, 8);
+    leftPill.lineStyle(1.4, 0x00e5ff, 0.72);
+    leftPill.strokeRoundedRect(24, 18, 212, 32, 8);
 
     this.add
-      .text(128, 34, '4 WORLDS  ·  400 LEVELS', {
-        fontFamily: FONT_FAMILY,
+      .text(130, 34, '4 WORLDS  ·  400 LEVELS', {
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#f58835',
-        letterSpacing: 1,
+        color: '#7bf0ff',
+        letterSpacing: 1.2,
+        resolution: 2,
       })
       .setOrigin(0.5)
       .setDepth(10);
@@ -240,19 +243,20 @@ export class MenuScene extends BaseScene {
     const px = 1170;
     const py = 34;
     const pill = this.add
-      .rectangle(px, py, 172, 32, 0x0c0c16, 0.78)
-      .setStrokeStyle(1.2, 0xa0aed2, 0.55)
+      .rectangle(px, py, 172, 32, 0x100b29, 0.82)
+      .setStrokeStyle(1.4, 0x00e5ff, 0.68)
       .setDepth(9)
       .setInteractive({ useHandCursor: true });
 
     this.accountDot = this.add.circle(px - 68, py, 4.5, 0xffbe0b, 1).setDepth(10);
     this.accountPillText = this.add
       .text(px - 56, py, '', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#fff6e9',
-        letterSpacing: 1,
+        color: '#f2f7ff',
+        letterSpacing: 1.1,
+        resolution: 2,
       })
       .setOrigin(0, 0.5)
       .setDepth(10);
@@ -280,8 +284,8 @@ export class MenuScene extends BaseScene {
     };
     refresh();
 
-    pill.on('pointerover', () => pill.setStrokeStyle(1.5, 0xf58835, 1));
-    pill.on('pointerout', () => pill.setStrokeStyle(1.2, 0xa0aed2, 0.55));
+    pill.on('pointerover', () => pill.setStrokeStyle(1.8, 0xff49b0, 1));
+    pill.on('pointerout', () => pill.setStrokeStyle(1.4, 0x00e5ff, 0.68));
     pill.on('pointerup', () => this.openHub('profile'));
 
     const unsub = cloudSync.subscribe(refresh);
@@ -317,17 +321,22 @@ export class MenuScene extends BaseScene {
         fontFamily: FONT_FAMILY,
         fontSize: '15px',
         fontStyle: 'bold',
-        color: '#f58835',
+        color: '#7bf0ff',
         letterSpacing: 4,
+        stroke: '#120826',
+        strokeThickness: 4,
       })
       .setOrigin(0.5)
       .setDepth(6);
 
     this.add
       .text(cx, 352, 'Every failure brings you closer to the truth.', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '13px',
-        color: '#d2d8e8',
+        color: '#f2f6ff',
+        stroke: '#120826',
+        strokeThickness: 3,
+        resolution: 2,
       })
       .setOrigin(0.5)
       .setDepth(6);
@@ -346,26 +355,34 @@ export class MenuScene extends BaseScene {
     const draw = (hovered: boolean): void => {
       bg.clear();
       if (primary) {
-        bg.fillStyle(0x000000, 0.45);
-        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5 + 3, w, h, 10);
-        bg.fillStyle(hovered ? 0xff7e40 : 0xf56b2b, hovered ? 0.99 : 0.94);
+        // Prism Fracture hero CTA: vivid hot-magenta faceted plate with cyan sheen & luminous rim.
+        bg.fillStyle(0x090418, 0.58);
+        bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5 + 4, w, h, 10);
+        bg.fillGradientStyle(
+          hovered ? 0xff46a8 : 0xec1d88,
+          hovered ? 0xff7a5c : 0xff3b7d,
+          hovered ? 0xc0187c : 0xa3146a,
+          hovered ? 0x7a2cff : 0x611fd1,
+          hovered ? 0.99 : 0.96,
+        );
         bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
-        bg.fillStyle(0xffffff, hovered ? 0.16 : 0.1);
-        bg.fillRoundedRect(cx - w * 0.5 + 3, cy - h * 0.5 + 2, w - 6, h * 0.4, 8);
-        bg.lineStyle(2, hovered ? 0xffe377 : 0xffb366, 1);
+        bg.fillStyle(0xffffff, hovered ? 0.22 : 0.14);
+        bg.fillRoundedRect(cx - w * 0.5 + 3, cy - h * 0.5 + 2, w - 6, h * 0.36, 8);
+        bg.fillStyle(0x00e5ff, hovered ? 1 : 0.82);
+        bg.fillRect(cx - w * 0.5 + 16, cy + h * 0.5 - 3, w - 32, 2);
+        bg.lineStyle(2, hovered ? 0xffe377 : 0x8ef5ff, 1);
         bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 10);
       } else {
-        // Raised tactile button silhouette so secondary actions read unmistakably clickable.
-        bg.fillStyle(0x000000, 0.55);
+        // Prism Fracture raised indigo-glass buttons with electric cyan edge glow.
+        bg.fillStyle(0x070416, 0.62);
         bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5 + 3, w, h, 8);
-        bg.fillStyle(hovered ? 0x2c2442 : 0x1a162b, hovered ? 0.96 : 0.9);
+        bg.fillStyle(hovered ? 0x241752 : 0x130d2f, hovered ? 0.97 : 0.92);
         bg.fillRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
-        // Top glass sheen + bottom amber lip.
-        bg.fillStyle(0xffffff, hovered ? 0.11 : 0.06);
-        bg.fillRoundedRect(cx - w * 0.5 + 2, cy - h * 0.5 + 2, w - 4, h * 0.42, 6);
-        bg.fillStyle(hovered ? 0xffe377 : 0xf58835, hovered ? 0.92 : 0.58);
+        bg.fillStyle(hovered ? 0xff2e97 : 0x00e5ff, hovered ? 0.14 : 0.08);
+        bg.fillRoundedRect(cx - w * 0.5 + 2, cy - h * 0.5 + 2, w - 4, h * 0.4, 6);
+        bg.fillStyle(hovered ? 0xff49b0 : 0x00e5ff, hovered ? 0.98 : 0.78);
         bg.fillRect(cx - w * 0.5 + 10, cy + h * 0.5 - 3, w - 20, 2);
-        bg.lineStyle(hovered ? 2 : 1.5, hovered ? 0xffe377 : 0xd0a985, hovered ? 1 : 0.78);
+        bg.lineStyle(hovered ? 2 : 1.5, hovered ? 0xffe377 : 0x45d6ff, hovered ? 1 : 0.84);
         bg.strokeRoundedRect(cx - w * 0.5, cy - h * 0.5, w, h, 8);
       }
     };
@@ -467,29 +484,25 @@ export class MenuScene extends BaseScene {
       const drawChip = (hovered: boolean): void => {
         chipBg.clear();
         chipBg.fillStyle(
-          hovered ? (isFeedback ? 0x3b2214 : 0x26213d) : isFeedback ? 0x28170e : 0x121020,
-          hovered ? 0.95 : 0.82,
+          hovered ? (isFeedback ? 0x421444 : 0x1e154c) : isFeedback ? 0x2b0e32 : 0x0e0a25,
+          hovered ? 0.97 : 0.88,
         );
         chipBg.fillRoundedRect(midX - item.cw * 0.5, ly - chipH * 0.5, item.cw, chipH, 14);
         chipBg.lineStyle(
-          hovered ? 1.6 : 1.2,
-          hovered ? 0xffe377 : isFeedback ? 0xf58835 : 0x8ea0c9,
-          hovered ? 0.98 : isFeedback ? 0.85 : 0.52,
+          hovered ? 1.8 : 1.3,
+          hovered ? 0xffe377 : isFeedback ? 0xff49b0 : 0x00e5ff,
+          hovered ? 1 : isFeedback ? 0.9 : 0.62,
         );
         chipBg.strokeRoundedRect(midX - item.cw * 0.5, ly - chipH * 0.5, item.cw, chipH, 14);
-        // Subtle underline cue inside each pill so links clearly read as interactive.
-        const ulW = Math.min(item.w - 22, 46);
-        chipBg.fillStyle(hovered ? 0xffe377 : isFeedback ? 0xf58835 : 0x8ea0c9, hovered ? 0.95 : 0.48);
-        chipBg.fillRect(midX - ulW * 0.5, ly + chipH * 0.5 - 5, ulW, 1.5);
       };
       drawChip(false);
 
       const t = this.add
-        .text(midX, ly - 1, item.label, {
+        .text(midX, ly, item.label, {
           fontFamily: UI_FONT_FAMILY,
           fontSize: '11px',
           fontStyle: 'bold',
-          color: isFeedback ? '#ffad66' : '#e6ecfa',
+          color: isFeedback ? '#ff8fd0' : '#e6f5ff',
           letterSpacing: 1,
           resolution: 2,
         })
@@ -506,7 +519,7 @@ export class MenuScene extends BaseScene {
       });
       zone.on('pointerout', () => {
         drawChip(false);
-        t.setColor(isFeedback ? '#ffad66' : '#e6ecfa');
+        t.setColor(isFeedback ? '#ff8fd0' : '#e6f5ff');
       });
       zone.on('pointerup', item.action);
 
@@ -536,41 +549,43 @@ export class MenuScene extends BaseScene {
     c.add(scrim);
 
     c.add(
-      this.add.rectangle(cx, cy, 460, 210, 0x10101c, 0.98)
-        .setStrokeStyle(1.6, 0xf58835, 0.92),
+      this.add.rectangle(cx, cy, 460, 210, 0x110b2b, 0.98)
+        .setStrokeStyle(1.8, 0x00e5ff, 0.92),
     );
     c.add(
       this.add.text(cx, cy - 58, 'START FROM ASHFALL L1?', {
         fontFamily: FONT_FAMILY,
         fontSize: '18px',
         fontStyle: 'bold',
-        color: '#ffe377',
+        color: '#7bf0ff',
         letterSpacing: 1.8,
       }).setOrigin(0.5),
     );
     c.add(
       this.add.text(cx, cy - 16, 'Your unlocked worlds, shards & saved stats are preserved.', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '12px',
-        color: '#d2d8e8',
+        color: '#e8f1ff',
         align: 'center',
         wordWrap: { width: 400 },
+        resolution: 2,
       }).setOrigin(0.5),
     );
 
     const addModalBtn = (bx: number, label: string, primary: boolean, onClick: () => void): void => {
-      const bg = this.add.rectangle(bx, cy + 52, 168, 42, primary ? 0xf56b2b : 0x1c1b2e, 0.96)
-        .setStrokeStyle(1.5, primary ? 0xffb366 : 0x7b839f, 0.95)
+      const bg = this.add.rectangle(bx, cy + 52, 168, 42, primary ? 0xe61c82 : 0x18123b, 0.96)
+        .setStrokeStyle(1.6, primary ? 0x8ef5ff : 0x5654a8, 0.95)
         .setInteractive({ useHandCursor: true });
       const txt = this.add.text(bx, cy + 52, label, {
-        fontFamily: FONT_FAMILY,
+        fontFamily: UI_FONT_FAMILY,
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#ffffff',
         letterSpacing: 1.2,
+        resolution: 2,
       }).setOrigin(0.5);
-      bg.on('pointerover', () => bg.setFillStyle(primary ? 0xff7e40 : 0x2a2942, 1));
-      bg.on('pointerout', () => bg.setFillStyle(primary ? 0xf56b2b : 0x1c1b2e, 0.96));
+      bg.on('pointerover', () => bg.setFillStyle(primary ? 0xff46a8 : 0x281e62, 1));
+      bg.on('pointerout', () => bg.setFillStyle(primary ? 0xe61c82 : 0x18123b, 0.96));
       bg.on('pointerup', onClick);
       c.add(bg);
       c.add(txt);
@@ -632,14 +647,14 @@ export class MenuScene extends BaseScene {
       const draw = (hovered: boolean): void => {
         g.clear();
         if (unlocked) {
-          g.fillStyle(hovered ? 0x1a192c : 0x0c0c16, hovered ? 0.92 : 0.72);
+          g.fillStyle(hovered ? 0x22164c : 0x100b29, hovered ? 0.95 : 0.82);
           g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
-          g.lineStyle(1.3, wp.color, hovered ? 1 : 0.68);
+          g.lineStyle(hovered ? 1.8 : 1.4, wp.color, hovered ? 1 : 0.82);
           g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
         } else {
-          g.fillStyle(0x0a0a12, 0.56);
+          g.fillStyle(0x0c0820, 0.64);
           g.fillRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
-          g.lineStyle(1.1, 0x4e556b, 0.42);
+          g.lineStyle(1.2, 0x5d5794, 0.5);
           g.strokeRoundedRect(px - pw * 0.5, py - ph * 0.5, pw, ph, 15);
         }
       };
@@ -650,11 +665,12 @@ export class MenuScene extends BaseScene {
       }
       this.add
         .text(px + (unlocked ? 6 : 0), py, unlocked ? wp.label : `🔒 ${wp.label}`, {
-          fontFamily: FONT_FAMILY,
+          fontFamily: UI_FONT_FAMILY,
           fontSize: '10px',
           fontStyle: 'bold',
-          color: unlocked ? '#f4f6ff' : '#7a8298',
-          letterSpacing: 0.8,
+          color: unlocked ? '#f4f8ff' : '#9693c2',
+          letterSpacing: 0.9,
+          resolution: 2,
         })
         .setOrigin(0.5)
         .setDepth(8);

@@ -108,41 +108,39 @@ export class IndustrialButton extends Phaser.GameObjects.Container {
 
     this.bg.clear();
 
-    // Subtle crisp dark drop line.
-    this.bg.fillStyle(0x120a18, 0.85);
+    // Subtle crisp dark drop shadow matching Prism Fracture royal-indigo depth.
+    this.bg.fillStyle(0x070418, 0.82);
     this.bg.fillRect(-hw + 2, -hh + 2, w, h);
 
-    // Flat obsidian-plum plate (matches title screen CONTINUE bar).
-    const fillHex = this.hovered ? 0x453252 : this.selected ? 0x3b2b45 : 0x24172b;
-    this.bg.fillStyle(fillHex, this.selected ? 0.98 : 0.92);
+    // Prism Fracture flat royal-indigo plate.
+    const fillHex = this.hovered ? 0x261a56 : this.selected ? 0x1e1446 : 0x130d2f;
+    this.bg.fillStyle(fillHex, this.selected ? 0.98 : 0.93);
     this.bg.fillRect(-hw, -hh + pressOffset, w, h);
 
-    // Faint warm top sheen on active/hovered states.
-    if (lit) {
-      this.bg.fillStyle(this.accentHex, this.hovered ? 0.14 : 0.08);
-      this.bg.fillRect(-hw, -hh + pressOffset, w, h);
-    }
+    // Top luminous prism glass sheen.
+    this.bg.fillStyle(lit ? this.accentHex : 0x00e5ff, this.hovered ? 0.18 : lit ? 0.11 : 0.05);
+    this.bg.fillRect(-hw, -hh + pressOffset, w, Math.max(4, h * 0.42));
 
-    // Left vertical tactical accent rail (matches title screen gold bar).
-    this.bg.fillStyle(this.accentHex, lit ? 1 : 0.72);
+    // Left vertical tactical accent rail (vibrant electric rim).
+    this.bg.fillStyle(this.accentHex, lit ? 1 : 0.82);
     this.bg.fillRect(-hw, -hh + pressOffset, lit ? 5 : 3, h);
 
     // Right mini bracket cap.
-    this.bg.fillStyle(lit ? this.accentHex : 0x6f5e78, lit ? 0.9 : 0.55);
+    this.bg.fillStyle(lit ? this.accentHex : 0x45d6ff, lit ? 0.95 : 0.55);
     this.bg.fillRect(hw - 2, -hh + 6 + pressOffset, 2, Math.max(4, h - 12));
 
-    // Hairline steel border.
-    this.bg.lineStyle(lit ? 1.5 : 1, lit ? this.accentHex : 0x5c4c68, lit ? 0.95 : 0.7);
+    // Hairline electric indigo-cyan border.
+    this.bg.lineStyle(lit ? 1.6 : 1.1, lit ? this.accentHex : 0x5654a8, lit ? 0.98 : 0.78);
     this.bg.strokeRect(-hw, -hh + pressOffset, w, h);
 
     // Subtle crisp corner ticks when hovered/selected.
     if (lit) {
-      this.bg.fillStyle(0xffd166, 0.95);
+      this.bg.fillStyle(0xffe377, 0.95);
       this.bg.fillRect(-hw, -hh + pressOffset, 9, 2);
       this.bg.fillRect(-hw, hh - 2 + pressOffset, 9, 2);
     }
 
     this.textObj.y = pressOffset;
-    this.textObj.setColor(this.hovered ? '#ffd166' : this.selected ? '#fff6e9' : '#e6d8e8');
+    this.textObj.setColor(this.hovered ? '#ffe377' : this.selected ? '#ffffff' : '#eef4ff');
   }
 }
