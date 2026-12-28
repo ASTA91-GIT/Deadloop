@@ -40,11 +40,14 @@ export interface EnvironmentFxState {
   eruptionProgress: number;
   orbTransferProgress: number;
   impactFired: boolean;
-  /** Optional VEX / RIVEN Foundry / Furnace / Ironwomb / Core route extensions (0/undefined for NYX). */
+  /** Optional VEX / RIVEN / KAIRO route extensions (0/undefined for NYX). */
   leverPullProgress?: number;
   cableSnapProgress?: number;
   forgeBeamProgress?: number;
   forgeBarrierProgress?: number;
+  cassetteTransferProgress?: number;
+  tapeWaveProgress?: number;
+  shardFeedProgress?: number;
   logTransferProgress?: number;
   chalkProgress?: number;
   splitBlastAlpha?: number;
@@ -83,7 +86,9 @@ export class CinematicEnvironment {
   private forgeBeamGfx?: Phaser.GameObjects.Graphics;
   private forgeBarrierGfx?: Phaser.GameObjects.Graphics;
   private forgeSawProp?: Phaser.GameObjects.Image;
-  private activeMode: 'tower' | 'foundry' | 'furnace' | 'ironwomb' | 'core' = 'tower';
+  private tapeReelL?: Phaser.GameObjects.Graphics;
+  private tapeReelR?: Phaser.GameObjects.Graphics;
+  private activeMode: 'tower' | 'foundry' | 'furnace' | 'archive' | 'ironwomb' | 'core' = 'tower';
   private impactDustFired = false;
   private cableSparkFired = false;
   private barrierSparkFired = false;
@@ -117,7 +122,7 @@ export class CinematicEnvironment {
   setWorld(
     worldId: string,
     _shotId: string,
-    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'ironwomb' | 'core',
+    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'archive' | 'ironwomb' | 'core',
   ): void {
     const mode = environmentSetId ?? (worldId === 'world-04' ? 'core' : 'tower');
     const key = `${worldId}:${mode}`;
@@ -149,6 +154,8 @@ export class CinematicEnvironment {
     this.forgeBeamGfx = undefined;
     this.forgeBarrierGfx = undefined;
     this.forgeSawProp = undefined;
+    this.tapeReelL = undefined;
+    this.tapeReelR = undefined;
 
     const grading = getWorldGrading(worldId);
     const bgKey = `bg-${worldId}`;
@@ -179,6 +186,8 @@ export class CinematicEnvironment {
       this.buildAshfallFoundry(grading);
     } else if (mode === 'furnace') {
       this.buildAshfallFurnace(grading);
+    } else if (mode === 'archive') {
+      this.buildIronwombArchiveVault(grading);
     } else if (mode === 'ironwomb') {
       this.buildIronwombOverrideLab(grading);
     } else {
@@ -711,6 +720,134 @@ export class CinematicEnvironment {
     this.fgLayer.add(fg);
   }
 
+  private buildIronwombArchiveVault(grading: ReturnType<typeof getWorldGrading>): void {
+    // Layer 1: Towering violet-lit magnetic tape archive racks & cold volumetric shafts.
+    const mg = this.scene.add.graphics();
+    const racks = [
+      [80, 120, 118, 420],
+      [246, 95, 110, 445],
+      [440, 130, 102, 410],
+      [786, 130, 102, 410],
+      [936, 95, 114, 445],
+      [1096, 120, 126, 420],
+    ];
+    for (const [rx, ry, rw, rh] of racks) {
+      mg.fillStyle(0x131026, 0.9);
+      mg.fillRect(rx, ry, rw, rh);
+      mg.lineStyle(1.5, 0x7b2cbf, 0.45);
+      mg.strokeRect(rx, ry, rw, rh);
+      for (let sy = ry + 26; sy < ry + rh - 24; sy += 32) {
+        mg.fillStyle(0x231942, 0.92);
+        mg.fillRect(rx + 12, sy, rw - 24, 16);
+        mg.fillStyle(sy % 64 === 0 ? 0x9b5de5 : 0x00e5ff, 0.55);
+        mg.fillRect(rx + 18, sy + 5, 18, 5);
+        mg.fillStyle(0xa8e600, 0.28);
+        mg.fillRect(rx + rw - 28, sy + 5, 8, 5);
+      }
+    }
+    // Cool violet overhead light cone onto the central Track Three console.
+    mg.fillStyle(0x9b5de5, 0.08);
+    mg.beginPath();
+    mg.moveTo(570, -20);
+    mg.lineTo(790, -20);
+    mg.lineTo(880, 540);
+    mg.lineTo(480, 540);
+    mg.closePath();
+    mg.fillPath();
+    this.midLayer.add(mg);
+
+    // Layer 2: Frosted steel deck (y=540), upper left archive catwalk (y=402), Track Three reel console.
+    const deck = this.scene.add.graphics();
+    deck.fillStyle(grading.solidFillHex, 1);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 260);
+    deck.fillStyle(grading.solidInnerHex, 0.96);
+    deck.fillRect(-260, 548, DISPLAY.WIDTH + 520, 190);
+    deck.fillStyle(0x9b5de5, 0.92);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 5);
+    deck.fillStyle(0x00e5ff, 0.35);
+    for (let sx = -180; sx < DISPLAY.WIDTH + 220; sx += 72) {
+      deck.fillRect(sx, 556, 30, 7);
+    }
+
+    // Upper left frosted steel gantry catwalk (for Kairo's Timeline Split fall!).
+    if (this.scene.textures.exists('obs-world-02-ice-ledge')) {
+      this.propLayer.add(this.scene.add.image(210, 412, 'obs-world-02-ice-ledge').setDisplaySize(320, 26));
+    }
+    deck.fillStyle(0x1e1938, 1);
+    deck.fillRect(78, 418, 14, 122);
+    deck.fillRect(330, 418, 14, 122);
+    deck.lineStyle(1, 0x9b5de5, 0.65);
+    deck.strokeRect(78, 418, 14, 122);
+    deck.strokeRect(330, 418, 14, 122);
+
+    // Recessed Ironwomb cryo pipes & switches anchoring the biome.
+    if (this.scene.textures.exists('obs-world-02-valve-pipe')) {
+      this.propLayer.add(this.scene.add.image(200, 456, 'obs-world-02-valve-pipe').setDisplaySize(50, 168).setAlpha(0.72));
+      this.propLayer.add(this.scene.add.image(1058, 456, 'obs-world-02-valve-pipe').setDisplaySize(50, 168).setAlpha(0.72));
+    }
+    if (this.scene.textures.exists('obs-world-02-switch')) {
+      this.propLayer.add(this.scene.add.image(400, 514, 'obs-world-02-switch').setDisplaySize(48, 48).setAlpha(0.85));
+    }
+
+    // Central Track Three Magnetic Tape Console (grounded cleanly at x=680, y=418..540).
+    deck.fillStyle(0x191330, 1);
+    deck.fillRect(610, 418, 140, 122);
+    deck.lineStyle(2, 0x9b5de5, 0.92);
+    deck.strokeRect(610, 418, 140, 122);
+    deck.fillStyle(0x0c1628, 0.95);
+    deck.fillRect(622, 430, 116, 62);
+    deck.fillStyle(0xa8e600, 0.72);
+    deck.fillRect(634, 508, 36, 6);
+    deck.fillStyle(0x9b5de5, 0.85);
+    deck.fillRect(680, 508, 48, 6);
+    this.propLayer.add(deck);
+
+    // Spinning twin magnetic tape reels mounted cleanly on the console!
+    const mkReel = (cx: number): Phaser.GameObjects.Graphics => {
+      const g = this.scene.add.graphics().setPosition(cx, 461);
+      g.fillStyle(0x2a1e4a, 1);
+      g.fillCircle(0, 0, 22);
+      g.lineStyle(2, 0x9b5de5, 0.95);
+      g.strokeCircle(0, 0, 22);
+      g.fillStyle(0x0c1628, 1);
+      g.fillCircle(0, 0, 7);
+      g.lineStyle(2, 0xa8e600, 0.88);
+      g.lineBetween(-16, 0, -7, 0);
+      g.lineBetween(7, 0, 16, 0);
+      g.lineBetween(0, -16, 0, -7);
+      return g;
+    };
+    this.tapeReelL = mkReel(649);
+    this.tapeReelR = mkReel(711);
+    this.propLayer.add([this.tapeReelL, this.tapeReelR]);
+
+    // Persistent frosted fracture overlay where Kairo crashes in Shot 3!
+    this.damageLayer = this.scene.add.container(0, 0).setAlpha(0);
+    const crack = this.scene.add.graphics();
+    crack.lineStyle(2, 0x9bf6ff, 0.82);
+    crack.beginPath();
+    crack.moveTo(682, 540);
+    crack.lineTo(646, 548);
+    crack.lineTo(618, 558);
+    crack.moveTo(682, 540);
+    crack.lineTo(718, 550);
+    crack.lineTo(748, 560);
+    crack.strokePath();
+    crack.fillStyle(0x090518, 0.65);
+    crack.fillEllipse(682, 540, 136, 16);
+    this.damageLayer.add(crack);
+    this.propLayer.add(this.damageLayer);
+
+    this.impactDustGfx = this.scene.add.graphics();
+    this.propLayer.add(this.impactDustGfx);
+
+    const fg = this.scene.add.graphics();
+    fg.fillStyle(0x070512, 0.86);
+    fg.fillRect(-160, -60, 108, DISPLAY.HEIGHT + 160);
+    fg.fillRect(DISPLAY.WIDTH + 52, -60, 108, DISPLAY.HEIGHT + 160);
+    this.fgLayer.add(fg);
+  }
+
   private buildIronwombOverrideLab(grading: ReturnType<typeof getWorldGrading>): void {
     const mg = this.scene.add.graphics();
     mg.fillStyle(0x0d1b2a, 0.72);
@@ -896,6 +1033,8 @@ export class CinematicEnvironment {
     if (this.orbitalA) this.orbitalA.rotation += dt * 0.28;
     if (this.orbitalB) this.orbitalB.rotation -= dt * 0.52;
     if (this.forgeSawProp) this.forgeSawProp.rotation += dt * 0.35;
+    if (this.tapeReelL) this.tapeReelL.rotation += dt * 1.4;
+    if (this.tapeReelR) this.tapeReelR.rotation += dt * 1.4;
     if (this.floatRockA) this.floatRockA.y = 250 + Math.sin(elapsedSec * 0.9) * 10;
     if (this.floatRockB) this.floatRockB.y = 270 + Math.cos(elapsedSec * 0.8) * 12;
 
@@ -1083,6 +1222,48 @@ export class CinematicEnvironment {
       wg.fillCircle(lx, ly, 16);
       wg.fillStyle(0xffe377, 0.96);
       wg.fillCircle(lx, ly, 7);
+    }
+
+    // Animated violet Track Three cassette transfer arc (Sable -> Kairo) in Archive Vault!
+    const cp = fxState.cassetteTransferProgress ?? 0;
+    if (cp > 0 && cp < 1 && this.activeMode === 'archive') {
+      const cx = 566 + (654 - 566) * cp;
+      const cy = 472 - Math.sin(cp * Math.PI) * 32;
+      wg.fillStyle(0x9b5de5, 0.42);
+      wg.fillCircle(cx, cy, 18);
+      wg.fillStyle(0x160f28, 1);
+      wg.fillRect(cx - 10, cy - 6, 20, 12);
+      wg.lineStyle(1.5, 0xa8e600, 0.95);
+      wg.strokeRect(cx - 10, cy - 6, 20, 12);
+      wg.fillStyle(0x9b5de5, 0.95);
+      wg.fillCircle(cx - 4, cy, 2.5);
+      wg.fillCircle(cx + 4, cy, 2.5);
+    }
+
+    // Shimmering lime-violet audio waveform rising from Track Three console!
+    const tw = fxState.tapeWaveProgress ?? 0;
+    if (tw > 0 && this.activeMode === 'archive') {
+      const fade = Math.sin(tw * Math.PI);
+      const baseY = 392;
+      for (let i = 0; i < 18; i += 1) {
+        const bx = 590 + i * 11;
+        const amp = (10 + Math.abs(Math.sin(elapsedSec * 9 + i * 0.65)) * 28) * fade;
+        wg.fillStyle(i % 2 === 0 ? 0xa8e600 : 0x9b5de5, 0.85 * fade);
+        wg.fillRect(bx, baseY - amp * 0.5, 5, amp);
+      }
+    }
+
+    // 20 glowing Memory Shards spiraling upward into Zero-Pulse Engine Core!
+    const sf = fxState.shardFeedProgress ?? 0;
+    if (sf > 0 && this.activeMode === 'core') {
+      for (let i = 0; i < 20; i += 1) {
+        const p = Math.max(0, Math.min(1, sf * 1.4 - (i / 20) * 0.4));
+        if (p <= 0 || p >= 1) continue;
+        const sx = 640 + Math.cos(elapsedSec * 4 + i * 0.9) * (120 * (1 - p));
+        const sy = 486 + (296 - 486) * p;
+        wg.fillStyle(i % 3 === 0 ? 0x9b5de5 : i % 3 === 1 ? 0x00e5ff : 0xffe377, 0.92 * (1 - p * 0.4));
+        wg.fillRect(sx - 4, sy - 4, 8, 8);
+      }
     }
 
     // Animated cyan orb transfer arc between Nyx's right hand (662) & Nova's left hand (724)!

@@ -353,6 +353,9 @@ export class CharacterCinematicPlayer {
     let cableSnapProgress = cableEv && t >= cableEv.t ? 1 : 0;
     let chalkProgress = chalkEv && t >= chalkEv.t + chalkEv.durationSec ? 1 : 0;
     let forgeBeamProgress = 0;
+    let cassetteTransferProgress = 0;
+    let tapeWaveProgress = 0;
+    let shardFeedProgress = 0;
     let forgeBarrierProgress: number | undefined = barrierEv
       ? t >= barrierEv.t
         ? 1
@@ -429,6 +432,12 @@ export class CharacterCinematicPlayer {
           this.triggeredSfx.add(`barrier-${event.t}`);
           soundFX.flatSplat();
         }
+      } else if (event.kind === 'cassette-transfer') {
+        cassetteTransferProgress = progress;
+      } else if (event.kind === 'tape-wave') {
+        tapeWaveProgress = progress;
+      } else if (event.kind === 'shard-feed') {
+        shardFeedProgress = progress;
       } else if (event.kind === 'chalk-draw') {
         chalkProgress = Math.max(chalkProgress, progress);
       } else if (event.kind === 'bulkhead-slam') {
@@ -470,6 +479,9 @@ export class CharacterCinematicPlayer {
       cableSnapProgress,
       forgeBeamProgress,
       forgeBarrierProgress,
+      cassetteTransferProgress,
+      tapeWaveProgress,
+      shardFeedProgress,
       logTransferProgress,
       chalkProgress,
       splitBlastAlpha,

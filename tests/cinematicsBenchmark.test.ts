@@ -340,13 +340,16 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: NYX, VEX, RIVEN (7 verified), AXIOM (3 mandatory), ROGUE (4 mandatory), KIRA.
+    // Registered verified cine sheets: NYX, VEX, RIVEN (7), KAIRO (7), AXIOM (3), ROGUE (4), ECHO (4), SABLE (4), KIRA (9).
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
       'roster-03',
+      'roster-04',
       'roster-05',
       'roster-13',
+      'roster-18',
+      'roster-19',
       'roster-20',
     ]);
     expect(hasCineClip('roster-01', 'handoff')).toBe(true);
@@ -591,5 +594,79 @@ describe('Character Cinematic Engine — RIVEN (ASHES & CRIMSON)', () => {
     expect(shatter.riven.x).toBeGreaterThanOrEqual(760);
     expect(getActiveFxEvents(riven.events, 28.1).some((e) => e.event.kind === 'forge-barrier')).toBe(true);
     expect(resolveAllActorsAtTime(riven, 31.5).riven.anim).toBe('celebrate');
+  });
+});
+
+describe('Character Cinematic Engine — KAIRO (MIDNIGHT CIPHER)', () => {
+  it('registers KAIRO with 7 shots, 2 worlds, unbroken Archive Vault handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-04')).toBe(true);
+    const kairo = getFullCinematic('roster-04')!;
+    expect(kairo.shots).toHaveLength(7);
+    expect(kairo.worldsUsed).toEqual(['world-02', 'world-04']);
+    expect(kairo.actors.map((a) => a.characterId)).toEqual(['roster-04', 'roster-19', 'roster-18']);
+
+    // Unbroken world-02:archive environment & 0px/0zoom camera handoffs across Shots 1–5.
+    for (let i = 0; i < 4; i += 1) {
+      const a = kairo.shots[i];
+      const b = kairo.shots[i + 1];
+      expect(a.worldId).toBe('world-02');
+      expect(b.worldId).toBe('world-02');
+      expect(a.environmentSetId).toBe('archive');
+      expect(b.environmentSetId).toBe('archive');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    // Continuous world-04:core handoff Shot 6 -> Shot 7.
+    expect(kairo.shots[6].transitionIn).toBe('cut');
+    expect(kairo.shots[6].fromX).toBe(kairo.shots[5].toX);
+    expect(kairo.shots[6].fromZoom).toBe(kairo.shots[5].toZoom);
+
+    const kinds = new Set(kairo.events.map((e) => e.kind));
+    expect(kinds.has('cassette-transfer')).toBe(true);
+    expect(kinds.has('tape-wave')).toBe(true);
+    expect(kinds.has('shard-feed')).toBe(true);
+    expect(kinds.has('convergence-beams')).toBe(true);
+  });
+
+  it('resolves every single KAIRO, SABLE, and ECHO beat to verified frames with zero fallbacks', () => {
+    const kairo = getFullCinematic('roster-04')!;
+    for (const actor of kairo.actors) {
+      for (const kf of actor.keyframes) {
+        const res = resolvePlayableClip(actor.characterId, kf.anim, true, () => true);
+        expect(res.fellBackFrom).toBeUndefined();
+      }
+    }
+    for (const inter of kairo.interactions ?? []) {
+      for (const [actorId, clip] of Object.entries(inter.animOverrides ?? {})) {
+        const actor = kairo.actors.find((a) => a.actorId === actorId)!;
+        expect(resolvePlayableClip(actor.characterId, clip, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes cassette handoff, Track Three waveform discovery, and shard feed', () => {
+    const kairo = getFullCinematic('roster-04')!;
+
+    // Shot 2: Sable hands off cassette facing Kairo; Kairo receives facing Sable.
+    const ho = resolveAllActorsAtTime(kairo, 6.8);
+    expect(ho.sable.anim).toBe('handoff');
+    expect(ho.kairo.anim).toBe('receive');
+    expect(ho.sable.flipX).toBe(false);
+    expect(ho.kairo.flipX).toBe(true);
+    expect(getActiveFxEvents(kairo.events, 6.9).some((e) => e.event.kind === 'cassette-transfer')).toBe(true);
+
+    // Shot 4: Echo kneels beside Kairo, plays Track Three waveform; Kairo pushes up & gasps.
+    const disc = resolveAllActorsAtTime(kairo, 17.9);
+    expect(disc.echo.anim).toBe('reach');
+    expect(disc.kairo.anim).toBe('kneel');
+    expect(disc.echo.x - disc.kairo.x).toBeGreaterThanOrEqual(72);
+    expect(getActiveFxEvents(kairo.events, 18.2).some((e) => e.event.kind === 'tape-wave')).toBe(true);
+
+    // Shot 6–7: Shard feed + celebrate.
+    expect(getActiveFxEvents(kairo.events, 26.5).some((e) => e.event.kind === 'shard-feed')).toBe(true);
+    expect(resolveAllActorsAtTime(kairo, 31.5).kairo.anim).toBe('celebrate');
   });
 });

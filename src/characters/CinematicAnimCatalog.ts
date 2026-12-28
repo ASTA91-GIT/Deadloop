@@ -176,6 +176,13 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 7 verified clips packed in this sheet (handoff/receive left unregistered).
     clips: ['talk', 'reach', 'point', 'kneel', 'shield', 'gasp', 'celebrate'],
   },
+  'roster-04': {
+    characterId: 'roster-04',
+    textureKey: 'sheet-roster-04-cine',
+    sheetPath: './assets/characters/sheets/04_kairo_violet-cine-sheet.png',
+    // Strictly the 7 verified clips packed in this sheet (handoff/shield left unregistered).
+    clips: ['talk', 'reach', 'receive', 'point', 'kneel', 'gasp', 'celebrate'],
+  },
   'roster-05': {
     characterId: 'roster-05',
     textureKey: 'sheet-roster-05-cine',
@@ -189,6 +196,20 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     sheetPath: './assets/characters/sheets/13_rogue_crimson-cine-sheet.png',
     // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-18': {
+    characterId: 'roster-18',
+    textureKey: 'sheet-roster-18-cine',
+    sheetPath: './assets/characters/sheets/18_echo_lime-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-19': {
+    characterId: 'roster-19',
+    textureKey: 'sheet-roster-19-cine',
+    sheetPath: './assets/characters/sheets/19_sable_purple-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'handoff', 'point', 'gasp'],
   },
   'roster-20': {
     characterId: 'roster-20',
