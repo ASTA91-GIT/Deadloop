@@ -914,3 +914,30 @@ describe('Character Cinematic Engine — PHANTOM (HOLLOW FREQUENCY)', () => {
     expect(resolveAllActorsAtTime(phantom, 21.0).phantom.flipX).toBe(true);
   });
 });
+
+describe('Character Cinematic Engine — ROGUE, WRAITH, LYRA, ECHO, SABLE, KIRA', () => {
+  it.each([
+    ['roster-13', ['roster-13', 'roster-03', 'roster-08'], 'furnace'],
+    ['roster-14', ['roster-14', 'roster-18', 'roster-06'], 'capacitor'],
+    ['roster-15', ['roster-15', 'roster-07', 'roster-20'], 'archive'],
+    ['roster-18', ['roster-18', 'roster-18', 'roster-14', 'roster-04'], 'capacitor'],
+    ['roster-19', ['roster-19', 'roster-04', 'roster-05'], 'ironwomb'],
+    ['roster-20', ['roster-20', 'roster-15', 'roster-01'], 'tower'],
+  ])('validates %s has 7 continuous shots and zero fallbacks', (id, expectedCast, envSet) => {
+    expect(hasFullCinematic(id)).toBe(true);
+    const def = getFullCinematic(id)!;
+    expect(def.shots).toHaveLength(7);
+    expect(def.actors.map((a) => a.characterId)).toEqual(expectedCast);
+    for (let i = 0; i < 4; i += 1) {
+      expect(def.shots[i].environmentSetId).toBe(envSet);
+      expect(def.shots[i + 1].environmentSetId).toBe(envSet);
+      expect(def.shots[i + 1].transitionIn).toBe('cut');
+      expect(def.shots[i + 1].fromX).toBe(def.shots[i].toX);
+    }
+    for (const actor of def.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+});
