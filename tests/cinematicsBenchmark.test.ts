@@ -340,7 +340,7 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: 15/22 characters verified & packed!
+    // Registered verified cine sheets: 16/22 characters verified & packed!
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
@@ -349,6 +349,7 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
       'roster-05',
       'roster-06',
       'roster-07',
+      'roster-08',
       'roster-09',
       'roster-13',
       'roster-14',
@@ -828,5 +829,49 @@ describe('Character Cinematic Engine — ZENITH (APEX TELEMETRY)', () => {
     expect(disc.zenith.anim).toBe('kneel');
     expect(disc.zenith.x - disc.lyra.x).toBeGreaterThanOrEqual(80);
     expect(resolveAllActorsAtTime(zenith, 31.2).zenith.anim).toBe('celebrate');
+  });
+});
+
+describe('Character Cinematic Engine — VOLT (OVERCHARGE)', () => {
+  it('registers VOLT with 7 shots, 2 worlds (Glitchbone + Core), unbroken handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-08')).toBe(true);
+    const volt = getFullCinematic('roster-08')!;
+    expect(volt.shots).toHaveLength(7);
+    expect(volt.worldsUsed).toEqual(['world-03', 'world-04']);
+    expect(volt.actors.map((a) => a.characterId)).toEqual(['roster-08', 'roster-13', 'roster-18']);
+
+    for (let i = 0; i < 4; i += 1) {
+      const a = volt.shots[i];
+      const b = volt.shots[i + 1];
+      expect(a.worldId).toBe('world-03');
+      expect(b.worldId).toBe('world-03');
+      expect(a.environmentSetId).toBe('capacitor');
+      expect(b.environmentSetId).toBe('capacitor');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    expect(volt.events.some((e) => e.kind === 'capacitor-surge')).toBe(true);
+  });
+
+  it('resolves every single VOLT, ROGUE, and ECHO beat to verified frames with zero fallbacks', () => {
+    const volt = getFullCinematic('roster-08')!;
+    for (const actor of volt.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes capacitor surge, Echo discovery, and bypass relay finale', () => {
+    const volt = getFullCinematic('roster-08')!;
+    expect(getActiveFxEvents(volt.events, 6.2).some((e) => e.event.kind === 'capacitor-surge')).toBe(true);
+    const disc = resolveAllActorsAtTime(volt, 16.6);
+    expect(disc.echo.anim).toBe('kneel');
+    expect(disc.volt.anim).toBe('kneel');
+    expect(disc.echo.x - disc.volt.x).toBeGreaterThanOrEqual(80);
+    expect(resolveAllActorsAtTime(volt, 31.2).volt.anim).toBe('celebrate');
   });
 });

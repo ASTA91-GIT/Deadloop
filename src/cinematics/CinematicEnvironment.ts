@@ -49,6 +49,7 @@ export interface EnvironmentFxState {
   tapeWaveProgress?: number;
   shardFeedProgress?: number;
   memorySplitAlpha?: number;
+  capacitorSurgeAlpha?: number;
   logTransferProgress?: number;
   chalkProgress?: number;
   splitBlastAlpha?: number;
@@ -90,7 +91,8 @@ export class CinematicEnvironment {
   private tapeReelL?: Phaser.GameObjects.Graphics;
   private tapeReelR?: Phaser.GameObjects.Graphics;
   private memorySplitGfx?: Phaser.GameObjects.Graphics;
-  private activeMode: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'ironwomb' | 'core' = 'tower';
+  private capacitorSurgeGfx?: Phaser.GameObjects.Graphics;
+  private activeMode: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'capacitor' | 'ironwomb' | 'core' = 'tower';
   private impactDustFired = false;
   private cableSparkFired = false;
   private barrierSparkFired = false;
@@ -124,7 +126,7 @@ export class CinematicEnvironment {
   setWorld(
     worldId: string,
     _shotId: string,
-    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'ironwomb' | 'core',
+    environmentSetId?: 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'capacitor' | 'ironwomb' | 'core',
   ): void {
     const mode = environmentSetId ?? (worldId === 'world-04' ? 'core' : 'tower');
     const key = `${worldId}:${mode}`;
@@ -159,6 +161,7 @@ export class CinematicEnvironment {
     this.tapeReelL = undefined;
     this.tapeReelR = undefined;
     this.memorySplitGfx = undefined;
+    this.capacitorSurgeGfx = undefined;
 
     const grading = getWorldGrading(worldId);
     const bgKey = `bg-${worldId}`;
@@ -193,6 +196,8 @@ export class CinematicEnvironment {
       this.buildIronwombArchiveVault(grading);
     } else if (mode === 'silo') {
       this.buildIronwombSiloSeven(grading);
+    } else if (mode === 'capacitor') {
+      this.buildGlitchboneCapacitorGrid(grading);
     } else if (mode === 'ironwomb') {
       this.buildIronwombOverrideLab(grading);
     } else {
@@ -898,6 +903,63 @@ export class CinematicEnvironment {
     this.fgLayer.add(fg);
   }
 
+  private buildGlitchboneCapacitorGrid(grading: ReturnType<typeof getWorldGrading>): void {
+    // Layer 1: Towering bio-electric capacitor pylons & toxic-lime / magenta haze.
+    const mg = this.scene.add.graphics();
+    for (const px of [120, 320, 680, 940, 1140]) {
+      const h = px === 680 ? 390 : 320;
+      mg.fillStyle(0x130b24, 0.9);
+      mg.fillRect(px - 26, 540 - h, 52, h);
+      mg.lineStyle(2, px === 680 ? 0xa8e600 : 0xff2e97, px === 680 ? 0.85 : 0.42);
+      mg.strokeRect(px - 26, 540 - h, 52, h);
+      for (let ry = 540 - h + 30; ry < 510; ry += 42) {
+        mg.fillStyle(0xa8e600, px === 680 ? 0.82 : 0.35);
+        mg.fillRect(px - 18, ry, 36, 8);
+      }
+    }
+    // Volumetric toxic-lime glow radiating behind central capacitor coil (x=680).
+    mg.fillStyle(0xa8e600, 0.1);
+    mg.fillCircle(680, 390, 175);
+    mg.fillStyle(0xff2e97, 0.06);
+    mg.fillCircle(680, 390, 260);
+    this.midLayer.add(mg);
+
+    // Layer 2: Solid Glitchbone organic steel deck (y=540) + real world-03 props.
+    const deck = this.scene.add.graphics();
+    deck.fillStyle(grading.solidFillHex, 1);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 260);
+    deck.fillStyle(grading.solidInnerHex, 0.96);
+    deck.fillRect(-260, 548, DISPLAY.WIDTH + 520, 190);
+    deck.fillStyle(0xa8e600, 0.92);
+    deck.fillRect(-260, 540, DISPLAY.WIDTH + 520, 5);
+    deck.fillStyle(0xff2e97, 0.45);
+    for (let sx = -180; sx < DISPLAY.WIDTH + 220; sx += 72) {
+      deck.fillRect(sx, 556, 30, 8);
+    }
+    this.propLayer.add(deck);
+
+    if (this.scene.textures.exists('obs-world-03-moss-ledge')) {
+      this.propLayer.add(this.scene.add.image(204, 412, 'obs-world-03-moss-ledge').setDisplaySize(290, 28));
+    }
+    if (this.scene.textures.exists('obs-world-03-spore-bulbs')) {
+      this.propLayer.add(this.scene.add.image(154, 514, 'obs-world-03-spore-bulbs').setDisplaySize(62, 54).setAlpha(0.85));
+      this.propLayer.add(this.scene.add.image(1090, 514, 'obs-world-03-spore-bulbs').setDisplaySize(62, 54).setAlpha(0.85));
+    }
+    if (this.scene.textures.exists('obs-world-03-switch')) {
+      this.propLayer.add(this.scene.add.image(502, 514, 'obs-world-03-switch').setDisplaySize(50, 50).setAlpha(0.9));
+    }
+
+    // Dynamic neon-lime lightning surge FX layer!
+    this.capacitorSurgeGfx = this.scene.add.graphics();
+    this.propLayer.add(this.capacitorSurgeGfx);
+
+    const fg = this.scene.add.graphics();
+    fg.fillStyle(0x090512, 0.86);
+    fg.fillRect(-160, -60, 108, DISPLAY.HEIGHT + 160);
+    fg.fillRect(DISPLAY.WIDTH + 52, -60, 108, DISPLAY.HEIGHT + 160);
+    this.fgLayer.add(fg);
+  }
+
   private buildIronwombOverrideLab(grading: ReturnType<typeof getWorldGrading>): void {
     const mg = this.scene.add.graphics();
     mg.fillStyle(0x0d1b2a, 0.72);
@@ -1102,6 +1164,30 @@ export class CinematicEnvironment {
         mg.fillRect(634, -40, 12, 580);
         mg.fillStyle(0xfff6e9, 0.85 * ma * pulse);
         mg.fillRect(638, -40, 4, 580);
+      }
+    }
+    if (this.capacitorSurgeGfx) {
+      const cg = this.capacitorSurgeGfx;
+      cg.clear();
+      const ca = fxState.capacitorSurgeAlpha ?? 0;
+      if (ca > 0.01) {
+        const j = (elapsedSec * 60) % 1;
+        cg.lineStyle(6, 0xa8e600, 0.42 * ca);
+        cg.beginPath();
+        cg.moveTo(680, 260);
+        cg.lineTo(652 + Math.sin(elapsedSec * 40) * 18, 355);
+        cg.lineTo(618 - Math.cos(elapsedSec * 37) * 14, 425);
+        cg.lineTo(598, 488);
+        cg.strokePath();
+        cg.lineStyle(2.5, 0xfff6e9, 0.92 * ca);
+        cg.beginPath();
+        cg.moveTo(680, 260);
+        cg.lineTo(652 + Math.sin(elapsedSec * 40) * 18, 355);
+        cg.lineTo(618 - Math.cos(elapsedSec * 37) * 14, 425);
+        cg.lineTo(598, 488);
+        cg.strokePath();
+        cg.fillStyle(0xa8e600, (0.28 + j * 0.25) * ca);
+        cg.fillCircle(598, 488, 38 + j * 22);
       }
     }
     if (this.floatRockA) this.floatRockA.y = 250 + Math.sin(elapsedSec * 0.9) * 10;

@@ -204,6 +204,13 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 6 verified clips packed in this sheet (handoff/receive/shield left unregistered).
     clips: ['talk', 'reach', 'point', 'kneel', 'gasp', 'celebrate'],
   },
+  'roster-08': {
+    characterId: 'roster-08',
+    textureKey: 'sheet-roster-08-cine',
+    sheetPath: './assets/characters/sheets/08_volt_lime-cine-sheet.png',
+    // Strictly the 6 verified clips packed in this sheet (handoff/receive/shield left unregistered).
+    clips: ['talk', 'reach', 'point', 'kneel', 'gasp', 'celebrate'],
+  },
   'roster-09': {
     characterId: 'roster-09',
     textureKey: 'sheet-roster-09-cine',

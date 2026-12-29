@@ -357,6 +357,7 @@ export class CharacterCinematicPlayer {
     let tapeWaveProgress = 0;
     let shardFeedProgress = 0;
     let memorySplitAlpha = 0;
+    let capacitorSurgeAlpha = 0;
     let forgeBarrierProgress: number | undefined = barrierEv
       ? t >= barrierEv.t
         ? 1
@@ -441,6 +442,12 @@ export class CharacterCinematicPlayer {
         shardFeedProgress = progress;
       } else if (event.kind === 'memory-split') {
         memorySplitAlpha = Math.min(1, progress * 3.5);
+      } else if (event.kind === 'capacitor-surge') {
+        capacitorSurgeAlpha = Math.sin(progress * Math.PI);
+        if (!this.triggeredSfx.has(`cap-${event.t}`)) {
+          this.triggeredSfx.add(`cap-${event.t}`);
+          soundFX.dash();
+        }
       } else if (event.kind === 'chalk-draw') {
         chalkProgress = Math.max(chalkProgress, progress);
       } else if (event.kind === 'bulkhead-slam') {
@@ -486,6 +493,7 @@ export class CharacterCinematicPlayer {
       tapeWaveProgress,
       shardFeedProgress,
       memorySplitAlpha,
+      capacitorSurgeAlpha,
       logTransferProgress,
       chalkProgress,
       splitBlastAlpha,

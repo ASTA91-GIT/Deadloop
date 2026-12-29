@@ -34,7 +34,7 @@ export interface CinematicInteractionEvent {
   readonly facingOverrides?: Readonly<Record<string, CinematicFacingDirection>>;
 }
 
-export type CinematicEnvironmentSetId = 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'ironwomb' | 'core';
+export type CinematicEnvironmentSetId = 'tower' | 'foundry' | 'furnace' | 'archive' | 'silo' | 'capacitor' | 'ironwomb' | 'core';
 
 export interface CinematicCameraShot {
   readonly id: string;
@@ -109,6 +109,7 @@ export interface CinematicFxEvent {
     | 'tape-wave'
     | 'shard-feed'
     | 'memory-split'
+    | 'capacitor-surge'
     | 'log-transfer'
     | 'chalk-draw'
     | 'echo-rise'
