@@ -190,10 +190,31 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 7 verified clips packed in this sheet (receive/shield left unregistered).
     clips: ['talk', 'reach', 'handoff', 'point', 'kneel', 'gasp', 'celebrate'],
   },
+  'roster-06': {
+    characterId: 'roster-06',
+    textureKey: 'sheet-roster-06-cine',
+    sheetPath: './assets/characters/sheets/06_ghost_obsidian-cine-sheet.png',
+    // Strictly the 6 verified clips packed in this sheet (handoff/receive/shield left unregistered).
+    clips: ['talk', 'reach', 'point', 'kneel', 'gasp', 'celebrate'],
+  },
+  'roster-09': {
+    characterId: 'roster-09',
+    textureKey: 'sheet-roster-09-cine',
+    sheetPath: './assets/characters/sheets/09_phantom_purple-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'point', 'shield', 'gasp'],
+  },
   'roster-13': {
     characterId: 'roster-13',
     textureKey: 'sheet-roster-13-cine',
     sheetPath: './assets/characters/sheets/13_rogue_crimson-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-14': {
+    characterId: 'roster-14',
+    textureKey: 'sheet-roster-14-cine',
+    sheetPath: './assets/characters/sheets/14_wraith_violet-cine-sheet.png',
     // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'reach', 'point', 'kneel'],
   },

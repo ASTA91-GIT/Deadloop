@@ -340,14 +340,17 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: NYX, VEX, RIVEN (7), KAIRO (7), AXIOM (3), ROGUE (4), ECHO (4), SABLE (4), KIRA (9).
+    // Registered verified cine sheets: NYX, VEX, RIVEN, KAIRO, AXIOM, GHOST, PHANTOM, ROGUE, WRAITH, ECHO, SABLE, KIRA.
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
       'roster-03',
       'roster-04',
       'roster-05',
+      'roster-06',
+      'roster-09',
       'roster-13',
+      'roster-14',
       'roster-18',
       'roster-19',
       'roster-20',
@@ -719,5 +722,57 @@ describe('Character Cinematic Engine — AXIOM (GOLDEN HORIZON)', () => {
     expect(resolveAllActorsAtTime(axiom, 16.0).axiom.flipX).toBe(false);
     expect(getActiveFxEvents(axiom.events, 16.2).some((e) => e.event.kind === 'log-transfer')).toBe(true);
     expect(resolveAllActorsAtTime(axiom, 31.2).axiom.anim).toBe('celebrate');
+  });
+});
+
+describe('Character Cinematic Engine — GHOST (PALE STATIC)', () => {
+  it('registers GHOST with 7 shots, 2 worlds, unbroken Silo Seven handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-06')).toBe(true);
+    const ghost = getFullCinematic('roster-06')!;
+    expect(ghost.shots).toHaveLength(7);
+    expect(ghost.worldsUsed).toEqual(['world-02', 'world-04']);
+    expect(ghost.actors.map((a) => a.characterId)).toEqual(['roster-06', 'roster-09', 'roster-14']);
+
+    for (let i = 0; i < 4; i += 1) {
+      const a = ghost.shots[i];
+      const b = ghost.shots[i + 1];
+      expect(a.worldId).toBe('world-02');
+      expect(b.worldId).toBe('world-02');
+      expect(a.environmentSetId).toBe('silo');
+      expect(b.environmentSetId).toBe('silo');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    expect(ghost.shots[6].transitionIn).toBe('cut');
+    expect(ghost.shots[6].fromX).toBe(ghost.shots[5].toX);
+    expect(ghost.shots[6].fromZoom).toBe(ghost.shots[5].toZoom);
+    expect(ghost.events.some((e) => e.kind === 'memory-split')).toBe(true);
+  });
+
+  it('resolves every single GHOST, PHANTOM, and WRAITH beat to verified frames with zero fallbacks', () => {
+    const ghost = getFullCinematic('roster-06')!;
+    for (const actor of ghost.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes split-memory debate, Wraith rescue, and truce finale', () => {
+    const ghost = getFullCinematic('roster-06')!;
+    const debate = resolveAllActorsAtTime(ghost, 6.6);
+    expect(debate.phantom.anim).toBe('point');
+    expect(debate.phantom.flipX).toBe(true);
+    expect(debate.ghost.flipX).toBe(false);
+    expect(getActiveFxEvents(ghost.events, 6.6).some((e) => e.event.kind === 'memory-split')).toBe(true);
+
+    const rescue = resolveAllActorsAtTime(ghost, 16.6);
+    expect(rescue.wraith.anim).toBe('kneel');
+    expect(rescue.ghost.anim).toBe('kneel');
+    expect(rescue.wraith.x - rescue.ghost.x).toBeGreaterThanOrEqual(80);
+    expect(resolveAllActorsAtTime(ghost, 31.2).ghost.anim).toBe('celebrate');
   });
 });
