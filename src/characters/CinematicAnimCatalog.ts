@@ -218,6 +218,27 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'point', 'shield', 'gasp'],
   },
+  'roster-10': {
+    characterId: 'roster-10',
+    textureKey: 'sheet-roster-10-cine',
+    sheetPath: './assets/characters/sheets/10_atlas_ice-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-11': {
+    characterId: 'roster-11',
+    textureKey: 'sheet-roster-11-cine',
+    sheetPath: './assets/characters/sheets/11_nova_cyan-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'receive', 'gasp'],
+  },
+  'roster-12': {
+    characterId: 'roster-12',
+    textureKey: 'sheet-roster-12-cine',
+    sheetPath: './assets/characters/sheets/12_astra_ice-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
   'roster-13': {
     characterId: 'roster-13',
     textureKey: 'sheet-roster-13-cine',

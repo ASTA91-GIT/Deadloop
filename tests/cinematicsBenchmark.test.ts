@@ -340,7 +340,7 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: 16/22 characters verified & packed!
+    // Registered verified cine sheets: 19/22 characters verified & packed! (only ONYX, KAI, NOVA-X left!)
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
@@ -351,6 +351,9 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
       'roster-07',
       'roster-08',
       'roster-09',
+      'roster-10',
+      'roster-11',
+      'roster-12',
       'roster-13',
       'roster-14',
       'roster-15',
@@ -380,7 +383,8 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     expect(hasCineClip('roster-13', 'shield')).toBe(false); // unused pose not faked!
     expect(hasCineClip('roster-20', 'kneel')).toBe(true);
     expect(hasCineClip('roster-20', 'point')).toBe(true);
-    expect(hasCineClip('roster-11', 'receive')).toBe(false);
+    expect(hasCineClip('roster-11', 'receive')).toBe(true);
+    expect(hasCineClip('roster-11', 'kneel')).toBe(false);
 
     expect(resolvePlayableClip('roster-01', 'handoff', true)).toEqual({
       anim: 'handoff',
@@ -915,8 +919,11 @@ describe('Character Cinematic Engine — PHANTOM (HOLLOW FREQUENCY)', () => {
   });
 });
 
-describe('Character Cinematic Engine — ROGUE, WRAITH, LYRA, ECHO, SABLE, KIRA', () => {
+describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA, ECHO, SABLE, KIRA', () => {
   it.each([
+    ['roster-10', ['roster-10', 'roster-17', 'roster-12'], 'ironwomb'],
+    ['roster-11', ['roster-11', 'roster-01', 'roster-20'], 'capacitor'],
+    ['roster-12', ['roster-12', 'roster-10', 'roster-20'], 'capacitor'],
     ['roster-13', ['roster-13', 'roster-03', 'roster-08'], 'furnace'],
     ['roster-14', ['roster-14', 'roster-18', 'roster-06'], 'capacitor'],
     ['roster-15', ['roster-15', 'roster-07', 'roster-20'], 'archive'],
