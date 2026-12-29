@@ -197,6 +197,13 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 6 verified clips packed in this sheet (handoff/receive/shield left unregistered).
     clips: ['talk', 'reach', 'point', 'kneel', 'gasp', 'celebrate'],
   },
+  'roster-07': {
+    characterId: 'roster-07',
+    textureKey: 'sheet-roster-07-cine',
+    sheetPath: './assets/characters/sheets/07_zenith_cyan-cine-sheet.png',
+    // Strictly the 6 verified clips packed in this sheet (handoff/receive/shield left unregistered).
+    clips: ['talk', 'reach', 'point', 'kneel', 'gasp', 'celebrate'],
+  },
   'roster-09': {
     characterId: 'roster-09',
     textureKey: 'sheet-roster-09-cine',
@@ -217,6 +224,20 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     sheetPath: './assets/characters/sheets/14_wraith_violet-cine-sheet.png',
     // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-15': {
+    characterId: 'roster-15',
+    textureKey: 'sheet-roster-15-cine',
+    sheetPath: './assets/characters/sheets/15_lyra_magenta-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
+  'roster-17': {
+    characterId: 'roster-17',
+    textureKey: 'sheet-roster-17-cine',
+    sheetPath: './assets/characters/sheets/17_aria_blue-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'gasp', 'kneel'],
   },
   'roster-18': {
     characterId: 'roster-18',

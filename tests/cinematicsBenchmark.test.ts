@@ -340,7 +340,7 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: NYX, VEX, RIVEN, KAIRO, AXIOM, GHOST, PHANTOM, ROGUE, WRAITH, ECHO, SABLE, KIRA.
+    // Registered verified cine sheets: 15/22 characters verified & packed!
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
@@ -348,9 +348,12 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
       'roster-04',
       'roster-05',
       'roster-06',
+      'roster-07',
       'roster-09',
       'roster-13',
       'roster-14',
+      'roster-15',
+      'roster-17',
       'roster-18',
       'roster-19',
       'roster-20',
@@ -774,5 +777,56 @@ describe('Character Cinematic Engine — GHOST (PALE STATIC)', () => {
     expect(rescue.ghost.anim).toBe('kneel');
     expect(rescue.wraith.x - rescue.ghost.x).toBeGreaterThanOrEqual(80);
     expect(resolveAllActorsAtTime(ghost, 31.2).ghost.anim).toBe('celebrate');
+  });
+});
+
+describe('Character Cinematic Engine — ZENITH (APEX TELEMETRY)', () => {
+  it('registers ZENITH with 7 shots, 2 worlds, unbroken Ironwomb handoffs, and canonical cast', () => {
+    expect(hasFullCinematic('roster-07')).toBe(true);
+    const zenith = getFullCinematic('roster-07')!;
+    expect(zenith.shots).toHaveLength(7);
+    expect(zenith.worldsUsed).toEqual(['world-02', 'world-04']);
+    expect(zenith.actors.map((a) => a.characterId)).toEqual(['roster-07', 'roster-17', 'roster-15']);
+
+    for (let i = 0; i < 4; i += 1) {
+      const a = zenith.shots[i];
+      const b = zenith.shots[i + 1];
+      expect(a.worldId).toBe('world-02');
+      expect(b.worldId).toBe('world-02');
+      expect(a.environmentSetId).toBe('ironwomb');
+      expect(b.environmentSetId).toBe('ironwomb');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromY).toBe(a.toY);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+
+    expect(zenith.shots[6].transitionIn).toBe('cut');
+    expect(zenith.shots[6].fromX).toBe(zenith.shots[5].toX);
+    expect(zenith.shots[6].fromZoom).toBe(zenith.shots[5].toZoom);
+  });
+
+  it('resolves every single ZENITH, ARIA, and LYRA beat to verified frames with zero fallbacks', () => {
+    const zenith = getFullCinematic('roster-07')!;
+    for (const actor of zenith.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes Aria catch, Lyra lullaby discovery, and team finale', () => {
+    const zenith = getFullCinematic('roster-07')!;
+    const catchBeat = resolveAllActorsAtTime(zenith, 6.6);
+    expect(catchBeat.zenith.anim).toBe('reach');
+    expect(catchBeat.aria.anim).toBe('reach');
+    expect(catchBeat.zenith.flipX).toBe(false);
+    expect(catchBeat.aria.flipX).toBe(true);
+
+    const disc = resolveAllActorsAtTime(zenith, 16.5);
+    expect(disc.lyra.anim).toBe('kneel');
+    expect(disc.zenith.anim).toBe('kneel');
+    expect(disc.zenith.x - disc.lyra.x).toBeGreaterThanOrEqual(80);
+    expect(resolveAllActorsAtTime(zenith, 31.2).zenith.anim).toBe('celebrate');
   });
 });
