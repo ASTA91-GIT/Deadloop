@@ -875,3 +875,42 @@ describe('Character Cinematic Engine — VOLT (OVERCHARGE)', () => {
     expect(resolveAllActorsAtTime(volt, 31.2).volt.anim).toBe('celebrate');
   });
 });
+
+describe('Character Cinematic Engine — PHANTOM (HOLLOW FREQUENCY)', () => {
+  it('registers PHANTOM with 7 shots, 2 worlds, unbroken Mirage/Silo handoffs, and zero fallbacks', () => {
+    expect(hasFullCinematic('roster-09')).toBe(true);
+    const phantom = getFullCinematic('roster-09')!;
+    expect(phantom.shots).toHaveLength(7);
+    expect(phantom.worldsUsed).toEqual(['world-02', 'world-04']);
+    expect(phantom.actors.map((a) => a.characterId)).toEqual([
+      'roster-09',
+      'roster-09',
+      'roster-06',
+      'roster-14',
+    ]);
+    for (let i = 0; i < 4; i += 1) {
+      const a = phantom.shots[i];
+      const b = phantom.shots[i + 1];
+      expect(a.environmentSetId).toBe('silo');
+      expect(b.environmentSetId).toBe('silo');
+      expect(b.transitionIn).toBe('cut');
+      expect(b.fromX).toBe(a.toX);
+      expect(b.fromZoom).toBe(a.toZoom);
+    }
+    for (const actor of phantom.actors) {
+      for (const kf of actor.keyframes) {
+        expect(resolvePlayableClip(actor.characterId, kf.anim, true, () => true).fellBackFrom).toBeUndefined();
+      }
+    }
+  });
+
+  it('synchronizes Echo Self offer, Ghost clash, and Wraith truce', () => {
+    const phantom = getFullCinematic('roster-09')!;
+    const echoBeat = resolveAllActorsAtTime(phantom, 6.2);
+    expect(echoBeat['phantom-echo'].alpha).toBeGreaterThan(0.5);
+    expect(echoBeat['phantom-echo'].flipX).toBe(false);
+    expect(echoBeat.phantom.flipX).toBe(true);
+    expect(resolveAllActorsAtTime(phantom, 21.0).ghost.flipX).toBe(false);
+    expect(resolveAllActorsAtTime(phantom, 21.0).phantom.flipX).toBe(true);
+  });
+});
