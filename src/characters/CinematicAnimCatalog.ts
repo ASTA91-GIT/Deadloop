@@ -260,6 +260,13 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
     clips: ['talk', 'reach', 'point', 'kneel'],
   },
+  'roster-16': {
+    characterId: 'roster-16',
+    textureKey: 'sheet-roster-16-cine',
+    sheetPath: './assets/characters/sheets/16_onyx_amber-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
+  },
   'roster-17': {
     characterId: 'roster-17',
     textureKey: 'sheet-roster-17-cine',
@@ -286,6 +293,20 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     textureKey: 'sheet-roster-20-cine',
     sheetPath: './assets/characters/sheets/20_kira_rose-cine-sheet.png',
     clips: ['talk', 'reach', 'handoff', 'receive', 'point', 'kneel', 'shield', 'gasp', 'celebrate'],
+  },
+  'builtin-kai': {
+    characterId: 'builtin-kai',
+    textureKey: 'sheet-builtin-kai-cine',
+    sheetPath: './assets/characters/sheets/builtin-kai-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'celebrate'],
+  },
+  'builtin-nova': {
+    characterId: 'builtin-nova',
+    textureKey: 'sheet-builtin-nova-cine',
+    sheetPath: './assets/characters/sheets/builtin-nova-cine-sheet.png',
+    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
+    clips: ['talk', 'reach', 'point', 'kneel'],
   },
 };
 

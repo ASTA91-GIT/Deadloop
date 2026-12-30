@@ -340,7 +340,7 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     }
     expect(covered.size).toBe(36);
 
-    // Registered verified cine sheets: 19/22 characters verified & packed! (only ONYX, KAI, NOVA-X left!)
+    // Registered verified cine sheets: ALL 22/22 characters verified & packed!
     expect(Object.keys(CHARACTER_CINE_SHEETS)).toEqual([
       'roster-01',
       'roster-02',
@@ -357,10 +357,13 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
       'roster-13',
       'roster-14',
       'roster-15',
+      'roster-16',
       'roster-17',
       'roster-18',
       'roster-19',
       'roster-20',
+      'builtin-kai',
+      'builtin-nova',
     ]);
     expect(hasCineClip('roster-01', 'handoff')).toBe(true);
     expect(hasCineClip('roster-02', 'kneel')).toBe(true);
@@ -927,9 +930,13 @@ describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA
     ['roster-13', ['roster-13', 'roster-03', 'roster-08'], 'furnace'],
     ['roster-14', ['roster-14', 'roster-18', 'roster-06'], 'capacitor'],
     ['roster-15', ['roster-15', 'roster-07', 'roster-20'], 'archive'],
+    ['roster-16', ['roster-16', 'roster-17', 'roster-02'], 'foundry'],
+    ['roster-17', ['roster-17', 'roster-10', 'roster-16'], 'ironwomb'],
     ['roster-18', ['roster-18', 'roster-18', 'roster-14', 'roster-04'], 'capacitor'],
     ['roster-19', ['roster-19', 'roster-04', 'roster-05'], 'ironwomb'],
     ['roster-20', ['roster-20', 'roster-15', 'roster-01'], 'tower'],
+    ['builtin-kai', ['builtin-kai', 'roster-05', 'builtin-nova'], 'ironwomb'],
+    ['builtin-nova', ['builtin-nova', 'roster-11', 'builtin-kai'], 'tower'],
   ])('validates %s has 7 continuous shots and zero fallbacks', (id, expectedCast, envSet) => {
     expect(hasFullCinematic(id)).toBe(true);
     const def = getFullCinematic(id)!;
