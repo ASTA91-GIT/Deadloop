@@ -53,6 +53,15 @@ export interface EnvironmentFxState {
   logTransferProgress?: number;
   chalkProgress?: number;
   splitBlastAlpha?: number;
+  /** Optional ATLAS (WHITE NOISE) bespoke FX extensions (0/undefined for all other cinematics). */
+  cryoAlarmAlpha?: number;
+  lowGravTrailProgress?: number;
+  lowGravWorldX?: number;
+  lowGravWorldY?: number;
+  triageHoldAlpha?: number;
+  triageTearProgress?: number;
+  triageWorldX?: number;
+  triageWorldY?: number;
 }
 
 /**
@@ -1440,6 +1449,111 @@ export class CinematicEnvironment {
       wg.strokeCircle(fxState.echoWorldX, 492, r);
     }
 
+    // ATLAS: Low-gravity shaft drop trail (vertical ice-cyan speedlines + tether ribbon + ascending frost motes).
+    const lgp = fxState.lowGravTrailProgress ?? 0;
+    if (lgp > 0) {
+      const lx = fxState.lowGravWorldX ?? 568;
+      const ly = fxState.lowGravWorldY ?? 460;
+      const fade = lgp < 0.85 ? 1 : (1 - lgp) / 0.15;
+      // Soft descending cyan fall-ribbon anchored directly behind Atlas's shoulders.
+      const ribbonH = 128 + Math.sin(elapsedSec * 12) * 14;
+      wg.fillStyle(0x9bf6ff, 0.24 * fade);
+      wg.fillRect(lx - 14, ly - 58 - ribbonH, 28, ribbonH);
+      wg.fillStyle(0x00e5ff, 0.34 * fade);
+      wg.fillRect(lx - 6, ly - 58 - ribbonH * 0.82, 12, ribbonH * 0.82);
+      // Crisp vertical pixel speedlines framing the shaft drop.
+      for (let i = 0; i < 12; i += 1) {
+        const ox = ((i - 5.5) * 26) + Math.sin(i * 2.1) * 6;
+        const speed = 260 + (i % 4) * 90;
+        const sy = ((elapsedSec * speed + i * 73) % 420) + 120;
+        const len = 30 + (i % 3) * 18;
+        wg.fillStyle(i % 3 === 0 ? 0xffffff : 0x9bf6ff, (0.35 + (i % 3) * 0.16) * fade);
+        wg.fillRect(lx + ox, sy, i % 2 === 0 ? 2 : 3, len);
+      }
+      // Ascending anti-gravity ice motes drifting upward past Atlas.
+      for (let i = 0; i < 10; i += 1) {
+        const mx = lx - 84 + i * 18 + Math.sin(elapsedSec * 4 + i) * 7;
+        const my = 532 - ((elapsedSec * (55 + (i % 3) * 24) + i * 47) % 240);
+        wg.fillStyle(i % 2 === 0 ? 0x9bf6ff : 0xffffff, 0.65 * fade);
+        wg.fillRect(mx, my, 4, 4);
+      }
+      // Ground impact cryo-ring as Atlas touches down (progress 0.42..0.72).
+      if (lgp >= 0.4 && lgp <= 0.78) {
+        const rp = (lgp - 0.4) / 0.38;
+        wg.lineStyle(3, 0x9bf6ff, (1 - rp) * 0.85);
+        wg.strokeEllipse(lx, 538, 28 + rp * 180, 8 + rp * 26);
+      }
+    }
+
+    // ATLAS: Intact holographic triage sheet held in front of Atlas (Sector 9 missing row!).
+    const drawTriageHalf = (
+      cx: number,
+      cy: number,
+      w: number,
+      h: number,
+      alpha: number,
+      side: 'full' | 'left' | 'right',
+    ): void => {
+      const hw = w * 0.5;
+      const x0 = side === 'right' ? cx + 1 : cx - hw;
+      const segW = side === 'full' ? w : hw - 1;
+      const y0 = cy - h * 0.5;
+      wg.fillStyle(0x0d1b2a, 0.9 * alpha);
+      wg.fillRect(x0, y0, segW, h);
+      wg.lineStyle(2, 0x9bf6ff, 0.95 * alpha);
+      wg.strokeRect(x0, y0, segW, h);
+      // Amber header bar ("80% TRIAGE").
+      wg.fillStyle(0xffbe0b, 0.92 * alpha);
+      wg.fillRect(x0 + 3, y0 + 3, Math.max(2, segW - 6), 5);
+      // Route rows (ice-cyan intact rows + blinking red-coral missing Sector 9 row!).
+      for (let r = 0; r < 4; r += 1) {
+        const ry = y0 + 12 + r * 6;
+        const isS9 = r === 2;
+        const col = isS9
+          ? (Math.sin(elapsedSec * 12) > 0 ? 0xff4d6d : 0x5c1a28)
+          : 0x9bf6ff;
+        wg.fillStyle(col, (isS9 ? 0.95 : 0.72) * alpha);
+        wg.fillRect(x0 + 3, ry, Math.max(2, segW - 6), 3);
+      }
+    };
+
+    const th = fxState.triageHoldAlpha ?? 0;
+    const ttp = fxState.triageTearProgress ?? 0;
+    const tx = fxState.triageWorldX ?? 604;
+    const ty = fxState.triageWorldY ?? 466;
+    if (th > 0.02 && ttp <= 0) {
+      const bob = Math.sin(elapsedSec * 3.5) * 3;
+      wg.fillStyle(0x9bf6ff, 0.14 * th);
+      wg.fillCircle(tx, ty + bob, 26);
+      drawTriageHalf(tx, ty + bob, 32, 40, th, 'full');
+    }
+
+    // ATLAS: Triage sheet literally tearing in half & fluttering into pixel fragments!
+    if (ttp > 0 && ttp < 1) {
+      if (ttp < 0.36) {
+        const jitter = ttp > 0.2 ? Math.sin(elapsedSec * 48) * 1.8 : 0;
+        wg.fillStyle(0x9bf6ff, 0.22);
+        wg.fillCircle(tx, ty, 28);
+        drawTriageHalf(tx + jitter, ty, 32, 40, 1, 'full');
+      } else {
+        const sp = (ttp - 0.36) / 0.64;
+        const fade = Math.max(0, 1 - sp * 1.05);
+        const sep = 4 + sp * 46;
+        const drop = sp * sp * 68;
+        drawTriageHalf(tx - sep, ty - Math.sin(sp * Math.PI) * 18 + drop, 32, 40, fade, 'left');
+        drawTriageHalf(tx + sep, ty - Math.sin(sp * Math.PI) * 12 + drop * 1.08, 32, 40, fade, 'right');
+        // 12 fluttering torn holo/parchment shards drifting across Zero-Pulse wind.
+        for (let i = 0; i < 12; i += 1) {
+          const ang = (i / 12) * Math.PI * 2 + 0.3;
+          const dist = 12 + sp * (54 + (i % 4) * 26);
+          const sx = tx + Math.cos(ang) * dist;
+          const sy = ty + Math.sin(ang) * dist * 0.65 + sp * sp * 48 - (i % 3) * 8 * sp;
+          wg.fillStyle(i % 4 === 0 ? 0xffbe0b : i % 3 === 0 ? 0xffffff : 0x9bf6ff, fade * 0.92);
+          wg.fillRect(sx - 3, sy - 2, i % 2 === 0 ? 6 : 4, i % 2 === 0 ? 3 : 5);
+        }
+      }
+    }
+
     // 22 converging colored runner memory threads + racing light pulses (Shots 6–7).
     if (fxState.convergenceProgress > 0 && worldId === 'world-04') {
       const colors = [
@@ -1493,6 +1607,35 @@ export class CinematicEnvironment {
       const pulse = Math.abs(Math.sin(elapsedSec * 10));
       sg.fillStyle(0xff2e4c, fxState.alarmAlpha * (0.07 + pulse * 0.16));
       sg.fillRect(-160, -100, DISPLAY.WIDTH + 320, DISPLAY.HEIGHT + 200);
+    }
+    // ATLAS: Cold ice-cyan Cryo-Lock Alarm overlay (distinct from Ashfall's warm red furnace alarm).
+    const ca = fxState.cryoAlarmAlpha ?? 0;
+    if (ca > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 8.5);
+      // Crisp top/bottom hazard lock bars with sweeping ice-cyan chevrons.
+      sg.fillStyle(0x0b1a2e, ca * 0.42);
+      sg.fillRect(0, 0, DISPLAY.WIDTH, 18);
+      sg.fillRect(0, DISPLAY.HEIGHT - 18, DISPLAY.WIDTH, 18);
+      sg.fillStyle(0x9bf6ff, ca * (0.28 + pulse * 0.45));
+      for (let bx = -64 + ((elapsedSec * 140) % 64); bx < DISPLAY.WIDTH + 64; bx += 64) {
+        sg.fillRect(bx, 0, 28, 6);
+        sg.fillRect(DISPLAY.WIDTH - bx - 28, DISPLAY.HEIGHT - 6, 28, 6);
+      }
+      // Subtle frost-blue side vignette framing the cryo lock (never washes out characters).
+      sg.fillStyle(0x1d3557, ca * (0.1 + pulse * 0.1));
+      sg.fillRect(0, 0, 26, DISPLAY.HEIGHT);
+      sg.fillRect(DISPLAY.WIDTH - 26, 0, 26, DISPLAY.HEIGHT);
+      sg.lineStyle(3, 0x9bf6ff, ca * (0.35 + pulse * 0.42));
+      sg.strokeRect(10, 10, DISPLAY.WIDTH - 20, DISPLAY.HEIGHT - 20);
+      // Pulsing corner frost brackets.
+      const br = 28;
+      sg.lineStyle(4, 0xffffff, ca * (0.32 + pulse * 0.5));
+      sg.beginPath();
+      sg.moveTo(10, 10 + br); sg.lineTo(10, 10); sg.lineTo(10 + br, 10);
+      sg.moveTo(DISPLAY.WIDTH - 10 - br, 10); sg.lineTo(DISPLAY.WIDTH - 10, 10); sg.lineTo(DISPLAY.WIDTH - 10, 10 + br);
+      sg.moveTo(10, DISPLAY.HEIGHT - 10 - br); sg.lineTo(10, DISPLAY.HEIGHT - 10); sg.lineTo(10 + br, DISPLAY.HEIGHT - 10);
+      sg.moveTo(DISPLAY.WIDTH - 10 - br, DISPLAY.HEIGHT - 10); sg.lineTo(DISPLAY.WIDTH - 10, DISPLAY.HEIGHT - 10); sg.lineTo(DISPLAY.WIDTH - 10, DISPLAY.HEIGHT - 10 - br);
+      sg.strokePath();
     }
     for (let i = 0; i < this.motes.length; i += 1) {
       const m = this.motes[i];

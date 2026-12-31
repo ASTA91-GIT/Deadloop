@@ -954,4 +954,34 @@ describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA
       }
     }
   });
+
+  it('verifies ATLAS (roster-10) Stage 4 bespoke upgrade: 7/9 clips, drop physics, and custom FX', () => {
+    expect(hasCineClip('roster-10', 'handoff')).toBe(true);
+    expect(hasCineClip('roster-10', 'shield')).toBe(true);
+    expect(hasCineClip('roster-10', 'gasp')).toBe(true);
+    expect(hasCineClip('roster-10', 'receive')).toBe(false); // unused pose not faked
+    expect(hasCineClip('roster-10', 'celebrate')).toBe(false); // unused pose not faked
+
+    const atlasDef = getFullCinematic('roster-10')!;
+    const fxKinds = atlasDef.events.map((e) => e.kind);
+    expect(fxKinds).toContain('cryo-alarm');
+    expect(fxKinds).toContain('low-grav-trail');
+    expect(fxKinds).toContain('triage-tear');
+
+    // Direct timestamp seeking: Atlas actually drops from the low-grav shaft onto y=538.
+    const dropTop = resolveAllActorsAtTime(atlasDef, 10.1);
+    const landed = resolveAllActorsAtTime(atlasDef, 11.4);
+    expect(dropTop.atlas.y).toBeLessThan(360);
+    expect(dropTop.atlas.anim).toBe('fall');
+    expect(landed.atlas.y).toBe(538);
+    expect(landed.atlas.anim).toBe('shield');
+
+    // Facing checks during key interactions (Atlas <-> Aria face each other cleanly).
+    const debate = resolveAllActorsAtTime(atlasDef, 21.0);
+    expect(debate.atlas.flipX).toBe(false); // Atlas (568) faces right toward Aria (736)
+    expect(debate.aria.flipX).toBe(true);   // Aria (736) faces left toward Atlas (568)
+    // Zero-Pulse triage tear beat uses verified handoff clip.
+    const tearStart = resolveAllActorsAtTime(atlasDef, 25.2);
+    expect(tearStart.atlas.anim).toBe('handoff');
+  });
 });

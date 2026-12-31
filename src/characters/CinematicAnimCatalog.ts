@@ -222,8 +222,8 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     characterId: 'roster-10',
     textureKey: 'sheet-roster-10-cine',
     sheetPath: './assets/characters/sheets/10_atlas_ice-cine-sheet.png',
-    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
-    clips: ['talk', 'reach', 'point', 'kneel'],
+    // Strictly the 7 verified clips packed in this sheet (unused receive/celebrate left unregistered).
+    clips: ['talk', 'reach', 'handoff', 'point', 'kneel', 'shield', 'gasp'],
   },
   'roster-11': {
     characterId: 'roster-11',

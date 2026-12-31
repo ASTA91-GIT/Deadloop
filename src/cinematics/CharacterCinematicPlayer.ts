@@ -387,6 +387,9 @@ export class CharacterCinematicPlayer {
     let eruptionProgress = 0;
     let orbTransferProgress = 0;
     let logTransferProgress = 0;
+    let cryoAlarmAlpha = 0;
+    let lowGravTrailProgress = 0;
+    let triageTearProgress = 0;
     let splitBlastAlpha = 0;
     let titleAlpha = 0;
     let titleStr = '';
@@ -410,6 +413,24 @@ export class CharacterCinematicPlayer {
         orbTransferProgress = progress;
       } else if (event.kind === 'log-transfer') {
         logTransferProgress = progress;
+      } else if (event.kind === 'cryo-alarm') {
+        cryoAlarmAlpha = Math.sin(progress * Math.PI) > 0.15 ? 1 : progress * 6.5;
+        if (!this.triggeredSfx.has(`cryo-${event.t}`)) {
+          this.triggeredSfx.add(`cryo-${event.t}`);
+          soundFX.click();
+        }
+      } else if (event.kind === 'low-grav-trail') {
+        lowGravTrailProgress = progress;
+        if (!this.triggeredSfx.has(`lowgrav-${event.t}`)) {
+          this.triggeredSfx.add(`lowgrav-${event.t}`);
+          soundFX.dash();
+        }
+      } else if (event.kind === 'triage-tear') {
+        triageTearProgress = progress;
+        if (progress >= 0.36 && !this.triggeredSfx.has(`tear-${event.t}`)) {
+          this.triggeredSfx.add(`tear-${event.t}`);
+          soundFX.dash();
+        }
       } else if (event.kind === 'lever-pull') {
         leverPullProgress = Math.max(leverPullProgress, progress);
         if (!this.triggeredSfx.has(`lever-${event.t}`)) {
@@ -471,6 +492,9 @@ export class CharacterCinematicPlayer {
 
     const resolvedActors = resolveAllActorsAtTime(this.def, t);
     const echoActor = resolvedActors['nyx-echo'] ?? resolvedActors['riven-echo'];
+    const atlasActor = this.def.characterId === 'roster-10' ? resolvedActors['atlas'] : undefined;
+    const atlasHoldAlpha =
+      atlasActor && t >= 1.2 && t < 9.75 ? Math.min(1, (t - 1.2) / 0.5) * (t > 9.1 ? (9.75 - t) / 0.65 : 1) : 0;
     const cam = sampleCameraShot(shot, t, shake);
     this.env.update(dt, t, cam.x, cam.y, cam.zoom, cam.shakeX, cam.shakeY, shot.worldId, {
       alarmAlpha,
@@ -497,6 +521,14 @@ export class CharacterCinematicPlayer {
       logTransferProgress,
       chalkProgress,
       splitBlastAlpha,
+      cryoAlarmAlpha,
+      lowGravTrailProgress,
+      lowGravWorldX: atlasActor ? atlasActor.x : 568,
+      lowGravWorldY: atlasActor ? atlasActor.y : 460,
+      triageHoldAlpha: atlasHoldAlpha,
+      triageTearProgress,
+      triageWorldX: atlasActor ? atlasActor.x + (atlasActor.flipX ? -40 : 40) : 608,
+      triageWorldY: atlasActor ? atlasActor.y - 68 : 468,
     });
 
     // Apply EXACT 1:1 propLayer camera transform to all world-space actors so feet,
