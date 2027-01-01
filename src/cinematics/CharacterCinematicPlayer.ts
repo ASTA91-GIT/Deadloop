@@ -394,6 +394,9 @@ export class CharacterCinematicPlayer {
     let lullabyRingsProgress = 0;
     let gravitySlamProgress = 0;
     let starfieldPhotoProgress = 0;
+    let phaseBarrierProgress = 0;
+    let phaseBarrierDesync = 0;
+    let memoryOrbSlipProgress = 0;
     let splitBlastAlpha = 0;
     let titleAlpha = 0;
     let titleStr = '';
@@ -447,6 +450,16 @@ export class CharacterCinematicPlayer {
         }
       } else if (event.kind === 'starfield-photo') {
         starfieldPhotoProgress = progress;
+      } else if (event.kind === 'phase-barrier') {
+        phaseBarrierProgress = progress;
+        // Desync spike cleanly synchronized with Shot 3 (barrier-desync: progress ~0.64..0.95).
+        phaseBarrierDesync = progress >= 0.62 && progress <= 0.95 ? Math.sin(((progress - 0.62) / 0.33) * Math.PI) : 0;
+        if (progress >= 0.65 && !this.triggeredSfx.has(`pdesync-${event.t}`)) {
+          this.triggeredSfx.add(`pdesync-${event.t}`);
+          soundFX.hurt();
+        }
+      } else if (event.kind === 'memory-orb-slip') {
+        memoryOrbSlipProgress = progress;
       } else if (event.kind === 'lever-pull') {
         leverPullProgress = Math.max(leverPullProgress, progress);
         if (!this.triggeredSfx.has(`lever-${event.t}`)) {
@@ -514,6 +527,8 @@ export class CharacterCinematicPlayer {
     const kiraActor = this.def.characterId === 'roster-20' ? resolvedActors['kira'] : undefined;
     const kiraLyraActor = this.def.characterId === 'roster-20' ? resolvedActors['lyra'] : undefined;
     const kiraAstraActor = this.def.characterId === 'roster-20' ? resolvedActors['astra'] : undefined;
+    const novaActor = this.def.characterId === 'roster-11' ? resolvedActors['nova'] : undefined;
+    const novaNyxActor = this.def.characterId === 'roster-11' ? resolvedActors['nyx'] : undefined;
     const cam = sampleCameraShot(shot, t, shake);
     this.env.update(dt, t, cam.x, cam.y, cam.zoom, cam.shakeX, cam.shakeY, shot.worldId, {
       alarmAlpha,
@@ -558,6 +573,13 @@ export class CharacterCinematicPlayer {
       starfieldFromX: kiraAstraActor ? kiraAstraActor.x - 24 : 716,
       starfieldToX: kiraActor ? kiraActor.x + 34 : 602,
       starfieldY: kiraActor ? kiraActor.y - 64 : 476,
+      phaseBarrierProgress,
+      phaseBarrierX: 660,
+      phaseBarrierDesync,
+      memoryOrbSlipProgress,
+      memoryOrbFromX: novaActor ? novaActor.x + 32 : 600,
+      memoryOrbToX: novaNyxActor ? novaNyxActor.x - 28 : 712,
+      memoryOrbY: novaActor ? novaActor.y - 66 : 474,
     });
 
     // Apply EXACT 1:1 propLayer camera transform to all world-space actors so feet,

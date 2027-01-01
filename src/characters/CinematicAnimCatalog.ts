@@ -229,8 +229,8 @@ export const CHARACTER_CINE_SHEETS: Record<string, CharacterCineSheetSpec> = {
     characterId: 'roster-11',
     textureKey: 'sheet-roster-11-cine',
     sheetPath: './assets/characters/sheets/11_nova_cyan-cine-sheet.png',
-    // Strictly the 4 verified mandatory clips packed in this sheet (no fake entries).
-    clips: ['talk', 'reach', 'receive', 'gasp'],
+    // Strictly the 7 verified clips packed in this sheet (unused point/celebrate left unregistered).
+    clips: ['talk', 'reach', 'handoff', 'receive', 'kneel', 'shield', 'gasp'],
   },
   'roster-12': {
     characterId: 'roster-12',

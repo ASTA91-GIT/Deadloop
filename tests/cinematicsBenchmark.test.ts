@@ -387,7 +387,10 @@ describe('Cinematic Animation State, Facing & Interaction System', () => {
     expect(hasCineClip('roster-20', 'kneel')).toBe(true);
     expect(hasCineClip('roster-20', 'point')).toBe(true);
     expect(hasCineClip('roster-11', 'receive')).toBe(true);
-    expect(hasCineClip('roster-11', 'kneel')).toBe(false);
+    expect(hasCineClip('roster-11', 'handoff')).toBe(true);
+    expect(hasCineClip('roster-11', 'shield')).toBe(true);
+    expect(hasCineClip('roster-11', 'kneel')).toBe(true);
+    expect(hasCineClip('roster-11', 'celebrate')).toBe(false); // unused pose not faked
 
     expect(resolvePlayableClip('roster-01', 'handoff', true)).toEqual({
       anim: 'handoff',
@@ -925,7 +928,7 @@ describe('Character Cinematic Engine — PHANTOM (HOLLOW FREQUENCY)', () => {
 describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA, ECHO, SABLE, KIRA', () => {
   it.each([
     ['roster-10', ['roster-10', 'roster-17', 'roster-12'], 'ironwomb'],
-    ['roster-11', ['roster-11', 'roster-01', 'roster-20'], 'capacitor'],
+    ['roster-11', ['roster-11', 'roster-01', 'builtin-nova'], 'capacitor'],
     ['roster-12', ['roster-12', 'roster-10', 'roster-20'], 'capacitor'],
     ['roster-13', ['roster-13', 'roster-03', 'roster-08'], 'furnace'],
     ['roster-14', ['roster-14', 'roster-18', 'roster-06'], 'capacitor'],
@@ -1006,5 +1009,24 @@ describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA
 
     // Shot 6 Core empathy handoff uses verified handoff clip.
     expect(resolveAllActorsAtTime(kiraDef, 25.2).kira.anim).toBe('handoff');
+  });
+
+  it('verifies NOVA (roster-11) Stage 4 bespoke upgrade: 7/9 clips, NOVA-X cameo, and Veil Lab FX', () => {
+    const novaDef = getFullCinematic('roster-11')!;
+    const fxKinds = novaDef.events.map((e) => e.kind);
+    expect(fxKinds).toContain('phase-barrier');
+    expect(fxKinds).toContain('memory-orb-slip');
+
+    // Shot 2: Nova slips memory orb across the barrier to Nyx (handoff <-> receive).
+    const slipBeat = resolveAllActorsAtTime(novaDef, 6.0);
+    expect(slipBeat.nova.anim).toBe('handoff');
+    expect(slipBeat.nyx.anim).toBe('receive');
+    expect(slipBeat.nova.flipX).toBe(false);
+    expect(slipBeat.nyx.flipX).toBe(true);
+
+    // Shot 5: canonical NOVA-X speaker faces Nova cleanly.
+    const novaxBeat = resolveAllActorsAtTime(novaDef, 21.5);
+    expect(novaxBeat['nova-x'].flipX).toBe(true);
+    expect(novaxBeat.nova.flipX).toBe(false);
   });
 });

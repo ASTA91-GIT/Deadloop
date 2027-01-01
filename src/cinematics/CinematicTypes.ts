@@ -118,6 +118,8 @@ export interface CinematicFxEvent {
     | 'lullaby-rings'
     | 'gravity-slam'
     | 'starfield-photo'
+    | 'phase-barrier'
+    | 'memory-orb-slip'
     | 'chalk-draw'
     | 'echo-rise'
     | 'convergence-beams'

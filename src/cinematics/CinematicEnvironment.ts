@@ -73,6 +73,14 @@ export interface EnvironmentFxState {
   starfieldFromX?: number;
   starfieldToX?: number;
   starfieldY?: number;
+  /** Optional NOVA (PHASE DRIFTER) bespoke FX extensions (0/undefined for all other cinematics). */
+  phaseBarrierProgress?: number;
+  phaseBarrierX?: number;
+  phaseBarrierDesync?: number;
+  memoryOrbSlipProgress?: number;
+  memoryOrbFromX?: number;
+  memoryOrbToX?: number;
+  memoryOrbY?: number;
 }
 
 /**
@@ -1674,6 +1682,53 @@ export class CinematicEnvironment {
         wg.fillStyle(st % 2 === 0 ? 0xffe377 : 0xffffff, fade * tw);
         wg.fillRect(sx, sy, 2, 2);
       }
+    }
+
+    // NOVA: Translucent quantum phase-barrier wall with oscillating scanlines & desync fracture!
+    const pbp = fxState.phaseBarrierProgress ?? 0;
+    if (pbp > 0) {
+      const bx = fxState.phaseBarrierX ?? 664;
+      const desync = fxState.phaseBarrierDesync ?? 0;
+      const envFade = pbp < 0.08 ? pbp / 0.08 : pbp > 0.92 ? (1 - pbp) / 0.08 : 1;
+      const jitterX = desync > 0 ? Math.sin(elapsedSec * 52) * 5 * desync : 0;
+      const wallCol = desync > 0.15 ? 0xff4d6d : 0x00e5ff;
+      // Core glowing pillar & translucent veil field.
+      wg.fillStyle(wallCol, 0.14 * envFade + desync * 0.18);
+      wg.fillRect(bx - 12 + jitterX, 180, 24, 360);
+      wg.fillStyle(0xffffff, (0.28 + desync * 0.35) * envFade);
+      wg.fillRect(bx - 2 + jitterX, 180, 4, 360);
+      // Base & ceiling emitters.
+      wg.fillStyle(0x16243a, 0.95 * envFade);
+      wg.fillRect(bx - 22, 526, 44, 14);
+      wg.fillRect(bx - 22, 168, 44, 14);
+      wg.lineStyle(2, wallCol, 0.9 * envFade);
+      wg.strokeRect(bx - 22, 526, 44, 14);
+      wg.strokeRect(bx - 22, 168, 44, 14);
+      // Horizontal rippling scanlines across the barrier.
+      for (let i = 0; i < 12; i += 1) {
+        const sy = 192 + ((i * 30 + elapsedSec * (desync > 0 ? 180 : 48)) % 326);
+        const sw = desync > 0 ? 28 + (i % 4) * 16 : 22;
+        wg.fillStyle(i % 2 === 0 ? 0x9bf6ff : wallCol, (0.48 + desync * 0.35) * envFade);
+        wg.fillRect(bx - sw * 0.5 + (desync > 0 ? Math.sin(elapsedSec * 40 + i) * 10 : 0), sy, sw, 3);
+      }
+      // Desync shock ring when Nova slips through / gets rattled.
+      if (desync > 0.1) {
+        wg.lineStyle(2.5, 0xff758f, Math.min(0.95, desync));
+        wg.strokeEllipse(bx, 474, 34 + desync * 110, 74 + desync * 65);
+      }
+    }
+
+    // NOVA: Glowing cyan memory orb slipping from Nova into the Loop Engine / Nyx!
+    const mop = fxState.memoryOrbSlipProgress ?? 0;
+    if (mop > 0 && mop < 1) {
+      const mx = (fxState.memoryOrbFromX ?? 604) + ((fxState.memoryOrbToX ?? 706) - (fxState.memoryOrbFromX ?? 604)) * mop;
+      const my = (fxState.memoryOrbY ?? 476) - Math.sin(mop * Math.PI) * 38;
+      wg.fillStyle(0x00e5ff, 0.32);
+      wg.fillCircle(mx, my, 22);
+      wg.fillStyle(0x9bf6ff, 0.88);
+      wg.fillCircle(mx, my, 10);
+      wg.fillStyle(0xffffff, 0.96);
+      wg.fillCircle(mx, my, 4.5);
     }
 
     // 22 converging colored runner memory threads + racing light pulses (Shots 6–7).
