@@ -390,6 +390,10 @@ export class CharacterCinematicPlayer {
     let cryoAlarmAlpha = 0;
     let lowGravTrailProgress = 0;
     let triageTearProgress = 0;
+    let roseSunlightAlpha = 0;
+    let lullabyRingsProgress = 0;
+    let gravitySlamProgress = 0;
+    let starfieldPhotoProgress = 0;
     let splitBlastAlpha = 0;
     let titleAlpha = 0;
     let titleStr = '';
@@ -431,6 +435,18 @@ export class CharacterCinematicPlayer {
           this.triggeredSfx.add(`tear-${event.t}`);
           soundFX.dash();
         }
+      } else if (event.kind === 'rose-sunlight') {
+        roseSunlightAlpha = Math.min(1, progress * 3.5) * (progress > 0.85 ? (1 - progress) / 0.15 : 1);
+      } else if (event.kind === 'lullaby-rings') {
+        lullabyRingsProgress = progress;
+      } else if (event.kind === 'gravity-slam') {
+        gravitySlamProgress = progress;
+        if (progress >= 0.35 && !this.triggeredSfx.has(`gslam-${event.t}`)) {
+          this.triggeredSfx.add(`gslam-${event.t}`);
+          soundFX.flatSplat();
+        }
+      } else if (event.kind === 'starfield-photo') {
+        starfieldPhotoProgress = progress;
       } else if (event.kind === 'lever-pull') {
         leverPullProgress = Math.max(leverPullProgress, progress);
         if (!this.triggeredSfx.has(`lever-${event.t}`)) {
@@ -495,6 +511,9 @@ export class CharacterCinematicPlayer {
     const atlasActor = this.def.characterId === 'roster-10' ? resolvedActors['atlas'] : undefined;
     const atlasHoldAlpha =
       atlasActor && t >= 1.2 && t < 9.75 ? Math.min(1, (t - 1.2) / 0.5) * (t > 9.1 ? (9.75 - t) / 0.65 : 1) : 0;
+    const kiraActor = this.def.characterId === 'roster-20' ? resolvedActors['kira'] : undefined;
+    const kiraLyraActor = this.def.characterId === 'roster-20' ? resolvedActors['lyra'] : undefined;
+    const kiraAstraActor = this.def.characterId === 'roster-20' ? resolvedActors['astra'] : undefined;
     const cam = sampleCameraShot(shot, t, shake);
     this.env.update(dt, t, cam.x, cam.y, cam.zoom, cam.shakeX, cam.shakeY, shot.worldId, {
       alarmAlpha,
@@ -529,6 +548,16 @@ export class CharacterCinematicPlayer {
       triageTearProgress,
       triageWorldX: atlasActor ? atlasActor.x + (atlasActor.flipX ? -40 : 40) : 608,
       triageWorldY: atlasActor ? atlasActor.y - 68 : 468,
+      roseSunlightAlpha,
+      lullabyRingsProgress,
+      lullabyOriginX: kiraLyraActor ? kiraLyraActor.x : 740,
+      lullabyOriginY: kiraLyraActor ? kiraLyraActor.y - 56 : 484,
+      gravitySlamProgress,
+      gravitySlamX: kiraActor ? kiraActor.x : 568,
+      starfieldPhotoProgress,
+      starfieldFromX: kiraAstraActor ? kiraAstraActor.x - 24 : 716,
+      starfieldToX: kiraActor ? kiraActor.x + 34 : 602,
+      starfieldY: kiraActor ? kiraActor.y - 64 : 476,
     });
 
     // Apply EXACT 1:1 propLayer camera transform to all world-space actors so feet,

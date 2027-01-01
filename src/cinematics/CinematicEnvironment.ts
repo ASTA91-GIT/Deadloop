@@ -62,6 +62,17 @@ export interface EnvironmentFxState {
   triageTearProgress?: number;
   triageWorldX?: number;
   triageWorldY?: number;
+  /** Optional KIRA (ROSE PROTOCOL) bespoke FX extensions (0/undefined for all other cinematics). */
+  roseSunlightAlpha?: number;
+  lullabyRingsProgress?: number;
+  lullabyOriginX?: number;
+  lullabyOriginY?: number;
+  gravitySlamProgress?: number;
+  gravitySlamX?: number;
+  starfieldPhotoProgress?: number;
+  starfieldFromX?: number;
+  starfieldToX?: number;
+  starfieldY?: number;
 }
 
 /**
@@ -1551,6 +1562,117 @@ export class CinematicEnvironment {
           wg.fillStyle(i % 4 === 0 ? 0xffbe0b : i % 3 === 0 ? 0xffffff : 0x9bf6ff, fade * 0.92);
           wg.fillRect(sx - 3, sy - 2, i % 2 === 0 ? 6 : 4, i % 2 === 0 ? 3 : 5);
         }
+      }
+    }
+
+    // KIRA: Soft diagonal rose-gold sunlight beams & drifting rose petals (glass Core Garden).
+    const rs = fxState.roseSunlightAlpha ?? 0;
+    if (rs > 0.02) {
+      for (let i = 0; i < 3; i += 1) {
+        const bx = 260 + i * 270;
+        const bw = 96 + (i % 2) * 32;
+        wg.fillStyle(i === 1 ? 0xffe4ec : 0xffb3c6, rs * (0.075 + Math.sin(elapsedSec * 1.1 + i) * 0.015));
+        wg.beginPath();
+        wg.moveTo(bx, -40);
+        wg.lineTo(bx + bw, -40);
+        wg.lineTo(bx + bw + 170, 560);
+        wg.lineTo(bx + 170, 560);
+        wg.closePath();
+        wg.fillPath();
+      }
+      for (let i = 0; i < 14; i += 1) {
+        const px = ((i * 109 + elapsedSec * (18 + (i % 3) * 7)) % (DISPLAY.WIDTH + 120)) - 60;
+        const py = ((i * 61 + elapsedSec * (22 + (i % 4) * 5)) % 560);
+        const sway = Math.sin(elapsedSec * 2.2 + i * 1.3) * 10;
+        wg.fillStyle(i % 3 === 0 ? 0xffccd5 : 0xff758f, rs * 0.68);
+        wg.fillRect(px + sway, py, i % 2 === 0 ? 5 : 4, 3);
+      }
+    }
+
+    // KIRA: Lyra's lullaby — expanding magenta-rose acoustic rings & tiny harmonic bars.
+    const lrp = fxState.lullabyRingsProgress ?? 0;
+    if (lrp > 0 && lrp < 1) {
+      const lx = fxState.lullabyOriginX ?? 740;
+      const ly = fxState.lullabyOriginY ?? 484;
+      const envFade = Math.sin(lrp * Math.PI);
+      for (let i = 0; i < 4; i += 1) {
+        const rp = (lrp * 2.2 + i * 0.25) % 1;
+        wg.lineStyle(2.2, i % 2 === 0 ? 0xff758f : 0xff2e97, (1 - rp) * 0.72 * envFade);
+        wg.strokeCircle(lx, ly, 16 + rp * 165);
+      }
+      for (let b = 0; b < 7; b += 1) {
+        const bx = lx - 24 + b * 8;
+        const bh = (6 + Math.abs(Math.sin(elapsedSec * 6.5 + b * 0.8)) * 18) * envFade;
+        wg.fillStyle(b % 2 === 0 ? 0xffccd5 : 0xff2e97, 0.85 * envFade);
+        wg.fillRect(bx, ly - 58 - bh, 4, bh);
+      }
+    }
+
+    // KIRA: Heavy-gravity slam compression column & cracked glass-deck shards.
+    const gsp = fxState.gravitySlamProgress ?? 0;
+    if (gsp > 0) {
+      const gx = fxState.gravitySlamX ?? 568;
+      const deckY = 540;
+      // Descending pressure column during first 45% of event.
+      if (gsp < 0.45) {
+        const cp = gsp / 0.45;
+        wg.fillStyle(0xff758f, 0.28 * (1 - cp * 0.35));
+        wg.fillRect(gx - 56, 0, 112, deckY * cp + 60);
+        wg.fillStyle(0xffffff, 0.42 * (1 - cp * 0.5));
+        wg.fillRect(gx - 18, 0, 36, deckY * cp + 60);
+      }
+      // Persistent cracked glass spiderweb on deck after impact!
+      if (gsp >= 0.35) {
+        const ip = Math.min(1, (gsp - 0.35) / 0.65);
+        wg.lineStyle(2, 0xffe4ec, 0.85 * (1 - ip * 0.25));
+        for (let c = 0; c < 6; c += 1) {
+          const dx = (c - 2.5) * 32;
+          wg.beginPath();
+          wg.moveTo(gx, deckY);
+          wg.lineTo(gx + dx * (0.6 + ip * 0.4), deckY + (c % 2 === 0 ? 12 : 7) + ip * 6);
+          wg.strokePath();
+        }
+        // Impact shockwave ring & rising glass shards.
+        if (ip < 0.65) {
+          const rp = ip / 0.65;
+          wg.lineStyle(3, 0xff9ec2, (1 - rp) * 0.9);
+          wg.strokeEllipse(gx, deckY, 24 + rp * 200, 8 + rp * 24);
+        }
+        for (let s = 0; s < 10; s += 1) {
+          const sx = gx + (s - 4.5) * (14 + ip * 20);
+          const sy = deckY - Math.sin(ip * Math.PI) * (24 + (s % 4) * 14);
+          wg.fillStyle(s % 2 === 0 ? 0xffffff : 0xffccd5, (1 - ip * 0.8) * 0.88);
+          wg.fillRect(sx, sy, 4, 4);
+        }
+      }
+    }
+
+    // KIRA + ASTRA: Crisp pixel-art framed starfield photo carried & matched to Kira's memory!
+    const sfp = fxState.starfieldPhotoProgress ?? 0;
+    if (sfp > 0 && sfp < 1) {
+      const fx = fxState.starfieldFromX ?? 716;
+      const tx2 = fxState.starfieldToX ?? 604;
+      const fy = fxState.starfieldY ?? 476;
+      const arcP = Math.min(1, sfp * 1.4);
+      const px = fx + (tx2 - fx) * arcP;
+      const py = fy - Math.sin(arcP * Math.PI) * 26;
+      const fade = sfp < 0.82 ? 1 : (1 - sfp) / 0.18;
+      // Soft rose-ice memory aura + polaroid frame.
+      wg.fillStyle(0x9bf6ff, 0.24 * fade);
+      wg.fillCircle(px, py, 24);
+      wg.fillStyle(0xfff5f8, 0.96 * fade);
+      wg.fillRect(px - 12, py - 14, 24, 28);
+      // Inner night sky + twinkling golden stars + rose horizon band.
+      wg.fillStyle(0x101836, 0.98 * fade);
+      wg.fillRect(px - 10, py - 12, 20, 18);
+      wg.fillStyle(0xff758f, 0.65 * fade);
+      wg.fillRect(px - 10, py + 2, 20, 4);
+      for (let st = 0; st < 5; st += 1) {
+        const sx = px - 7 + st * 3.5;
+        const sy = py - 9 + ((st * 5) % 9);
+        const tw = Math.sin(elapsedSec * 7 + st * 1.7) > -0.2 ? 1 : 0.4;
+        wg.fillStyle(st % 2 === 0 ? 0xffe377 : 0xffffff, fade * tw);
+        wg.fillRect(sx, sy, 2, 2);
       }
     }
 

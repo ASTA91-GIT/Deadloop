@@ -934,7 +934,7 @@ describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA
     ['roster-17', ['roster-17', 'roster-10', 'roster-16'], 'ironwomb'],
     ['roster-18', ['roster-18', 'roster-18', 'roster-14', 'roster-04'], 'capacitor'],
     ['roster-19', ['roster-19', 'roster-04', 'roster-05'], 'ironwomb'],
-    ['roster-20', ['roster-20', 'roster-15', 'roster-01'], 'tower'],
+    ['roster-20', ['roster-20', 'roster-15', 'roster-12', 'roster-01'], 'tower'],
     ['builtin-kai', ['builtin-kai', 'roster-05', 'builtin-nova'], 'ironwomb'],
     ['builtin-nova', ['builtin-nova', 'roster-11', 'builtin-kai'], 'tower'],
   ])('validates %s has 7 continuous shots and zero fallbacks', (id, expectedCast, envSet) => {
@@ -983,5 +983,28 @@ describe('Character Cinematic Engine — ATLAS, NOVA, ASTRA, ROGUE, WRAITH, LYRA
     // Zero-Pulse triage tear beat uses verified handoff clip.
     const tearStart = resolveAllActorsAtTime(atlasDef, 25.2);
     expect(tearStart.atlas.anim).toBe('handoff');
+  });
+
+  it('verifies KIRA (roster-20) Stage 4 bespoke upgrade: ASTRA cameo, 9/9 choreography, and custom FX', () => {
+    const kiraDef = getFullCinematic('roster-20')!;
+    const fxKinds = kiraDef.events.map((e) => e.kind);
+    expect(fxKinds).toContain('rose-sunlight');
+    expect(fxKinds).toContain('lullaby-rings');
+    expect(fxKinds).toContain('gravity-slam');
+    expect(fxKinds).toContain('starfield-photo');
+
+    // ASTRA matches her starfield photo to Kira (facing each other cleanly, Kira receives!).
+    const photoBeat = resolveAllActorsAtTime(kiraDef, 17.4);
+    expect(photoBeat.kira.anim).toBe('receive');
+    expect(photoBeat.kira.flipX).toBe(false); // Kira (568) faces right toward Astra (732)
+    expect(photoBeat.astra.flipX).toBe(true); // Astra (732) faces left toward Kira (568)
+
+    // NYX arrives in Shot 5 and faces Kira cleanly.
+    const griefBeat = resolveAllActorsAtTime(kiraDef, 21.5);
+    expect(griefBeat.nyx.flipX).toBe(false); // Nyx (446) faces right toward Kira (568)
+    expect(griefBeat.kira.flipX).toBe(true); // Kira (568) faces left toward Nyx (446)
+
+    // Shot 6 Core empathy handoff uses verified handoff clip.
+    expect(resolveAllActorsAtTime(kiraDef, 25.2).kira.anim).toBe('handoff');
   });
 });
